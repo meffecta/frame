@@ -16,7 +16,12 @@ describe("precipSummary", () => {
 
   it("gives the window and total for later rain", () => {
     const mm = [0, 0, 0, 0, 0, 0, 0.4, 1.2, 0.8, 0, 0, 0]; // 15:00–18:00 local
-    expect(precipSummary(hours(mm), tz, "sv-SE", sv)).toEqual({ wet: true, text: "Regn 15–18 · 2,4 mm" });
+    expect(precipSummary(hours(mm), tz, "sv-SE", sv)).toEqual({
+      wet: true,
+      text: "Regn 15–18 · 2,4 mm",
+      kind: "Regn",
+      detail: "15–18 · 2,4 mm",
+    });
   });
 
   it("says 'nu' when it is already falling, and names snow and sleet", () => {

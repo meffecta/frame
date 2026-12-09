@@ -21,6 +21,8 @@ export interface Source<T> {
   load(ctx: SourceContext): Promise<T>;
   /** Per-source timeout; defaults to 10 s. */
   timeoutMs?: number;
+  /** Extras: say nothing on the image when the source is not set up. */
+  optional?: boolean;
 }
 
 export interface Sourced<T> {

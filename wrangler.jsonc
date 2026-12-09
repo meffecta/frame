@@ -15,6 +15,10 @@
   // No id: `wrangler deploy` provisions the namespace. Pin an id here if you create it yourself.
   "kv_namespaces": [{ "binding": "FRAME_KV" }],
 
+  // What agents put on the board (notes, lists, meals) lives in one small Durable Object.
+  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "BoardStateObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BoardStateObject"] }],
+
   "rules": [
     { "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": false },
     { "type": "Data", "globs": ["**/*.woff"], "fallthrough": false }

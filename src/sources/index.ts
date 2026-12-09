@@ -1,16 +1,20 @@
 import { getJson, putJson } from "../store";
-import { calendarSource } from "./calendar";
+import { type AlmanacData, almanacSource } from "./almanac";
+import { type CalendarData, calendarSource } from "./calendar";
+import { type ElectricityData, electricitySource } from "./electricity";
 import type { Source, SourceContext, Sourced } from "./types";
-import { yrSource } from "./yr";
+import { type WeatherData, yrSource } from "./yr";
 
 /**
  * Registry of integrations. To add one: write src/sources/<name>.ts exporting
- * a Source<T>, add it here, then read `data.<key>` in src/render/layout.tsx.
+ * a Source<T>, add it here, then read `ctx.data.<key>` in a widget (src/render/widgets/).
  * See docs/integrations.md.
  */
 export const sources = {
-  weather: yrSource,
-  calendar: calendarSource,
+  weather: yrSource as Source<WeatherData>,
+  calendar: calendarSource as Source<CalendarData>,
+  almanac: almanacSource as Source<AlmanacData>,
+  electricity: electricitySource as Source<ElectricityData>,
 } satisfies Record<string, Source<unknown>>;
 
 type DataOf<S> = S extends Source<infer T> ? T : never;

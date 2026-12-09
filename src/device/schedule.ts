@@ -33,3 +33,32 @@ export function parseHHMM(s: string): number {
   if (h > 23 || min > 59) throw new Error(`invalid time "${s}"`);
   return h * 60 + min;
 }
+
+export interface WakeWindow {
+  /** The wake the stored image is for. */
+  start: Date;
+  /** The following wake: the image hangs on the wall from start to end. */
+  end: Date;
+}
+
+/**
+ * The period the image being rendered will be on display. Renders from
+ * `lookaheadS` before a wake already belong to that wake, because that is the
+ * image the frame will pick up. Anything drawn "for now" (sun position, day or
+ * night) should use this window instead of the clock, so the image stays the
+ * same between wakes.
+ */
+export function wakeWindow(now: Date, wakeTimes: string[], tz: string, lookaheadS = 20 * 60): WakeWindow {
+  const slots = wakeTimes.map(parseHHMM).sort((a, b) => a - b);
+  const ref = now.getTime() + lookaheadS * 1000;
+  const today = localDateKey(new Date(ref), tz);
+  const times: number[] = [];
+  for (const dayOffset of [-1, 0, 1, 2]) {
+    const [y, m, d] = addDays(today, dayOffset).split("-").map(Number);
+    for (const minutes of slots.length > 0 ? slots : [0]) {
+      times.push(zonedTimeToUtc(y, m, d, Math.floor(minutes / 60), minutes % 60, 0, tz).getTime());
+    }
+  }
+  const i = times.findLastIndex((t) => t <= ref);
+  return { start: new Date(times[i]), end: new Date(times[i + 1]) };
+}

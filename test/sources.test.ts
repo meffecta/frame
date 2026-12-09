@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch, fixtureFile } from "../fixtures/index";
 import { parseConfig } from "../src/config";
+import { almanacSource } from "../src/sources/almanac";
 import { buildAgenda, calendarSource } from "../src/sources/calendar";
+import { electricitySource } from "../src/sources/electricity";
 import { collect } from "../src/sources/index";
 import { type MetResponse, summarize } from "../src/sources/yr";
 import { MemoryStore } from "../src/store";
@@ -80,6 +82,45 @@ describe("calendar", () => {
     const r = await calendarSource.load({ config: broken, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch });
     expect(r.events.length).toBeGreaterThan(0);
     expect(r.warnings).toEqual(["Borta: HTTP 404"]);
+  });
+});
+
+describe("almanac", () => {
+  it("gives name days, red days and flag days, and fetches a month only once", async () => {
+    const store = new MemoryStore();
+    let fetches = 0;
+    const counting: typeof fetch = (...a) => {
+      fetches++;
+      return fixtureFetch(...a);
+    };
+    const a = await almanacSource.load({ config, now: FIXTURE_NOW, store, fetch: counting });
+    expect(a.days["2026-12-09"]).toEqual({ date: "2026-12-09", names: ["Anna"], red: false });
+    expect(a.days["2026-12-10"]).toMatchObject({ names: ["Malin", "Malena"], flagDay: "Nobeldagen" });
+    expect(a.days["2026-12-13"].red).toBe(true);
+    await almanacSource.load({ config, now: FIXTURE_NOW, store, fetch: counting });
+    expect(fetches).toBe(1);
+  });
+
+  it("is only for Swedish frames, and says nothing elsewhere", () => {
+    expect(almanacSource.disabledReason(parseConfig({ LOCALE: "en-GB" }))).toBeTruthy();
+    expect(almanacSource.disabledReason(config)).toBeUndefined();
+    expect(almanacSource.optional).toBe(true);
+  });
+});
+
+describe("electricity", () => {
+  it("averages the quarter hours into 24 local hours in öre", async () => {
+    const e = await electricitySource.load({ config, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch });
+    expect(e).toMatchObject({ area: "SE3", date: "2026-12-09" });
+    expect(e.hours).toHaveLength(24);
+    const quarters = (JSON.parse(fixtureFile("electricity-2026-12-09.json")) as { SEK_per_kWh: number }[]).slice(0, 4);
+    expect(e.hours[0]).toBeCloseTo((quarters.reduce((sum, q) => sum + q.SEK_per_kWh, 0) / 4) * 100, 1);
+  });
+
+  it("needs a bidding zone", () => {
+    expect(electricitySource.disabledReason(parseConfig({}))).toMatch(/ELECTRICITY_AREA/);
+    expect(parseConfig({ ELECTRICITY_AREA: "se4" }).electricityArea).toBe("SE4");
+    expect(parseConfig({ ELECTRICITY_AREA: "NO1" }).problems.join()).toMatch(/ELECTRICITY_AREA/);
   });
 });
 

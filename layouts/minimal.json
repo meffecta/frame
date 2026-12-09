@@ -1,0 +1,13 @@
+{
+  "$schema": "../layout.schema.json",
+  "name": "Minimal",
+  "theme": { "font": "Jost", "accent": "red" },
+  "margin": 84,
+  "gap": 40,
+  "rows": [
+    { "height": 120, "widgets": [{ "type": "date", "align": "center" }] },
+    { "height": 430, "widgets": [{ "type": "weather", "align": "center" }] },
+    { "height": 180, "rule": true, "widgets": [{ "type": "forecast", "days": 5 }] },
+    { "height": "fill", "rule": true, "widgets": [{ "type": "people" }] }
+  ]
+}

@@ -1,0 +1,500 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Frame layout",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "description": "A label for humans. Not drawn.",
+      "type": "string",
+      "maxLength": 60
+    },
+    "theme": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "font": {
+          "default": "Jost",
+          "description": "Jost is geometric, in the Futura tradition. Inter is neutral.",
+          "type": "string",
+          "enum": ["Jost", "Inter"]
+        },
+        "accent": {
+          "default": "red",
+          "description": "Colour for today, red days and other emphasis.",
+          "type": "string",
+          "enum": ["black", "red", "blue", "green", "yellow"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "margin": {
+      "default": 56,
+      "description": "Space in pixels at the sides and bottom, and above the first row.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 160
+    },
+    "gap": {
+      "default": 28,
+      "description": "Space in pixels between rows and between widgets in a row.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120
+    },
+    "rows": {
+      "minItems": 1,
+      "maxItems": 12,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 20,
+                "maximum": 1600
+              },
+              {
+                "type": "string",
+                "const": "fill"
+              }
+            ],
+            "description": "Height in pixels, or \"fill\" to share what is left over with other fill rows."
+          },
+          "bleed": {
+            "default": false,
+            "description": "Run edge to edge, ignoring the side margins (and the top margin on the first row).",
+            "type": "boolean"
+          },
+          "rule": {
+            "default": false,
+            "description": "Draw a thin line above the row.",
+            "type": "boolean"
+          },
+          "widgets": {
+            "minItems": 1,
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "scene"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "temperature": {
+                      "default": true,
+                      "description": "Show the current temperature and the 12-hour rain summary on the sky.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "The weather drawn as a flat-colour landscape: blue sky by day, black by night, the sun on its real arc or the moon in its real phase, clouds, rain or snow. Best as a full-width row with bleed."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "date"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "align": {
+                      "default": "left",
+                      "description": "Where the text sits in its box.",
+                      "type": "string",
+                      "enum": ["left", "center"]
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "Weekday and date, week number and name day. Red on Sundays and public holidays, as in a Swedish almanac."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "sun"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "align": {
+                      "default": "right",
+                      "description": "Right suits a sun widget next to the date.",
+                      "type": "string",
+                      "enum": ["left", "right", "center"]
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "Sunrise, sunset and hours of daylight, with the change since yesterday."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "weather"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "align": {
+                      "default": "center",
+                      "description": "Where the block sits in its box.",
+                      "type": "string",
+                      "enum": ["left", "center"]
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "Current weather in type: icon, temperature, today's high and low, wind and the rain summary. For layouts without the scene."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "hours"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "icons": {
+                      "default": false,
+                      "description": "Add a weather icon every two hours.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "The next 12 hours: a temperature curve with one precipitation bar per hour."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "forecast"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "days": {
+                      "default": 4,
+                      "description": "How many days, starting tomorrow.",
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 7
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "The coming days: weekday, icon, high and low."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "people"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are highlighted."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "upcoming"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "title": {
+                      "description": "Heading. Defaults to 'Kommande' / 'Coming up'.",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "weather": {
+                      "default": true,
+                      "description": "Show each day's forecast next to the date.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "The days after tomorrow, one line each."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "notes"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "title": {
+                      "description": "Heading. Defaults to 'Kom ihåg' / 'Remember'.",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "max": {
+                      "default": 3,
+                      "description": "Most notes to show. Fewer are shown if the box is short.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "Notes for everyone, set by agents through the API (notes for one person appear in that person's row instead)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "list"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "list": {
+                      "default": "shopping",
+                      "description": "Which list to show.",
+                      "type": "string",
+                      "pattern": "^[a-z0-9-]{1,32}$"
+                    },
+                    "title": {
+                      "description": "Heading. Defaults to the list's own title.",
+                      "type": "string",
+                      "maxLength": 40
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "A named list kept by agents through the API, for example the shopping list."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "meals"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "title": {
+                      "description": "Heading. Defaults to 'Middag' / 'Dinner'.",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "days": {
+                      "default": 4,
+                      "description": "How many days to list, starting today.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "The dinner plan for the coming days, set by agents through the API."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "countdown"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "max": {
+                      "default": 1,
+                      "description": "How many countdowns: the nearest one large, the rest as lines under it.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "Days left to the next dated occasion set through the API."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "electricity"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "title": {
+                      "description": "Heading. Defaults to 'Elpris' / 'Electricity'.",
+                      "type": "string",
+                      "maxLength": 40
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "Today's electricity spot price per hour, with the cheapest hours in green. Needs ELECTRICITY_AREA."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "text"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "What to write."
+                    },
+                    "size": {
+                      "default": 40,
+                      "description": "Font size in pixels.",
+                      "type": "integer",
+                      "minimum": 20,
+                      "maximum": 200
+                    },
+                    "weight": {
+                      "default": 500,
+                      "description": "400 is regular, 700 bold.",
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "const": 400
+                        },
+                        {
+                          "type": "number",
+                          "const": 500
+                        },
+                        {
+                          "type": "number",
+                          "const": 600
+                        },
+                        {
+                          "type": "number",
+                          "const": 700
+                        }
+                      ]
+                    },
+                    "align": {
+                      "default": "left",
+                      "description": "Where the text sits in its box.",
+                      "type": "string",
+                      "enum": ["left", "center", "right"]
+                    },
+                    "color": {
+                      "default": "black",
+                      "description": "One of the panel's colours.",
+                      "type": "string",
+                      "enum": ["black", "red", "blue", "green", "yellow"]
+                    }
+                  },
+                  "required": ["type", "text"],
+                  "additionalProperties": false,
+                  "description": "A fixed line of text."
+                }
+              ]
+            }
+          }
+        },
+        "required": ["height", "widgets"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["rows"],
+  "additionalProperties": false
+}

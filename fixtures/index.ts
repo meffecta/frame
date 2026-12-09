@@ -18,12 +18,13 @@ export const FIXTURE_CONFIG: RawConfig = {
   LOCALE: "sv-SE",
   LATITUDE: "59.9139",
   LONGITUDE: "10.7522",
-  LOCATION_NAME: "Oslo (testdata)",
+  LOCATION_NAME: "Oslo",
   WAKE_TIMES: "06:00,12:00,17:00",
   MET_USER_AGENT: "eink-frame-fixture/0.1",
   CALENDARS: "Familj|black|https://fixture.invalid/family.ics; Sam|green|https://fixture.invalid/sam.ics",
   PEOPLE: "Alva|red; Noah|blue; Sam|green; Maja|yellow",
   CALENDAR_DAYS: "7",
+  ELECTRICITY_AREA: "SE3",
 };
 
 export function fixtureFile(name: string): string {
@@ -36,6 +37,12 @@ export const fixtureFetch: typeof fetch = async (input) => {
     return new Response(fixtureFile("yr-compact.json"), {
       headers: { "Content-Type": "application/json", Expires: new Date(FIXTURE_NOW.getTime() + 1_800_000).toUTCString() },
     });
+  }
+  if (url.hostname === "sholiday.faboul.se" && url.pathname.endsWith("/2026/12")) {
+    return new Response(fixtureFile("almanac-2026-12.json"), { headers: { "Content-Type": "application/json" } });
+  }
+  if (url.hostname === "www.elprisetjustnu.se" && url.pathname.endsWith("/2026/12-09_SE3.json")) {
+    return new Response(fixtureFile("electricity-2026-12-09.json"), { headers: { "Content-Type": "application/json" } });
   }
   if (url.hostname === "fixture.invalid") {
     try {

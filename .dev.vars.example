@@ -38,5 +38,13 @@ CALENDAR_DAYS=7
 FRAME_USER=frame
 FRAME_PASSWORD=
 
+# Agents (your assistant bots) change notes, lists, the dinner plan and the layout
+# through /api and /mcp with this bearer token. At least 16 characters, e.g.
+# `openssl rand -hex 24`. Leave empty to keep the agent API off. See docs/agents.md.
+API_TOKEN=
+
+# Electricity spot price for the "electricity" widget: SE1, SE2, SE3 or SE4.
+ELECTRICITY_AREA=
+
 # Show a low-battery warning below this voltage (4×AA; the frame stops updating at 4000).
 LOW_BATTERY_MV=4400

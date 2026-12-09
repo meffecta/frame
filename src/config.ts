@@ -17,6 +17,8 @@ export interface RawConfig {
   LOW_BATTERY_MV?: string;
   FRAME_USER?: string;
   FRAME_PASSWORD?: string;
+  API_TOKEN?: string;
+  ELECTRICITY_AREA?: string;
 }
 
 export interface CalendarConfig {
@@ -42,6 +44,10 @@ export interface Config {
   people: PersonConfig[];
   lowBatteryMv: number;
   auth?: { user: string; password: string };
+  /** Bearer token for /api and /mcp. Agents cannot change anything without it. */
+  apiToken?: string;
+  /** Nordic bidding zone for spot prices, e.g. SE3. */
+  electricityArea?: string;
   /** Human-readable configuration problems; shown on /status and the image footer. */
   problems: string[];
 }
@@ -116,6 +122,12 @@ export function parseConfig(raw: RawConfig): Config {
       ? { user: raw.FRAME_USER?.trim() || "frame", password: raw.FRAME_PASSWORD }
       : undefined;
 
+  const apiToken = raw.API_TOKEN?.trim() || undefined;
+  if (apiToken && apiToken.length < 16) problems.push("API_TOKEN is shorter than 16 characters");
+
+  const electricityArea = raw.ELECTRICITY_AREA?.trim().toUpperCase() || undefined;
+  if (electricityArea && !/^SE[1-4]$/.test(electricityArea)) problems.push("ELECTRICITY_AREA must be SE1, SE2, SE3 or SE4");
+
   return {
     timezone,
     locale,
@@ -127,6 +139,8 @@ export function parseConfig(raw: RawConfig): Config {
     people,
     lowBatteryMv: clampInt(raw.LOW_BATTERY_MV, 4400, 0, 10_000),
     auth,
+    apiToken: apiToken && apiToken.length >= 16 ? apiToken : undefined,
+    electricityArea: electricityArea && /^SE[1-4]$/.test(electricityArea) ? electricityArea : undefined,
     problems,
   };
 }

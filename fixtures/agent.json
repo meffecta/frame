@@ -1,0 +1,21 @@
+{
+  "rev": 7,
+  "notes": [
+    { "id": "n1", "text": "Bibliotekets böcker ska tillbaka på fredag", "until": "2026-12-11" },
+    { "id": "n2", "text": "Ring farmor", "person": "Maja" },
+    { "id": "n3", "text": "Vattna julstjärnan" }
+  ],
+  "lists": {
+    "shopping": { "items": ["Mjölk", "Havregryn", "Saffran", "Clementiner", "Pepparkaksdeg", "Diskmedel", "Glögg"] }
+  },
+  "meals": {
+    "2026-12-09": "Linssoppa med bröd",
+    "2026-12-10": "Fiskgratäng",
+    "2026-12-11": "Tacos",
+    "2026-12-12": "Pizza"
+  },
+  "countdowns": [
+    { "id": "julafton", "title": "Julafton", "date": "2026-12-24" },
+    { "id": "sportlov", "title": "Sportlov", "date": "2027-03-01" }
+  ]
+}

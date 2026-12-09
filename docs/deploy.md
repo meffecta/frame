@@ -52,6 +52,8 @@ Fill in `.dev.vars`. Every setting is explained in the file. The minimum is:
 | `PEOPLE` | `Alva\|red; Noah\|blue; Sam\|green; Maja\|yellow` |
 | `FRAME_PASSWORD` | a long random string: `openssl rand -base64 18` |
 
+Optional: `API_TOKEN` (`openssl rand -hex 24`) lets your assistant bots update the frame, see [agents.md](agents.md). `ELECTRICITY_AREA` (`SE1`–`SE4`) feeds the electricity widget.
+
 **Google Calendar URL.** Open Google Calendar → ⚙ Settings → click the calendar under *Settings for my calendars* → *Integrate calendar* → copy **Secret address in iCal format**.
 
 - That address works without making the calendar public. Treat it like a password.
@@ -68,7 +70,7 @@ The footer lists anything that's missing or failing.
 ## 4. Deploy
 
 ```sh
-pnpm deploy                      # uploads the Worker, creates the FRAME_KV namespace, starts the cron
+pnpm deploy                      # uploads the Worker, creates the FRAME_KV namespace and the Durable Object, starts the cron
 pnpm cf secret bulk .dev.vars    # uploads your settings as encrypted secrets
 ```
 
@@ -90,7 +92,7 @@ Use your `FRAME_USER` (default `frame`) and `FRAME_PASSWORD`:
 curl -u frame:PASSWORD https://frame.<you>.workers.dev/status
 ```
 
-- `/status` should show `"state": "ok"` for weather and calendar.
+- `/status` should show `"state": "ok"` for weather and calendar. It also shows which layout is drawn and whether the agent API is on.
 - Open `https://frame.<you>.workers.dev/preview.png?fresh=1` in a browser. It asks for the same user and password and shows the image the frame will get.
 - `pnpm cf tail` streams live logs. You'll see a `refresh` line every 15 minutes and a `frame-wake` line each time the frame fetches.
 
@@ -109,6 +111,10 @@ In the [offline firmware web UI](https://paperlesspaper.github.io/paperlesspaper
 
 The first image appears within a minute. After that, the frame wakes at your `WAKE_TIMES` (default 06:00, 12:00 and 17:00). Pressing its button fetches immediately.
 
+## Changing what the frame shows
+
+Edit [`layout.json`](../layout.json) (the format is in [layout.md](layout.md)), check it with `pnpm render --live`, and run `pnpm deploy`. An agent with the `API_TOKEN` can also replace the layout on the running frame with `set_layout`; `reset_layout` goes back to the file.
+
 ## Updating
 
 ```sh
@@ -124,5 +130,8 @@ git pull && pnpm install && pnpm check && pnpm deploy
 | footer "Kalender otillgänglig" | the calendar URL fails. Check it with `curl -I '<url>'`; a 404 means the calendar isn't public, so use the secret address |
 | footer "Väder: set …" | `LATITUDE`/`LONGITUDE`/`MET_USER_AGENT` missing |
 | error on `/preview.png`, `Error 1102` | over the CPU limit: the account isn't on Workers Paid |
+| a line starting "Layout:" at the bottom of the image | the layout doesn't fit or isn't valid. `pnpm render --layout <file>` prints the same problems |
+| `503 API_TOKEN is not set` on `/api` or `/mcp` | add `API_TOKEN` (16+ characters) to `.dev.vars` and upload the secrets again |
+| an agent's note doesn't appear | the frame shows it at its next wake. `/preview.png` shows the image that is waiting |
 | frame shows an old image | `/status` → `render.renderedAt`; `curl -X POST -u frame:PASSWORD …/refresh` forces a render |
 | events land in "Alla" instead of a person | the title must contain the person's name as a word, or the calendar must be named after the person (see [integrations.md](integrations.md#people)) |

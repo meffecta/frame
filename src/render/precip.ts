@@ -9,10 +9,14 @@ export interface PrecipSummary {
   wet: boolean;
   /** e.g. "Regn 15–18 · 2,3 mm", "Snö nu–11 · 0,6 mm", "Uppehåll närmaste 12 h" */
   text: string;
+  /** The kind on its own ("Regn") and the rest ("15–18 · 2,3 mm"), when wet. */
+  kind?: string;
+  detail?: string;
 }
 
 /** One line answering "will it rain in the coming hours, when, and how much?" */
 export function precipSummary(hours: WeatherPoint[], tz: string, locale: string, t: Strings): PrecipSummary {
+  if (hours.length === 0) return { wet: false, text: "" }; // no hourly forecast: say nothing
   const wet = hours.filter((h) => (h.precip ?? 0) >= WET_MM);
   if (wet.length === 0) return { wet: false, text: t.dryFor(hours.length) };
 
@@ -28,5 +32,6 @@ export function precipSummary(hours: WeatherPoint[], tz: string, locale: string,
   const kind = count("sleet") > 0 ? t.sleet : count("snow") > count("rain") ? t.snow : t.rain;
 
   const mm = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(Math.max(WET_MM, Math.round(total * 10) / 10));
-  return { wet: true, text: `${kind} ${from}–${to} · ${mm} mm` };
+  const detail = `${from}–${to} · ${mm} mm`;
+  return { wet: true, text: `${kind} ${detail}`, kind, detail };
 }

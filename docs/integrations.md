@@ -8,10 +8,11 @@
    - `load(ctx)`: fetch and normalise. Throw on failure. The pipeline handles the timeout (`timeoutMs`, default 10 s), and falls back to the last good result (marked stale, for up to 24 h).
    - Use `ctx.fetch` rather than global `fetch`, so tests and `pnpm render` can serve fixtures.
    - Use `ctx.store` for HTTP caching if the upstream wants it (see `yr.ts`).
-2. Register it in `src/sources/index.ts`. Its data then appears, typed, as `data.<key>` in `DashboardData`.
+   - Set `optional: true` for extras, so nothing is written on the image when the source isn't set up.
+2. Register it in `src/sources/index.ts`. Its data then appears, typed, as `ctx.data.<key>` in every widget.
 3. Add any settings to `RawConfig`/`Config` in `src/config.ts` and to `.dev.vars.example`.
 4. Add a fixture under `fixtures/` and serve it from `fixtureFetch` in `fixtures/index.ts`.
-5. Draw it in `src/render/layout.tsx`. Keep sections at fixed heights and update the height budget (`H` and `available`).
+5. Draw it: either in an existing widget, or as a new one (see "Adding a widget" in [layout.md](layout.md)).
 6. Add a footer label in `buildNotices` (`src/pipeline.ts`) and the i18n strings.
 7. `pnpm render`, look at `out/preview.png`, then `pnpm check`.
 
@@ -22,6 +23,31 @@
 - Coordinates are rounded to 4 decimals, as the terms ask.
 - We honour `Expires` (no refetch before it) and send `If-Modified-Since`.
 - Symbol codes (`partlycloudy_day`, `lightrainshowersandthunder` …) map to our own flat icons in `src/render/icons.ts`. The yr artwork uses gradients and doesn't suit the panel.
+
+## Sun and moon: computed locally
+
+`src/astro.ts` works out sunrise, sunset, the sun's altitude and the moon's phase from `LATITUDE`/`LONGITUDE` and the date. No service is involved. Sunrise and sunset are within a few minutes of the almanac, which is tested for Stockholm at both solstices.
+
+The scene uses these for the **wake window**, the hours the image will be on the wall: night if less than 40% of the window is daylight, else day with the sun where it stands in the middle of the lit part.
+
+Snow on the ground is a guess, because met.no's compact forecast has no snow depth: it is drawn when it is snowing, or when it is −1° or colder in November to March (May to September south of the equator).
+
+## Almanac: Svenska Dagar
+
+- https://sholiday.faboul.se, free, no key. Name days, public holidays ("röda dagar") and flag days.
+- Only fetched when `LOCALE` is Swedish. A month never changes, so each month is fetched once and kept in KV.
+- Used by the `date` widget (name day, holiday name, red on red days), by `upcoming` and `forecast` (red dates), and by the scene (the flag is up on flag days).
+
+## Electricity price: Elpriset just nu.se
+
+- https://www.elprisetjustnu.se/elpris-api, free, no key. They ask for a link back; the README has one.
+- Set `ELECTRICITY_AREA` to `SE1`–`SE4`. The day's prices come in quarter hours and are averaged per hour. A day is fetched once.
+- These are spot prices: no VAT, grid fee or energy tax.
+- School lunch menus: we found no open feed for Swedish schools, so that is left to agents. `set_meals` takes any text per day.
+
+## From agents
+
+Notes, lists, the dinner plan and countdowns are not fetched from anywhere. Agents put them there through the API: see [agents.md](agents.md).
 
 ## Calendars: iCalendar feeds
 

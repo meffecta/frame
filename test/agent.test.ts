@@ -1,0 +1,272 @@
+import { describe, expect, it } from "vitest";
+import { FIXTURE_CONFIG, FIXTURE_NOW } from "../fixtures/index";
+import { handleApi, openApi } from "../src/agent/http";
+import { handleMcp } from "../src/agent/mcp";
+import { callTool, type ToolContext, tools } from "../src/agent/tools";
+import { parseConfig } from "../src/config";
+import { MemoryStateStore } from "../src/state/state";
+import { checkBearer } from "../src/worker/auth";
+
+const config = parseConfig({ ...FIXTURE_CONFIG, API_TOKEN: "0123456789abcdef0123" });
+
+function world() {
+  const state = new MemoryStateStore();
+  const calls = { refresh: 0, tried: [] as unknown[] };
+  const ctx: ToolContext = {
+    config,
+    now: FIXTURE_NOW,
+    state,
+    refresh: async () => {
+      calls.refresh++;
+      return { changed: true, problems: [] };
+    },
+    tryLayout: async (layout) => {
+      calls.tried.push(layout);
+      return [];
+    },
+  };
+  return { ctx, state, calls };
+}
+
+describe("tools", () => {
+  it("get_board says what day it is, who lives here and what the layout shows", async () => {
+    const { ctx } = world();
+    const r = await callTool("get_board", {}, ctx);
+    expect(r).toMatchObject({
+      ok: true,
+      result: {
+        today: "2026-12-09",
+        people: ["Alva", "Noah", "Sam", "Maja"],
+        notes: [],
+        layout: { custom: false },
+        nextWake: "2026-12-09T11:00:00.000Z",
+      },
+    });
+  });
+
+  it("add_note stores the note, redraws and says when the frame shows it", async () => {
+    const { ctx, state, calls } = world();
+    const r = await callTool("add_note", { text: "Ring farmor", person: "maja" }, ctx);
+    expect(r).toMatchObject({
+      ok: true,
+      result: { note: { id: "n1", person: "Maja" }, frame: { imageChanged: true, nextWake: "2026-12-09T11:00:00.000Z" } },
+    });
+    expect(r.ok && (r.result.frame as { note: string }).note).toMatch(/12:00/);
+    expect((await state.get()).notes).toHaveLength(1);
+    expect(calls.refresh).toBe(1);
+  });
+
+  it("rejects bad input with a message the caller can act on", async () => {
+    const { ctx, calls } = world();
+    expect(await callTool("add_note", { text: "x", person: "Olle" }, ctx)).toMatchObject({
+      ok: false,
+      code: "failed",
+      error: expect.stringMatching(/Alva, Noah, Sam, Maja/),
+    });
+    expect(await callTool("add_note", { text: "x", until: "next friday" }, ctx)).toMatchObject({
+      ok: false,
+      code: "invalid_input",
+      error: expect.stringMatching(/until/),
+    });
+    expect(await callTool("add_note", { text: "x", colour: "red" }, ctx)).toMatchObject({ ok: false, code: "invalid_input" });
+    expect(await callTool("remove_note", { id: "n9" }, ctx)).toMatchObject({ ok: false, code: "failed" });
+    expect(await callTool("launch", {}, ctx)).toMatchObject({ ok: false, code: "unknown_tool" });
+    expect(calls.refresh).toBe(0);
+  });
+
+  it("warns when the layout does not show what was saved", async () => {
+    const { ctx } = world();
+    const meals = await callTool("set_meals", { meals: [{ date: "2026-12-10", text: "Tacos" }] }, ctx);
+    expect(meals.ok && (meals.result.frame as { warning?: string }).warning).toMatch(/no "meals" widget/);
+    const note = await callTool("add_note", { text: "Vattna" }, ctx);
+    expect(note.ok && (note.result.frame as { warning?: string }).warning).toBeUndefined();
+  });
+
+  it("set_layout validates, checks the fit and test-renders before storing", async () => {
+    const { ctx, state, calls } = world();
+    expect(await callTool("set_layout", { layout: { rows: [{ height: 100, widgets: [{ type: "clock" }] }] } }, ctx)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/not valid/),
+    });
+    const tall = {
+      rows: [
+        { height: 1600, widgets: [{ type: "people" }] },
+        { height: 400, widgets: [{ type: "notes" }] },
+      ],
+    };
+    expect(await callTool("set_layout", { layout: tall }, ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/too tall/) });
+    expect(calls.tried).toEqual([]);
+    expect((await state.get()).layout).toBeUndefined();
+
+    const good = { name: "Mine", rows: [{ height: "fill", widgets: [{ type: "people" }] }] };
+    expect(await callTool("set_layout", { layout: good }, ctx)).toMatchObject({ ok: true });
+    expect(calls.tried).toEqual([good]);
+    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ ok: true, result: { custom: true, layout: { name: "Mine" } } });
+    await callTool("reset_layout", {}, ctx);
+    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ ok: true, result: { custom: false } });
+  });
+
+  it("a layout that cannot be drawn is not stored", async () => {
+    const { ctx, state } = world();
+    ctx.tryLayout = async () => ["boom"];
+    const r = await callTool("set_layout", { layout: { rows: [{ height: "fill", widgets: [{ type: "people" }] }] } }, ctx);
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/boom/) });
+    expect((await state.get()).layout).toBeUndefined();
+  });
+});
+
+describe("HTTP API", () => {
+  const url = (path: string) => new URL(`https://frame.example${path}`);
+  const post = (path: string, body?: unknown) =>
+    new Request(url(path), { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+
+  it("lists the tools and describes them as OpenAPI", async () => {
+    const { ctx } = world();
+    const index = (await (await handleApi(new Request(url("/api")), url("/api"), () => ctx)).json()) as { tools: { name: string }[] };
+    expect(index.tools.map((t) => t.name)).toEqual(tools.map((t) => t.name));
+    const doc = openApi("https://frame.example") as { paths: Record<string, unknown> };
+    expect(Object.keys(doc.paths)).toContain("/api/tools/add_note");
+  });
+
+  it("runs a tool from a JSON body and maps failures to status codes", async () => {
+    const { ctx } = world();
+    const call = (path: string, body?: unknown) => handleApi(post(path, body), url(path), () => ctx);
+    const ok = await call("/api/tools/add_list_items", { items: ["Mjölk"] });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ ok: true, list: "shopping", items: ["Mjölk"] });
+    expect((await call("/api/tools/get_board")).status).toBe(200);
+    expect((await call("/api/tools/add_note", {})).status).toBe(400);
+    expect((await call("/api/tools/remove_note", { id: "n9" })).status).toBe(422);
+    expect((await call("/api/tools/nope", {})).status).toBe(404);
+    expect((await handleApi(new Request(url("/api/tools/get_board")), url("/api/tools/get_board"), () => ctx)).status).toBe(405);
+    const bad = await handleApi(
+      new Request(url("/api/tools/add_note"), { method: "POST", body: "{" }),
+      url("/api/tools/add_note"),
+      () => ctx,
+    );
+    expect(bad.status).toBe(400);
+  });
+});
+
+describe("MCP", () => {
+  const rpc = (body: unknown, headers: Record<string, string> = {}) =>
+    new Request("https://frame.example/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+  const result = async (res: Response) => (await res.json()) as { result?: Record<string, unknown>; error?: { code: number } };
+
+  it("answers the 2025-11-25 handshake, lists tools and calls one", async () => {
+    const { ctx, state } = world();
+    const init = await result(
+      await handleMcp(
+        rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {} } }),
+        () => ctx,
+      ),
+    );
+    expect(init.result).toMatchObject({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "frame" } });
+    expect((await handleMcp(rpc({ jsonrpc: "2.0", method: "notifications/initialized" }), () => ctx)).status).toBe(202);
+    expect((await result(await handleMcp(rpc({ jsonrpc: "2.0", id: 2, method: "ping" }), () => ctx))).result).toEqual({});
+
+    const list = await result(await handleMcp(rpc({ jsonrpc: "2.0", id: 3, method: "tools/list" }), () => ctx));
+    const listed = list.result!.tools as { name: string; inputSchema: { type: string } }[];
+    expect(listed.map((t) => t.name)).toEqual(tools.map((t) => t.name));
+    expect(listed.every((t) => t.inputSchema.type === "object")).toBe(true);
+
+    const call = await result(
+      await handleMcp(
+        rpc({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "add_note", arguments: { text: "Vattna blommorna" } } }),
+        () => ctx,
+      ),
+    );
+    expect(call.result).toMatchObject({ isError: false, structuredContent: { note: { id: "n1" } } });
+    expect((await state.get()).notes).toHaveLength(1);
+  });
+
+  it("reports tool failures as results and unknown tools as protocol errors", async () => {
+    const { ctx } = world();
+    const failed = await result(
+      await handleMcp(
+        rpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "remove_note", arguments: { id: "n9" } } }),
+        () => ctx,
+      ),
+    );
+    expect(failed.result).toMatchObject({ isError: true });
+    const unknown = await result(
+      await handleMcp(rpc({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "nope" } }), () => ctx),
+    );
+    expect(unknown.error?.code).toBe(-32602);
+    expect((await result(await handleMcp(rpc({ jsonrpc: "2.0", id: 3, method: "resources/list" }), () => ctx))).error?.code).toBe(-32601);
+  });
+
+  it("answers stateless 2026-07-28 requests and checks that headers match the body", async () => {
+    const { ctx } = world();
+    const meta = { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } };
+    const h = { "MCP-Protocol-Version": "2026-07-28" };
+    const discover = await result(
+      await handleMcp(
+        rpc({ jsonrpc: "2.0", id: 1, method: "server/discover", params: meta }, { ...h, "Mcp-Method": "server/discover" }),
+        () => ctx,
+      ),
+    );
+    expect(discover.result).toMatchObject({
+      resultType: "complete",
+      supportedVersions: expect.arrayContaining(["2026-07-28", "2025-11-25"]),
+    });
+    const list = await result(
+      await handleMcp(rpc({ jsonrpc: "2.0", id: 2, method: "tools/list", params: meta }, { ...h, "Mcp-Method": "tools/list" }), () => ctx),
+    );
+    expect(list.result).toMatchObject({ resultType: "complete", ttlMs: expect.any(Number), cacheScope: "public" });
+
+    const mismatch = await handleMcp(
+      rpc({ jsonrpc: "2.0", id: 3, method: "tools/list", params: meta }, { ...h, "Mcp-Method": "tools/call" }),
+      () => ctx,
+    );
+    expect(mismatch.status).toBe(400);
+    expect((await result(mismatch)).error?.code).toBe(-32020);
+    const wrongName = await handleMcp(
+      rpc(
+        { jsonrpc: "2.0", id: 4, method: "tools/call", params: { ...meta, name: "get_board" } },
+        { ...h, "Mcp-Method": "tools/call", "Mcp-Name": "add_note" },
+      ),
+      () => ctx,
+    );
+    expect(wrongName.status).toBe(400);
+    const unsupported = await handleMcp(
+      rpc({ jsonrpc: "2.0", id: 5, method: "tools/list" }, { "MCP-Protocol-Version": "1999-01-01" }),
+      () => ctx,
+    );
+    expect(unsupported.status).toBe(400);
+    expect((await result(unsupported)).error?.code).toBe(-32022);
+  });
+
+  it("refuses GET, other origins and malformed bodies", async () => {
+    const { ctx } = world();
+    expect((await handleMcp(new Request("https://frame.example/mcp"), () => ctx)).status).toBe(405);
+    expect((await handleMcp(rpc({ jsonrpc: "2.0", id: 1, method: "ping" }, { Origin: "https://evil.example" }), () => ctx)).status).toBe(
+      403,
+    );
+    expect((await handleMcp(rpc({ jsonrpc: "2.0", id: 1, method: "ping" }, { Origin: "https://frame.example" }), () => ctx)).status).toBe(
+      200,
+    );
+    expect((await handleMcp(rpc([{ jsonrpc: "2.0", id: 1, method: "ping" }]), () => ctx)).status).toBe(400);
+  });
+});
+
+describe("checkBearer", () => {
+  const req = (auth?: string) => new Request("https://x/api", { headers: auth ? { Authorization: auth } : {} });
+
+  it("is off until API_TOKEN is set, and a short token does not count", () => {
+    expect(checkBearer(req("Bearer x"), parseConfig({}))?.status).toBe(503);
+    expect(checkBearer(req("Bearer short"), parseConfig({ API_TOKEN: "short" }))?.status).toBe(503);
+  });
+
+  it("accepts only the token, never the frame's Basic password", () => {
+    const withBoth = parseConfig({ ...FIXTURE_CONFIG, API_TOKEN: "0123456789abcdef0123", FRAME_PASSWORD: "framepass" });
+    expect(checkBearer(req(), withBoth)?.status).toBe(401);
+    expect(checkBearer(req(`Basic ${btoa("frame:framepass")}`), withBoth)?.status).toBe(401);
+    expect(checkBearer(req("Bearer framepass"), withBoth)?.status).toBe(401);
+    expect(checkBearer(req("Bearer 0123456789abcdef0123"), withBoth)).toBeUndefined();
+  });
+});

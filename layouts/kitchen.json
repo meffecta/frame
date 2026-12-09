@@ -1,0 +1,14 @@
+{
+  "$schema": "../layout.schema.json",
+  "name": "Kitchen",
+  "theme": { "font": "Jost", "accent": "blue" },
+  "margin": 56,
+  "gap": 24,
+  "rows": [
+    { "height": 360, "bleed": true, "widgets": [{ "type": "scene" }] },
+    { "height": 108, "widgets": [{ "type": "date", "span": 3 }, { "type": "countdown", "span": 2 }] },
+    { "height": "fill", "widgets": [{ "type": "people" }] },
+    { "height": 226, "rule": true, "widgets": [{ "type": "meals", "days": 4 }, { "type": "list", "list": "shopping" }] },
+    { "height": 170, "rule": true, "widgets": [{ "type": "electricity" }] }
+  ]
+}

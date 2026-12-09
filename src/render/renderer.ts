@@ -8,10 +8,12 @@ import { HEIGHT, WIDTH } from "../device/spec";
  * panel codes (quantize). Wasm modules and fonts are injected because the
  * Worker imports them as modules while Node scripts read them from disk.
  */
+export type FontName = "Jost" | "Inter";
+
 export interface RenderAssets {
   yogaWasm: WebAssembly.Module | BufferSource;
   resvgWasm: WebAssembly.Module | BufferSource;
-  fonts: { weight: 400 | 500 | 600 | 700 | 800; data: ArrayBuffer }[];
+  fonts: { name: FontName; weight: 300 | 400 | 500 | 600 | 700; data: ArrayBuffer }[];
 }
 
 let ready: Promise<void> | undefined;
@@ -26,7 +28,7 @@ export async function renderSvg(node: unknown, assets: RenderAssets): Promise<st
   return satori(node as never, {
     width: WIDTH,
     height: HEIGHT,
-    fonts: assets.fonts.map((f) => ({ name: "Inter", data: f.data, weight: f.weight, style: "normal" as const })),
+    fonts: assets.fonts.map((f) => ({ name: f.name, data: f.data, weight: f.weight, style: "normal" as const })),
   });
 }
 
