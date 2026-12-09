@@ -1,0 +1,42 @@
+# Settings for this frame. Copy to .dev.vars (git-ignored) and fill in.
+#   local:       pnpm dev / pnpm render --live read this file
+#   production:  pnpm cf secret bulk .dev.vars
+# Everything is optional except FRAME_PASSWORD; missing pieces show up in the
+# image footer and on /status.
+
+# IANA zone and language of the image (sv-SE, en-GB, nb-NO, de-DE, ...)
+TIMEZONE=Europe/Stockholm
+LOCALE=sv-SE
+
+# Weather location (decimal degrees) and an optional label for the footer.
+LATITUDE=
+LONGITUDE=
+LOCATION_NAME=
+
+# met.no requires an identifying User-Agent with contact info:
+# https://api.met.no/doc/TermsOfService  e.g. "my-frame/1.0 you@example.com"
+MET_USER_AGENT=
+
+# Local times the frame wakes up and fetches a new image.
+WAKE_TIMES=06:00,12:00,17:00
+
+# Family members, one row each: "Name|colour" separated by ";" (colour: blue, red,
+# green, yellow or black). An event belongs to a person when its calendar has the
+# person's name, or when the title mentions them ("Alva: gympapåse", "Fotboll Noah").
+# Everything else goes in a shared row. Leave empty to get one row per calendar.
+# A title starting with "!" is shown as a reminder, like all-day events.
+PEOPLE=Alva|red; Noah|blue; Sam|green; Maja|yellow
+
+# Calendars: one or more "Name|colour|url" entries separated by ";".
+# colour: black, red, blue, green or yellow.
+# Google Calendar: Settings → (your calendar) → Integrate calendar →
+# "Secret address in iCal format". Keep it secret; it grants read access.
+CALENDARS=
+CALENDAR_DAYS=7
+
+# Basic auth the frame uses for its image URL (also for /preview.png in a browser).
+FRAME_USER=frame
+FRAME_PASSWORD=
+
+# Show a low-battery warning below this voltage (4×AA; the frame stops updating at 4000).
+LOW_BATTERY_MV=4400

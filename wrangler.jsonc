@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "frame",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+
+  // Re-render every 15 minutes; the frame itself only fetches at WAKE_TIMES.
+  "triggers": { "crons": ["*/15 * * * *"] },
+
+  // Rendering 1200x1600 needs far more than the Free plan's 10 ms CPU: Workers Paid is required.
+  "limits": { "cpu_ms": 30000 },
+
+  // No id: `wrangler deploy` provisions the namespace. Pin an id here if you create it yourself.
+  "kv_namespaces": [{ "binding": "FRAME_KV" }],
+
+  "rules": [
+    { "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": false },
+    { "type": "Data", "globs": ["**/*.woff"], "fallthrough": false }
+  ]
+
+  // All settings (see .dev.vars.example) are deliberately NOT in this file so
+  // personal data never lands in git. Upload them as secrets:
+  //   pnpm cf secret bulk .dev.vars
+}

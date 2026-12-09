@@ -1,0 +1,45 @@
+import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import satori, { init as initSatori } from "satori/standalone";
+import { quantize } from "../device/quantize";
+import { HEIGHT, WIDTH } from "../device/spec";
+
+/**
+ * JSX → SVG (satori, flexbox layout via yoga wasm) → RGBA (resvg wasm) →
+ * panel codes (quantize). Wasm modules and fonts are injected because the
+ * Worker imports them as modules while Node scripts read them from disk.
+ */
+export interface RenderAssets {
+  yogaWasm: WebAssembly.Module | BufferSource;
+  resvgWasm: WebAssembly.Module | BufferSource;
+  fonts: { weight: 400 | 500 | 600 | 700 | 800; data: ArrayBuffer }[];
+}
+
+let ready: Promise<void> | undefined;
+
+function init(assets: RenderAssets): Promise<void> {
+  ready ??= Promise.all([initSatori(assets.yogaWasm as never), initWasm(assets.resvgWasm as never)]).then(() => undefined);
+  return ready;
+}
+
+export async function renderSvg(node: unknown, assets: RenderAssets): Promise<string> {
+  await init(assets);
+  return satori(node as never, {
+    width: WIDTH,
+    height: HEIGHT,
+    fonts: assets.fonts.map((f) => ({ name: "Inter", data: f.data, weight: f.weight, style: "normal" as const })),
+  });
+}
+
+/** Render a layout to one panel code per pixel (row-major, WIDTH x HEIGHT). */
+export async function renderToCodes(node: unknown, assets: RenderAssets): Promise<Uint8Array> {
+  const svg = await renderSvg(node, assets);
+  const resvg = new Resvg(svg, { fitTo: { mode: "original" }, background: "#ffffff" });
+  const img = resvg.render();
+  try {
+    if (img.width !== WIDTH || img.height !== HEIGHT) throw new Error(`rendered ${img.width}x${img.height}, expected ${WIDTH}x${HEIGHT}`);
+    return quantize(img.pixels, WIDTH * HEIGHT);
+  } finally {
+    img.free();
+    resvg.free();
+  }
+}

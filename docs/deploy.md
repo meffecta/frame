@@ -1,0 +1,128 @@
+# Deploying to Cloudflare
+
+This takes about 15 minutes. You end up with a URL like `https://frame.<you>.workers.dev/frame.bmp` that your frame fetches a few times a day.
+
+## 1. Cloudflare account and plan
+
+1. Sign up at https://dash.cloudflare.com/sign-up (free).
+2. Go to **Workers & Pages → Plans** and subscribe to **Workers Paid** ($5/month).
+   - Why: rendering the 1200×1600 image takes a few hundred ms of CPU, and the Free plan stops every request at 10 ms.
+   - Usage stays far inside what's included: a render every 15 minutes, plus a handful of frame requests a day.
+3. Open **Workers & Pages** once and pick your `workers.dev` subdomain if asked. It becomes part of the URL.
+
+## 2. An API token for deploying
+
+Either log in interactively with `pnpm cf login` (it opens a browser) and skip to step 3, or create a token. A token is better for scripts and agents:
+
+1. Go to https://dash.cloudflare.com/profile/api-tokens → **Create Token**.
+2. Pick the template **"Edit Cloudflare Workers"**. It covers Workers scripts, KV storage and the workers.dev subdomain.
+   - Under *Account Resources*, choose your account.
+   - Under *Zone Resources*, choose *All zones* (or a specific zone if you'll use a custom domain).
+3. Create it, then put it in `.env` in the project root. The file is git-ignored.
+
+   ```sh
+   CLOUDFLARE_API_TOKEN=xxxxxxxx
+   # optional, if the token can see more than one account:
+   # CLOUDFLARE_ACCOUNT_ID=xxxxxxxx
+   ```
+
+   (`CLOUDFLARE_API_TOKEN_AGENT` works too.) `pnpm cf …` loads `.env` and runs Wrangler with it.
+
+4. Check it:
+
+   ```sh
+   pnpm cf whoami
+   ```
+
+## 3. Your settings
+
+```sh
+cp .dev.vars.example .dev.vars
+```
+
+Fill in `.dev.vars`. Every setting is explained in the file. The minimum is:
+
+| setting | example |
+|---|---|
+| `TIMEZONE` | `Europe/Stockholm` |
+| `LOCALE` | `sv-SE` |
+| `LATITUDE`, `LONGITUDE` | `59.3293`, `18.0686` (right-click a spot in Google Maps to copy them) |
+| `MET_USER_AGENT` | `familyframe/1.0 you@example.com`. met.no requires contact info |
+| `CALENDARS` | `Familj\|black\|https://calendar.google.com/calendar/ical/…/basic.ics` |
+| `PEOPLE` | `Alva\|red; Noah\|blue; Sam\|green; Maja\|yellow` |
+| `FRAME_PASSWORD` | a long random string: `openssl rand -base64 18` |
+
+**Google Calendar URL.** Open Google Calendar → ⚙ Settings → click the calendar under *Settings for my calendars* → *Integrate calendar* → copy **Secret address in iCal format**.
+
+- That address works without making the calendar public. Treat it like a password.
+- The *Public address* only works once the calendar is shared publicly with all event details. Otherwise Google returns 404.
+
+Check the result before deploying:
+
+```sh
+pnpm render --live      # writes out/preview.png. Open it.
+```
+
+The footer lists anything that's missing or failing.
+
+## 4. Deploy
+
+```sh
+pnpm deploy                      # uploads the Worker, creates the FRAME_KV namespace, starts the cron
+pnpm cf secret bulk .dev.vars    # uploads your settings as encrypted secrets
+```
+
+- `pnpm deploy` prints your URL, e.g. `https://frame.<you>.workers.dev`.
+- Changing secrets doesn't need a redeploy. Run `pnpm cf secret bulk .dev.vars` again after editing `.dev.vars`.
+- If `pnpm deploy` complains about the KV namespace, create it yourself and pin its id:
+
+  ```sh
+  pnpm cf kv namespace create FRAME_KV    # prints an id
+  ```
+
+  Then set it in `wrangler.jsonc`: `"kv_namespaces": [{ "binding": "FRAME_KV", "id": "<id>" }]`, and run `pnpm deploy` again.
+
+## 5. Check it's running
+
+Use your `FRAME_USER` (default `frame`) and `FRAME_PASSWORD`:
+
+```sh
+curl -u frame:PASSWORD https://frame.<you>.workers.dev/status
+```
+
+- `/status` should show `"state": "ok"` for weather and calendar.
+- Open `https://frame.<you>.workers.dev/preview.png?fresh=1` in a browser. It asks for the same user and password and shows the image the frame will get.
+- `pnpm cf tail` streams live logs. You'll see a `refresh` line every 15 minutes and a `frame-wake` line each time the frame fetches.
+
+## 6. Point the frame at it
+
+The frame needs the **offline firmware**. Read [device.md](device.md) first, and back up the certificate partition before flashing.
+
+In the [offline firmware web UI](https://paperlesspaper.github.io/paperlesspaper-firmware-offline/) (Chrome or Edge, over Bluetooth):
+
+| field | value |
+|---|---|
+| WLAN | your WiFi |
+| Download URL | `https://frame.<you>.workers.dev/frame.bmp` (max 128 characters) |
+| HTTP user | `frame` |
+| HTTP password | your `FRAME_PASSWORD` |
+
+The first image appears within a minute. After that, the frame wakes at your `WAKE_TIMES` (default 06:00, 12:00 and 17:00). Pressing its button fetches immediately.
+
+## Updating
+
+```sh
+git pull && pnpm install && pnpm check && pnpm deploy
+```
+
+## Troubleshooting
+
+| symptom | cause |
+|---|---|
+| `503 FRAME_PASSWORD is not set` | secrets not uploaded yet: `pnpm cf secret bulk .dev.vars` |
+| `401` on the frame | the HTTP user/password in the frame's settings doesn't match |
+| footer "Kalender otillgänglig" | the calendar URL fails. Check it with `curl -I '<url>'`; a 404 means the calendar isn't public, so use the secret address |
+| footer "Väder: set …" | `LATITUDE`/`LONGITUDE`/`MET_USER_AGENT` missing |
+| error on `/preview.png`, `Error 1102` | over the CPU limit: the account isn't on Workers Paid |
+| frame shows an old image | `/status` → `render.renderedAt`; `curl -X POST -u frame:PASSWORD …/refresh` forces a render |
+| events land in "Alla" instead of a person | the title must contain the person's name as a word, or the calendar must be named after the person (see [integrations.md](integrations.md#people)) |
