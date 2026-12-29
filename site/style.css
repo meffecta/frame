@@ -1,0 +1,608 @@
+/* The page uses the panel's six colours as they look on the display, and nothing in between. */
+@font-face {
+  font-family: Jost;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/jost-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Jost;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/jost-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: Jost;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/jost-latin-700-normal.woff2") format("woff2");
+}
+
+:root {
+  --black: #1f2226;
+  --white: #d6d6d6;
+  --blue: #416ce1;
+  --red: #ea4843;
+  --yellow: #dbd529;
+  --green: #067406;
+  --side: clamp(20px, 5vw, 64px);
+  --bezel: 10px;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--white);
+  color: var(--black);
+  font:
+    400 20px / 1.5 Jost,
+    Futura,
+    "Century Gothic",
+    sans-serif;
+  overflow-x: hidden;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+a:hover {
+  text-decoration-thickness: 4px;
+}
+:focus-visible {
+  outline: 4px solid var(--blue);
+  outline-offset: 4px;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+h2 {
+  font-size: clamp(34px, 4.4vw, 56px);
+}
+h3 {
+  font-size: 28px;
+}
+
+.wrap {
+  max-width: 1360px;
+  margin-inline: auto;
+  padding-inline: var(--side);
+}
+.keep {
+  white-space: nowrap;
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.skip {
+  position: absolute;
+  left: -999px;
+}
+.skip:focus {
+  left: var(--side);
+  top: 12px;
+  z-index: 2;
+  background: var(--white);
+}
+.sub {
+  margin-top: 16px;
+  max-width: 34em;
+  font-size: 22px;
+}
+.after {
+  margin-top: 32px;
+}
+.button {
+  display: inline-block;
+  padding: 12px 24px;
+  background: var(--black);
+  color: var(--white);
+  font-weight: 500;
+  text-decoration: none;
+}
+.button:hover {
+  background: var(--blue);
+  font-weight: 700;
+  letter-spacing: -0.012em;
+}
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 12px;
+  border-radius: 50%;
+  background: var(--black);
+}
+.dot.blue {
+  background: var(--blue);
+}
+.dot.red {
+  background: var(--red);
+}
+.dot.yellow {
+  background: var(--yellow);
+}
+.dot.green {
+  background: var(--green);
+}
+
+/* Radio buttons drawn as plain text with a bar under the chosen one, like the rain bars on the board. */
+fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.wake label,
+.pick label {
+  position: relative;
+  cursor: pointer;
+}
+.wake input,
+.pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.wake span,
+.pick span {
+  display: block;
+  border-bottom: 6px solid transparent;
+}
+.wake span {
+  font-size: calc(var(--w) * 0.068);
+  font-weight: 500;
+  line-height: 1.25;
+}
+.wake input:checked + span,
+.pick input:checked + span {
+  border-color: currentColor;
+}
+.wake input:focus-visible + span,
+.pick input:focus-visible + span {
+  outline: 4px solid currentColor;
+  outline-offset: 4px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 32px;
+  padding-block: 24px;
+}
+.top a {
+  text-decoration: none;
+}
+.top nav a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 4px;
+}
+.name {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+}
+.top nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+}
+
+.board {
+  position: relative;
+  border: var(--bezel) solid var(--black);
+  background: var(--white);
+}
+.board img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* A colour e-paper panel goes dark and light before it settles. */
+.board.refresh::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--black);
+  animation: refresh 520ms step-end forwards;
+}
+@keyframes refresh {
+  0% {
+    background: var(--black);
+  }
+  45% {
+    background: var(--white);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+/* Hero. The band on the board starts 0.3 and is 0.22 board widths high, and the page continues it on both sides. */
+.hero {
+  --w: min(41vw, 548px);
+  --left: var(--blue);
+  --right: var(--black);
+  position: relative;
+  padding-top: 16px;
+}
+.hero[data-time="06"],
+.hero[data-time="17"] {
+  --left: var(--black);
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-inline: 0;
+  top: calc(16px + var(--bezel) + var(--w) * 0.3);
+  height: calc(var(--w) * 0.22);
+  background: linear-gradient(90deg, var(--left) 70%, var(--right) 70%);
+}
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--w) + 2 * var(--bezel));
+  grid-template-rows: calc(var(--bezel) + var(--w) * 0.3) calc(var(--w) * 0.22) auto;
+  column-gap: clamp(32px, 5vw, 80px);
+}
+.hero .board {
+  grid-area: 1 / 2 / 4 / 3;
+  align-self: start;
+}
+h1 {
+  align-self: end;
+  padding-bottom: 0.32em;
+  font-size: calc(var(--w) * 0.118);
+  line-height: 1;
+}
+.wake {
+  display: flex;
+  align-items: center;
+  gap: clamp(20px, 3vw, 44px);
+  color: var(--white);
+}
+.wake legend {
+  float: left;
+  width: 5.2em;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.intro {
+  padding-top: 28px;
+  max-width: 31em;
+}
+.now {
+  font-weight: 700;
+}
+.lede {
+  margin-top: 28px;
+  font-size: 24px;
+  line-height: 1.42;
+}
+.lede + p {
+  margin-top: 16px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+  margin-top: 32px;
+}
+
+.shows,
+.layout,
+.widgets,
+.assistants,
+.setup {
+  padding-block: clamp(80px, 11vw, 152px) 0;
+}
+
+/* Laid out like the rows of people on the board. */
+table {
+  width: 100%;
+  margin-top: 48px;
+  border-collapse: collapse;
+  text-align: left;
+}
+thead th {
+  padding-bottom: 12px;
+  font-weight: 700;
+}
+tbody tr {
+  border-top: 2px solid var(--black);
+}
+tbody th,
+td {
+  padding: 20px 32px 24px 0;
+  vertical-align: top;
+}
+tbody th {
+  width: 22%;
+  font-weight: 700;
+  white-space: nowrap;
+}
+td:last-child {
+  width: 30%;
+  padding-right: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+  gap: 48px clamp(32px, 5vw, 80px);
+  align-items: start;
+}
+.pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin-top: 40px;
+  font-size: 24px;
+  font-weight: 500;
+}
+.pick[hidden] {
+  display: none;
+}
+.code,
+pre {
+  font:
+    15px / 1.55 ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+}
+.code {
+  margin-top: 28px;
+}
+.code div,
+.code button {
+  display: block;
+  width: 100%;
+  min-height: 1.55em;
+  padding: 0 8px 0 calc(8px + var(--in) + 2ch);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-indent: -2ch;
+  overflow-wrap: anywhere;
+}
+.code button {
+  padding-block: 5px;
+  cursor: pointer;
+}
+.code button.on {
+  background: var(--black);
+  color: var(--white);
+}
+.mark {
+  position: absolute;
+  inset-inline: 0;
+  border: 6px solid var(--red);
+}
+.mark[hidden] {
+  display: none;
+}
+
+.widgets ul {
+  columns: 2;
+  column-gap: clamp(32px, 5vw, 80px);
+  margin-top: 48px;
+  padding: 0;
+  list-style: none;
+}
+.widgets li {
+  break-inside: avoid;
+  padding-block: 20px 36px;
+  border-top: 2px solid var(--black);
+}
+.widgets li p {
+  margin-top: 6px;
+}
+.widgets img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 16px;
+}
+
+.asks {
+  margin-top: 48px;
+  padding: 0;
+  list-style: none;
+}
+.asks li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 420px);
+  gap: 16px 32px;
+  align-items: center;
+  padding-block: 24px;
+  border-top: 2px solid var(--black);
+}
+.say {
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+pre {
+  white-space: pre-wrap;
+}
+/* 560 x 200 pixels of the Kitchen board. */
+.crop {
+  aspect-ratio: 560 / 200;
+  background: url("boards/kitchen.png") var(--x) var(--y) / 214.286% auto no-repeat;
+}
+.crop.list {
+  --x: 90.6%;
+  --y: 80.6%;
+}
+.crop.note {
+  --x: 6.25%;
+  --y: 58.5%;
+}
+.crop.count {
+  --x: 100%;
+  --y: 4.3%;
+}
+
+.night {
+  margin-top: clamp(80px, 11vw, 152px);
+  padding-block: clamp(56px, 7vw, 96px);
+  background: var(--black);
+  color: var(--white);
+}
+.night dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px clamp(32px, 5vw, 80px);
+  margin-top: 40px;
+}
+.night dt {
+  font-size: 24px;
+  font-weight: 700;
+}
+.night dd {
+  margin-top: 8px;
+}
+
+.setup ol {
+  counter-reset: step;
+  margin-top: 48px;
+  padding: 0;
+  list-style: none;
+}
+.setup li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 5fr) minmax(0, 8fr);
+  padding-block: 24px 28px;
+  border-top: 2px solid var(--black);
+}
+.setup li::before {
+  content: counter(step);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.08;
+}
+.setup li p {
+  grid-column: 3;
+  max-width: 36em;
+}
+.setup li p + p {
+  margin-top: 20px;
+}
+.warn {
+  display: flex;
+  align-items: baseline;
+}
+
+footer {
+  margin-top: clamp(80px, 11vw, 152px);
+  padding-block: 28px 48px;
+}
+
+@media (max-width: 860px) {
+  .hero {
+    padding-top: 8px;
+  }
+  .hero::before {
+    display: none;
+  }
+  .hero-grid {
+    display: block;
+  }
+  h1 {
+    font-size: clamp(38px, 11vw, 68px);
+  }
+  .wake {
+    justify-content: space-between;
+    margin-inline: calc(var(--side) * -1);
+    padding: 16px var(--side) 12px;
+    background: var(--left);
+  }
+  .wake span {
+    font-size: 26px;
+  }
+  .hero .board {
+    margin-top: 40px;
+    max-width: 560px;
+  }
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .layout .board {
+    max-width: 480px;
+  }
+  .widgets ul {
+    columns: 1;
+  }
+  .asks li,
+  .night dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .crop {
+    width: 100%;
+    max-width: 420px;
+  }
+  .setup li {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .setup li p {
+    grid-column: 2;
+    margin-top: 10px;
+  }
+  thead {
+    display: none;
+  }
+  tbody tr {
+    display: block;
+    padding-block: 16px 20px;
+  }
+  tbody th,
+  td,
+  td:last-child {
+    display: block;
+    width: auto;
+    padding: 0;
+  }
+  tbody td {
+    margin-top: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .board.refresh::after {
+    display: none;
+  }
+}
