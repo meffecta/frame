@@ -61,6 +61,10 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
   - 4-bit, top-down (negative height), exactly 1200×1600, uncompressed.
   - Nibbles are panel codes 0,1,2,3,5,6 (never 4), high nibble = left pixel.
   - Anything else makes the firmware dither or reject it.
+- `/settings.json` changes the physical frame, and a mistake there can only be undone over Bluetooth:
+  - Leave out whatever doesn't validate. Never send `chargerMode` (charging ordinary batteries is dangerous).
+  - Both passwords must work while `FRAME_NEW_PASSWORD` is set.
+  - It can hold a password: `/status`, logs and `problems` (drawn on the image) name settings, never their values.
 - Rendering must be deterministic for the same data. The ETag is the BMP hash, and a changed ETag costs the frame a download and a visible refresh. Don't put a clock or "updated at" on the image. Anything that follows the time of day (the scene's sun, day or night) must use `ctx.window` (the wake window), never `ctx.now`'s minute: a test renders a minute apart and expects the same ETag.
 - Every widget draws something sensible with no data (source down, nothing configured, nothing from agents).
 - Agent state changes only through `applyOp` (`src/state/state.ts`, pure). Tools validate with zod and never throw for bad input; they return an error the agent can act on.

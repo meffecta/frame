@@ -10,19 +10,23 @@ export function checkAuth(request: Request, config: Config): Response | undefine
   if (!config.auth) {
     return new Response("FRAME_PASSWORD is not set; refusing to serve calendar data without auth.\n", { status: 503 });
   }
-  const header = request.headers.get("Authorization") ?? "";
-  const m = /^Basic\s+(.+)$/i.exec(header);
-  if (m) {
-    let decoded = "";
-    try {
-      decoded = atob(m[1]);
-    } catch {}
-    const sep = decoded.indexOf(":");
-    if (sep >= 0 && safeEqual(decoded.slice(0, sep), config.auth.user) && safeEqual(decoded.slice(sep + 1), config.auth.password)) {
-      return undefined;
-    }
-  }
+  if (passwordUsed(request, config)) return undefined;
   return new Response("Unauthorized\n", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="frame", charset="UTF-8"' } });
+}
+
+/** Which of the passwords a request carries. There are two while FRAME_NEW_PASSWORD is set. */
+export function passwordUsed(request: Request, { auth }: Config): "current" | "new" | undefined {
+  const m = /^Basic\s+(.+)$/i.exec(request.headers.get("Authorization") ?? "");
+  if (!auth || !m) return undefined;
+  let decoded = "";
+  try {
+    decoded = atob(m[1]);
+  } catch {}
+  const sep = decoded.indexOf(":");
+  if (sep < 0 || !safeEqual(decoded.slice(0, sep), auth.user)) return undefined;
+  const password = decoded.slice(sep + 1);
+  if (auth.newPassword && safeEqual(password, auth.newPassword)) return "new";
+  return safeEqual(password, auth.password) ? "current" : undefined;
 }
 
 /** Bearer token for /api and /mcp. Separate from the frame's own password on purpose. */

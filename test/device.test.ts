@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeBmp4, encodeBmp4 } from "../src/device/bmp";
 import { nearest, quantize } from "../src/device/quantize";
 import { sleepSecondsUntilNextWake } from "../src/device/schedule";
+import { type FrameSettings, parseFrameSettings, type RawFrameSettings } from "../src/device/settings";
 import { Code, HEIGHT, WIDTH } from "../src/device/spec";
 import { parseTelemetry } from "../src/device/telemetry";
 
@@ -104,5 +105,51 @@ describe("parseTelemetry", () => {
 
   it("returns undefined for requests without device headers", () => {
     expect(parseTelemetry(new Headers(), new Date(0))).toBeUndefined();
+  });
+});
+
+describe("parseFrameSettings", () => {
+  const parse = (raw: RawFrameSettings): { settings: FrameSettings; problems: string[] } => {
+    const problems: string[] = [];
+    return { settings: parseFrameSettings(raw, problems), problems };
+  };
+
+  it("changes nothing on the frame unless something is set", () => {
+    expect(parse({})).toEqual({ settings: {}, problems: [] });
+    expect(parse({ FRAME_NEW_URL: " ", FRAME_NEW_PASSWORD: "", MOTION_WAKEUP: "", AUTO_ROTATION: "" })).toEqual({
+      settings: {},
+      problems: [],
+    });
+  });
+
+  it("uses the firmware's names and types", () => {
+    const { settings, problems } = parse({
+      FRAME_NEW_URL: "https://new.example/frame.bmp",
+      FRAME_NEW_PASSWORD: "n3w",
+      MOTION_WAKEUP: "true",
+      AUTO_ROTATION: "False",
+    });
+    expect(settings).toEqual({
+      downloadUrl: "https://new.example/frame.bmp",
+      httpAuthPassword: "n3w",
+      motionWakeup: true,
+      autoRotation: false,
+    });
+    expect(problems).toEqual([]);
+  });
+
+  it("never hands out an address that would strand the frame", () => {
+    for (const url of ["new.example/frame.bmp", "https://", "https://new.example", `https://new.example/${"x".repeat(128)}/frame.bmp`]) {
+      const { settings, problems } = parse({ FRAME_NEW_URL: url });
+      expect(settings).toEqual({});
+      expect(problems).toHaveLength(1);
+    }
+  });
+
+  it("says what is wrong without repeating the value: problems are drawn on the image", () => {
+    const { settings, problems } = parse({ FRAME_NEW_URL: "secret-host", FRAME_NEW_PASSWORD: "p".repeat(129), MOTION_WAKEUP: "yes" });
+    expect(settings).toEqual({});
+    expect(problems).toHaveLength(3);
+    expect(problems.join()).not.toMatch(/secret-host|ppp/);
   });
 });

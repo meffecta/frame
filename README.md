@@ -76,7 +76,7 @@ pnpm cf secret bulk .dev.vars    # your settings, as encrypted secrets
 
 **Step-by-step guide: [docs/deploy.md](docs/deploy.md)** (account, settings, both ways to deploy, frame setup, troubleshooting).
 
-Then set the frame's download URL to `https://frame.<you>.workers.dev/frame.bmp`, with HTTP user `frame` and your `FRAME_PASSWORD`.
+Then set the frame's download URL to `https://frame.<you>.workers.dev/frame.bmp`, with HTTP user `frame` and your `FRAME_PASSWORD`, and its settings JSON URL to `https://frame.<you>.workers.dev/settings.json`.
 
 ## Endpoints
 
@@ -85,6 +85,7 @@ For the frame and for you, with Basic auth (`FRAME_USER` / `FRAME_PASSWORD`):
 | | |
 |---|---|
 | `GET /frame.bmp` | what the frame fetches: 4-bit BMP, `ETag`, `X-OpenPaper-Sleep-Seconds` |
+| `GET /settings.json` | what the frame should change about itself: password, address, rotation ([how](docs/deploy.md#changing-the-frames-own-settings)) |
 | `GET /preview.png` | `?fresh=1` re-renders; `?style=device` shows pure palette colours |
 | `GET /status` | JSON |
 | `POST /refresh` | re-render now |

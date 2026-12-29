@@ -68,5 +68,7 @@ export const SLEEP_MAX_S = 86_400;
 
 /** Firmware limits worth respecting. */
 export const MAX_URL_LENGTH = 128;
+/** Longest address or password the firmware takes from the settings file. */
+export const MAX_SETTING_LENGTH = 128;
 /** ETag/Last-Modified validators longer than this are dropped by the firmware. */
 export const MAX_VALIDATOR_LENGTH = 128;

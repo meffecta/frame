@@ -6,7 +6,7 @@ import { Code, HEIGHT, WIDTH } from "../src/device/spec";
 import { KEYS, refresh, renderDashboard } from "../src/pipeline";
 import { MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
-import { checkAuth } from "../src/worker/auth";
+import { checkAuth, passwordUsed } from "../src/worker/auth";
 
 const assets = loadNodeAssets();
 const config = parseConfig(FIXTURE_CONFIG);
@@ -82,5 +82,22 @@ describe("checkAuth", () => {
   });
   it("accepts the right credentials", () => {
     expect(checkAuth(req(`Basic ${btoa("frame:s3cret")}`), withAuth)).toBeUndefined();
+  });
+
+  it("accepts the old and the new password while the frame is changing over, and tells them apart", () => {
+    const both = parseConfig({ FRAME_USER: "frame", FRAME_PASSWORD: "s3cret", FRAME_NEW_PASSWORD: "n3w" });
+    const old = req(`Basic ${btoa("frame:s3cret")}`);
+    const changed = req(`Basic ${btoa("frame:n3w")}`);
+    expect(checkAuth(old, both)).toBeUndefined();
+    expect(checkAuth(changed, both)).toBeUndefined();
+    expect(passwordUsed(old, both)).toBe("current");
+    expect(passwordUsed(changed, both)).toBe("new");
+    expect(checkAuth(req(`Basic ${btoa("other:n3w")}`), both)?.status).toBe(401);
+    expect(checkAuth(changed, withAuth)?.status).toBe(401);
+  });
+
+  it("stays shut when only the new password is set", () => {
+    const onlyNew = parseConfig({ FRAME_NEW_PASSWORD: "n3w" });
+    expect(checkAuth(req(`Basic ${btoa("frame:n3w")}`), onlyNew)?.status).toBe(503);
   });
 });

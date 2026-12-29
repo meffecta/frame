@@ -1,9 +1,10 @@
 import { parseHHMM } from "./device/schedule";
+import { type FrameSettings, parseFrameSettings, type RawFrameSettings } from "./device/settings";
 import type { ColorName } from "./device/spec";
 import { COLOR_NAMES } from "./device/spec";
 
 /** Raw string settings, as Worker vars/secrets or a .dev.vars file provide them. */
-export interface RawConfig {
+export interface RawConfig extends RawFrameSettings {
   TIMEZONE?: string;
   LOCALE?: string;
   LATITUDE?: string;
@@ -43,7 +44,10 @@ export interface Config {
   /** Family members, each shown as a row. Empty: one row per calendar instead. */
   people: PersonConfig[];
   lowBatteryMv: number;
-  auth?: { user: string; password: string };
+  /** `newPassword` is the one the frame is being moved to. Both work until the change is finished. */
+  auth?: { user: string; password: string; newPassword?: string };
+  /** What /settings.json tells the frame to change about itself. */
+  frameSettings: FrameSettings;
   /** Bearer token for /api and /mcp. Agents cannot change anything without it. */
   apiToken?: string;
   /** Nordic bidding zone for spot prices, e.g. SE3. */
@@ -117,9 +121,10 @@ export function parseConfig(raw: RawConfig): Config {
     people.push({ name, color: COLOR_NAMES.includes(color) && color !== "white" ? color : "black" });
   }
 
+  const frameSettings = parseFrameSettings(raw, problems);
   const auth =
     raw.FRAME_PASSWORD && raw.FRAME_PASSWORD.length > 0
-      ? { user: raw.FRAME_USER?.trim() || "frame", password: raw.FRAME_PASSWORD }
+      ? { user: raw.FRAME_USER?.trim() || "frame", password: raw.FRAME_PASSWORD, newPassword: frameSettings.httpAuthPassword }
       : undefined;
 
   const apiToken = raw.API_TOKEN?.trim() || undefined;
@@ -139,6 +144,7 @@ export function parseConfig(raw: RawConfig): Config {
     people,
     lowBatteryMv: clampInt(raw.LOW_BATTERY_MV, 4400, 0, 10_000),
     auth,
+    frameSettings,
     apiToken: apiToken && apiToken.length >= 16 ? apiToken : undefined,
     electricityArea: electricityArea && /^SE[1-4]$/.test(electricityArea) ? electricityArea : undefined,
     problems,

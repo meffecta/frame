@@ -7,9 +7,10 @@ import { decodeBmp4 } from "../device/bmp";
 import { encodePreviewPng } from "../device/png";
 import { sleepSecondsUntilNextWake } from "../device/schedule";
 import { parseTelemetry, type Telemetry } from "../device/telemetry";
-import { type FrameMeta, KEYS, type PipelineContext, type RenderStatus, refresh, renderDashboard } from "../pipeline";
+import { type FrameMeta, KEYS, type PipelineContext, type RenderStatus, refresh, renderDashboard, sha256 } from "../pipeline";
 import { getJson, putJson } from "../store";
 import { workerAssets } from "./assets";
+import { passwordUsed } from "./auth";
 import { DurableStateStore, DurableStore } from "./do-store";
 
 export interface Env extends RawConfig {
@@ -70,6 +71,8 @@ export class FrameObject extends DurableObject<Env> {
       case "GET /frame.bmp":
       case "HEAD /frame.bmp":
         return this.frame(request, c);
+      case "GET /settings.json":
+        return settingsFile(request, c);
       case "GET /preview.png":
         return this.preview(url);
       case "GET /status":
@@ -117,6 +120,7 @@ export class FrameObject extends DurableObject<Env> {
   private async frame(request: Request, c: Context): Promise<Response> {
     const telemetry = parseTelemetry(request.headers, c.now);
     if (telemetry) {
+      if (c.config.auth?.newPassword) telemetry.password = passwordUsed(request, c.config);
       console.log(JSON.stringify({ event: "frame-wake", ...telemetry }));
       await putJson(c.store, KEYS.telemetry, telemetry);
     }
@@ -142,6 +146,20 @@ export class FrameObject extends DurableObject<Env> {
   }
 }
 
+/**
+ * What the frame reads before every image. The answer is the same until a
+ * setting changes, so an ETag lets the frame skip it.
+ */
+async function settingsFile(request: Request, c: Context): Promise<Response> {
+  const body = new TextEncoder().encode(`${JSON.stringify(c.config.frameSettings)}\n`);
+  const etag = `"${await sha256(body)}"`;
+  // Only the frame sends telemetry headers, so a look from a browser does not count.
+  if (parseTelemetry(request.headers, c.now)) await putJson(c.store, KEYS.settingsRead, { at: c.now.toISOString() });
+  const headers = { ETag: etag, "Cache-Control": "no-store" };
+  if (request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
+  return new Response(body, { headers: { ...headers, "Content-Type": "application/json", "Content-Length": String(body.byteLength) } });
+}
+
 async function status(c: Context): Promise<Response> {
   const { config } = c;
   const board = await c.state.get();
@@ -149,6 +167,11 @@ async function status(c: Context): Promise<Response> {
     now: c.now.toISOString(),
     render: await getJson(c.store, KEYS.status),
     device: await getJson<Telemetry>(c.store, KEYS.telemetry),
+    // Names only: the file can hold a password.
+    settingsFile: {
+      changes: Object.keys(config.frameSettings),
+      lastReadByFrame: (await getJson<{ at: string }>(c.store, KEYS.settingsRead))?.at ?? null,
+    },
     nextWakeInSeconds: sleepSecondsUntilNextWake(c.now, config.wakeTimes, config.timezone),
     config: {
       timezone: config.timezone,

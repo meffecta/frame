@@ -109,6 +109,7 @@ In the [offline firmware web UI](https://paperlesspaper.github.io/paperlesspaper
 |---|---|
 | WLAN | your WiFi |
 | Download URL | `https://frame.<you>.workers.dev/frame.bmp` (max 128 characters) |
+| Settings JSON URL | `https://frame.<you>.workers.dev/settings.json`. Optional: lets you [change the frame later](#changing-the-frames-own-settings) without Bluetooth |
 | HTTP user | `frame` |
 | HTTP password | your `FRAME_PASSWORD` |
 
@@ -117,6 +118,35 @@ The first image appears within a minute. After that, the frame wakes at your `WA
 ## Changing what the frame shows
 
 Edit [`layout.json`](../layout.json) (the format is in [layout.md](layout.md)), check it with `pnpm render --live`, and run `pnpm deploy`. An agent with the `API_TOKEN` can also replace the layout on the running frame with `set_layout`; `reset_layout` goes back to the file.
+
+## Changing the frame's own settings
+
+Once the frame has the settings JSON URL, it reads `/settings.json` at every wake, just before the image. Put any of these in `.dev.vars` and upload them with `pnpm cf secret bulk .dev.vars`:
+
+| setting | what the frame does |
+|---|---|
+| `FRAME_NEW_PASSWORD` | logs in with this password from now on |
+| `FRAME_NEW_URL` | fetches its image from this address from now on |
+| `MOTION_WAKEUP` | `true`: also updates when it is moved |
+| `AUTO_ROTATION` | `false`: stops turning the image to match how the frame stands |
+
+The frame keeps what it has been told. Removing a setting leaves the frame as it is, so to undo one, set the opposite. Removing a line from `.dev.vars` doesn't remove the uploaded secret either; `pnpm cf secret delete <NAME>` does.
+
+**A new password.** Until you finish, both passwords work.
+
+1. Set `FRAME_NEW_PASSWORD` and upload.
+2. Wait for the next wake, or press the frame's button twice. `/status` then shows `"password": "new"` under `device`.
+3. Put the new password in `FRAME_PASSWORD`, remove the `FRAME_NEW_PASSWORD` line and upload.
+4. `pnpm cf secret delete FRAME_NEW_PASSWORD`
+
+If the old password has leaked, set the new one over Bluetooth instead: whoever has the old one can read `/settings.json` too.
+
+**A new address.** This works once, and a wrong address can only be corrected over Bluetooth. The frame sends its login to `/settings.json` only while that file is on the same server as the image, so after the move it no longer reads the old one.
+
+1. Get the new address running with the same user and password, and open its `/preview.png` to check.
+2. Set `FRAME_NEW_URL` to the new `…/frame.bmp` on the **old** Worker and upload.
+3. When the new address shows the frame under `device` in `/status`, the old Worker can go.
+4. Next time you're at the frame, set the new settings JSON URL over Bluetooth.
 
 ## Updating
 
@@ -130,6 +160,7 @@ git pull && pnpm install && pnpm check && pnpm deploy
 |---|---|
 | `503 FRAME_PASSWORD is not set` | secrets not uploaded yet: `pnpm cf secret bulk .dev.vars` |
 | `401` on the frame | the HTTP user/password in the frame's settings doesn't match |
+| the frame ignores a changed setting | `/status` → `settingsFile.lastReadByFrame`. `null` means the frame has no settings JSON URL, or it is on another server than the image |
 | footer "Kalender otillgänglig" | the calendar URL fails. Check it with `curl -I '<url>'`; a 404 means the calendar isn't public, so use the secret address |
 | footer "Väder: set …" | `LATITUDE`/`LONGITUDE`/`MET_USER_AGENT` missing |
 | `Error 1102` | over the CPU limit. Work belongs in the Durable Object (`src/worker/frame-do.ts`), not in `src/index.ts` |

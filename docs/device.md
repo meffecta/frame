@@ -83,10 +83,13 @@ Below 4.0 V on 4×AA without USB, the frame skips updates.
 - Without the header, the frame sleeps for its configured `timeout` (default 1 h).
 - After a failed download it retries after 5 min, 15 min, 1 h, then at the normal interval.
 
-**Settings JSON** (optional, not used here):
+**Settings JSON** (optional, `fetchRemoteSettings`). We serve it as `/settings.json` from `src/device/settings.ts`; how to use it is in [deploy.md](deploy.md#changing-the-frames-own-settings).
 
-- The frame can also fetch a JSON file on each wake before the image, at most 4 KB.
-- Keys: `timeout`, `downloadUrl`, `httpAuthUser`, `httpAuthPassword`, `motionWakeup`, `autoRotation`, `chargerMode`.
+- The frame fetches it on each wake, before the image, with the same telemetry headers. At most 4 KB.
+- Keys: `timeout`, `downloadUrl`, `httpAuthUser`, `httpAuthPassword`, `motionWakeup`, `autoRotation`, `chargerMode`. We offer `downloadUrl`, `httpAuthPassword`, `motionWakeup` and `autoRotation`.
+- Keys that are missing or of the wrong type are ignored, and strings over 128 characters too. What was applied is stored on the frame, so it already holds for the image request of the same wake.
+- The Basic login is sent only if the file has the same protocol, host and port as `downloadUrl`. Its own address can only be changed over Bluetooth.
+- `ETag` and `304` work as for the image. Any other answer is ignored, and the image is fetched as usual.
 
 ## Frame settings to use
 
@@ -94,6 +97,7 @@ In the offline firmware web UI:
 
 - WiFi: your network.
 - Download URL: `https://<worker>.<subdomain>.workers.dev/frame.bmp` (keep it ≤ 128 chars)
+- Settings JSON URL: `https://<worker>.<subdomain>.workers.dev/settings.json`, on the same host as the image
 - HTTP user / password: `FRAME_USER` / `FRAME_PASSWORD`
 - Timeout: anything. The server's `X-OpenPaper-Sleep-Seconds` overrides it after the first fetch.
 

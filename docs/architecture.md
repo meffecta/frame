@@ -15,7 +15,8 @@ cron */15 ──► refresh()
                  ├─ encodeBmp4       codes → 4-bit top-down BMP
                  └─ store frame:bmp {etag}   (written only when the ETag changes)
 
-frame wakes ──► GET /frame.bmp (Basic auth)
+frame wakes ──► GET /settings.json (Basic auth)   what it should change about itself, usually 304
+            ──► GET /frame.bmp (Basic auth)
                  ├─ store X-OpenPaper-* telemetry
                  ├─ serve stored BMP, ETag, X-OpenPaper-Sleep-Seconds → next WAKE_TIMES slot
                  └─ 304 if If-None-Match matches
@@ -56,6 +57,7 @@ In the Durable Object, behind the `Store` interface (`src/store.ts`):
 | `frame:bmp` | the current BMP; metadata `{ etag, renderedAt }` |
 | `frame:status` | last refresh: what the image was drawn from, per-source state, timings, config problems |
 | `device:telemetry` | last `X-OpenPaper-*` headers |
+| `device:settings` | when the frame last read `/settings.json` |
 | `lastgood:<source>` | last successful result per source (fallback for up to 24 h) |
 | `cache:yr:<lat>,<lon>` | met.no response, `Expires` and `Last-Modified` |
 | `cache:almanac:<YYYY-MM>` | a month of name days and holidays |
@@ -76,7 +78,7 @@ Next to them, `state` is the board: the JSON document described in [agents.md](a
 | `src/astro.ts` | sunrise, sunset, sun altitude and moon phase, computed locally |
 | `src/config.ts` | env strings → typed `Config` with readable `problems` |
 | `src/people.ts` | which family member an event belongs to |
-| `src/device/` | panel contract: spec, BMP, PNG preview, quantizer, wake schedule, telemetry |
+| `src/device/` | panel contract: spec, BMP, PNG preview, quantizer, wake schedule, telemetry, the settings file |
 | `src/sources/` | integrations (`Source<T>`) and their registry |
 | `src/render/` | page (`dashboard.tsx`), widgets, the scene, board shaping, icons, i18n, satori/resvg renderer |
 | `src/worker/` | Workers-only: the Durable Object with routes and refresh (`frame-do.ts`), its storage, auth, wasm and font imports |

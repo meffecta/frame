@@ -13,7 +13,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === "/" && (request.method === "GET" || request.method === "HEAD")) {
       return new Response(
-        "e-paper frame backend. For the frame: /frame.bmp /preview.png /status (Basic auth). For agents: /api /mcp (bearer token).\n",
+        "e-paper frame backend. For the frame: /frame.bmp /settings.json /preview.png /status (Basic auth). For agents: /api /mcp (bearer token).\n",
       );
     }
     if (pathname === "/favicon.ico") return new Response(null, { status: 404 });

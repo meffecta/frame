@@ -17,6 +17,7 @@ export const KEYS = {
   frame: "frame:bmp",
   status: "frame:status",
   telemetry: "device:telemetry",
+  settingsRead: "device:settings",
 } as const;
 
 export interface FrameMeta {
@@ -153,7 +154,7 @@ function buildNotices(status: Record<SourceKey, SourceState>, config: Config): s
   return out;
 }
 
-async function sha256(bytes: Uint8Array): Promise<string> {
+export async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
   return [...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

@@ -12,6 +12,8 @@ export interface Telemetry {
   wakeup?: string; // "timer" | "button" | "motion" | "reset"
   rssi?: number;
   orientation?: number; // 0-3
+  /** Which password it used. Only while FRAME_NEW_PASSWORD is set. */
+  password?: "current" | "new";
 }
 
 export function parseTelemetry(headers: Headers, now: Date): Telemetry | undefined {
