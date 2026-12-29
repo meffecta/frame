@@ -30,9 +30,9 @@ export const date = defineWidget({
       ...(day?.flagDay && day.flagDay !== day.holiday ? [day.flagDay] : []),
     ];
     const align = options.align === "center" ? "center" : "flex-start";
-    // Two lines when there is height for them, otherwise one.
+    // Two lines when there is height for them, or when one would be small. Otherwise one.
     const room = rect.h - FACTS_H;
-    const two = room >= 140;
+    const two = room >= 140 || (room >= 90 && rect.w < 440);
     const lines = two ? [capitalize(weekday), date] : [`${capitalize(weekday)} ${date}`];
     const longest = Math.max(...lines.map((l) => l.length));
     const size = Math.min(T.display, Math.floor(two ? room / 2 : room), Math.floor(rect.w / (longest * 0.55)));

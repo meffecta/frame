@@ -3,15 +3,15 @@ import { decodeBmp4, encodeBmp4 } from "../src/device/bmp";
 import { nearest, quantize } from "../src/device/quantize";
 import { sleepSecondsUntilNextWake } from "../src/device/schedule";
 import { type FrameSettings, parseFrameSettings, type RawFrameSettings } from "../src/device/settings";
-import { Code, HEIGHT, WIDTH } from "../src/device/spec";
-import { parseTelemetry } from "../src/device/telemetry";
+import { Code } from "../src/device/spec";
+import { frameOf, parseTelemetry } from "../src/device/telemetry";
 
 describe("encodeBmp4", () => {
-  const codes = new Uint8Array(WIDTH * HEIGHT).fill(Code.white);
+  const codes = new Uint8Array(1200 * 1600).fill(Code.white);
   codes[0] = Code.black;
   codes[1] = Code.red;
-  codes[WIDTH * HEIGHT - 1] = Code.yellow;
-  const bmp = encodeBmp4(codes);
+  codes[1200 * 1600 - 1] = Code.yellow;
+  const bmp = encodeBmp4(codes, 1200, 1600);
   const v = new DataView(bmp.buffer);
 
   it("writes the header the firmware's pass-through path requires", () => {
@@ -34,6 +34,12 @@ describe("encodeBmp4", () => {
   it("round-trips through decodeBmp4", () => {
     expect(decodeBmp4(bmp).codes).toEqual(codes);
   });
+});
+
+it("writes the small panel's image lying down, as its firmware takes it", () => {
+  const bmp = encodeBmp4(new Uint8Array(800 * 480).fill(Code.white), 800, 480);
+  const v = new DataView(bmp.buffer);
+  expect([v.getInt32(18, true), v.getInt32(22, true), bmp.length]).toEqual([800, -480, 118 + (800 * 480) / 2]);
 });
 
 describe("quantize", () => {
@@ -101,6 +107,14 @@ describe("parseTelemetry", () => {
       "X-OpenPaper-WiFi-RSSI": "-61",
     });
     expect(parseTelemetry(h, new Date(0))).toMatchObject({ batteryMv: 5120, usb: false, wakeup: "timer", rssi: -61 });
+  });
+
+  it("tells which frame it is", () => {
+    const from = (display?: string) =>
+      frameOf(
+        parseTelemetry(new Headers({ "X-OpenPaper-Wakeup": "timer", ...(display ? { "X-OpenPaper-Display": display } : {}) }), new Date(0)),
+      );
+    expect([from("epd13"), from("epd7"), from()]).toEqual(["L", "7", "L"]);
   });
 
   it("returns undefined for requests without device headers", () => {

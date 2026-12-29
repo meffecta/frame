@@ -7,14 +7,16 @@ import { decodeBmp4 } from "../device/bmp";
 import { etagFor, fromPanel } from "../device/orientation";
 import { encodePreviewPng } from "../device/png";
 import { sleepSecondsUntilNextWake } from "../device/schedule";
-import { sizeOf } from "../device/spec";
-import { parseTelemetry, type Telemetry } from "../device/telemetry";
+import { FRAMES, type FrameModel, pixelsOf } from "../device/spec";
+import { frameOf, parseTelemetry, type Telemetry } from "../device/telemetry";
 import { type EditorContext, handleEditor } from "../editor/http";
 import { sha256 } from "../hash";
 import {
-  currentOrientation,
+  boardsInUse,
+  currentBoard,
   type FrameMeta,
-  KEYS,
+  framesInUse,
+  keysOf,
   type PipelineContext,
   previewLayout,
   type RenderStatus,
@@ -40,7 +42,7 @@ const TURN_MS = 7000;
 type Context = PipelineContext & { config: Config; state: DurableStateStore };
 
 /**
- * The whole application: rendering, the stored image, caches and what agents
+ * The whole application: rendering, the stored images (one for each frame), caches and what agents
  * have put on the board. There is one instance per deployment.
  *
  * It is a Durable Object because of the CPU limit. On the Free plan a Worker
@@ -65,19 +67,27 @@ export class FrameObject extends DurableObject<Env> {
   }
 
   /** One at a time, so a slow refresh cannot store an older picture over a newer one. */
-  private refresh({ force, reuseMs }: { force?: boolean; reuseMs?: number } = {}): Promise<RenderStatus> {
-    const run = this.refreshing.then(() => refresh({ ...this.context(), reuseMs }, { force }));
+  private refresh(frame: FrameModel, { force, reuseMs }: { force?: boolean; reuseMs?: number } = {}): Promise<RenderStatus> {
+    const run = this.refreshing.then(() => refresh({ ...this.context(), frame, reuseMs }, { force }));
     this.refreshing = run.catch(() => {});
     return run;
+  }
+
+  /** Every frame in use. The first one loads the data, and the next takes what is a moment old. */
+  private async refreshAll({ force }: { force?: boolean } = {}): Promise<[FrameModel, RenderStatus][]> {
+    const done: [FrameModel, RenderStatus][] = [];
+    for (const frame of await framesInUse(this.context())) {
+      done.push([frame, await this.refresh(frame, { force, reuseMs: done.length > 0 ? 60_000 : undefined })]);
+    }
+    return done;
   }
 
   /** The cron trigger. */
   async tick(): Promise<void> {
     this.store.sweep();
-    const r = await this.refresh();
-    console.log(
-      JSON.stringify({ event: "refresh", etag: r.etag, changed: r.changed, drawn: r.drawn, renderMs: r.renderMs, sources: r.sources }),
-    );
+    for (const [frame, { etag, changed, drawn, renderMs, sources }] of await this.refreshAll()) {
+      console.log(JSON.stringify({ event: "refresh", frame, etag, changed, drawn, renderMs, sources }));
+    }
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -95,12 +105,13 @@ export class FrameObject extends DurableObject<Env> {
       case "GET /settings.json":
         return settingsFile(request, c);
       case "GET /preview.png":
-        return this.preview(url);
+        return this.preview(url, c);
       case "GET /status":
         return status(c);
       case "POST /refresh": {
-        const r = await this.refresh({ force: true });
-        return Response.json({ etag: r.etag, changed: r.changed, renderMs: r.renderMs, sources: r.sources });
+        const done = await this.refreshAll({ force: true });
+        const frames = done.map(([frame, { etag, changed, renderMs, sources }]) => [frame, { etag, changed, renderMs, sources }]);
+        return Response.json({ frames: Object.fromEntries(frames) });
       }
       default:
         return new Response("Not found\n", { status: 404 });
@@ -112,10 +123,10 @@ export class FrameObject extends DurableObject<Env> {
       config: c.config,
       now: c.now,
       state: c.state,
-      orientation: () => currentOrientation(c),
+      boards: () => boardsInUse(c),
       refresh: async () => {
-        const r = await this.refresh();
-        return { changed: r.changed, problems: r.problems };
+        const done = (await this.refreshAll()).map(([, r]) => r);
+        return { changed: done.some((r) => r.changed), problems: [...new Set(done.flatMap((r) => r.problems))] };
       },
       tryLayout: async (layout) => {
         try {
@@ -132,18 +143,19 @@ export class FrameObject extends DurableObject<Env> {
       ...this.toolContext(c),
       store: c.store,
       preview: async (layout, photo) => {
-        const { codes, width, height } = await previewLayout({ ...c, reuseMs: 30 * 60_000 }, layout, photo);
-        return encodePreviewPng(codes, width, height, "panel");
+        const { codes, width, height, cover } = await previewLayout({ ...c, reuseMs: 30 * 60_000 }, layout, photo);
+        return encodePreviewPng(codes, width, height, "panel", cover);
       },
     };
   }
 
-  /** The stored image. Renders only if there is none yet. */
-  private async image(): Promise<{ value: Uint8Array; metadata: FrameMeta }> {
-    let stored = await this.store.getBytes<FrameMeta>(KEYS.frame);
+  /** The stored image for a frame. Renders only if there is none yet, from what is already known where possible: the frame may be waiting. */
+  private async image(frame: FrameModel): Promise<{ value: Uint8Array; metadata: FrameMeta }> {
+    const key = keysOf(frame).image;
+    let stored = await this.store.getBytes<FrameMeta>(key);
     if (!stored?.metadata) {
-      await this.refresh({ force: true });
-      stored = await this.store.getBytes<FrameMeta>(KEYS.frame);
+      await this.refresh(frame, { force: true, reuseMs: 60 * 60_000 });
+      stored = await this.store.getBytes<FrameMeta>(key);
     }
     if (!stored?.metadata) throw new Error("no image after a refresh");
     return { value: stored.value, metadata: stored.metadata };
@@ -154,12 +166,12 @@ export class FrameObject extends DurableObject<Env> {
    * drawn, it is drawn again while the frame waits, from what is already known
    * where possible: the frame gives up after 10 seconds.
    */
-  private async standing(c: Context) {
-    const stored = await this.image();
-    if (stored.metadata.orientation === (await currentOrientation(c))) return stored;
+  private async standing(c: Context, frame: FrameModel) {
+    const stored = await this.image(frame);
+    if (stored.metadata.orientation === (await currentBoard({ ...c, frame })).orientation) return stored;
     try {
-      await withTimeout(this.refresh({ reuseMs: 60 * 60_000 }), TURN_MS);
-      return await this.image();
+      await withTimeout(this.refresh(frame, { reuseMs: 60 * 60_000 }), TURN_MS);
+      return await this.image(frame);
     } catch (e) {
       // A picture on its side is better than an error message on the wall.
       console.error(`could not turn the image: ${e instanceof Error ? e.message : e}`);
@@ -167,15 +179,16 @@ export class FrameObject extends DurableObject<Env> {
     }
   }
 
-  /** The endpoint the frame polls. */
+  /** The endpoint the frame polls. Each frame gets the image that is made for it. */
   private async frame(request: Request, c: Context): Promise<Response> {
     const telemetry = parseTelemetry(request.headers, c.now);
+    const frame = telemetry ? frameOf(telemetry) : (await framesInUse(c))[0];
     if (telemetry) {
       if (c.config.auth?.newPassword) telemetry.password = passwordUsed(request, c.config);
       console.log(JSON.stringify({ event: "frame-wake", ...telemetry }));
-      await putJson(c.store, KEYS.telemetry, telemetry);
+      await putJson(c.store, keysOf(frame).telemetry, telemetry);
     }
-    const { value, metadata } = await this.standing(c);
+    const { value, metadata } = await this.standing(c, frame);
     const etag = etagFor(metadata.etag, c.config.frameSettings.autoRotation === false ? undefined : telemetry?.orientation);
     const headers = new Headers({
       ETag: etag,
@@ -188,12 +201,15 @@ export class FrameObject extends DurableObject<Env> {
     return new Response(request.method === "HEAD" ? null : value, { headers });
   }
 
-  private async preview(url: URL): Promise<Response> {
-    if (url.searchParams.has("fresh")) await this.refresh({ force: true });
-    const { value, metadata } = await this.image();
-    const { orientation } = metadata;
-    const { width, height } = sizeOf(orientation);
-    const codes = fromPanel(decodeBmp4(value).codes, orientation);
+  private async preview(url: URL, c: Context): Promise<Response> {
+    const asked = url.searchParams.get("frame");
+    const frame = asked === null ? (await framesInUse(c))[0] : FRAMES.find((f) => f === asked);
+    if (!frame) return new Response(`frame is one of ${FRAMES.join(", ")}\n`, { status: 400 });
+    if (url.searchParams.has("fresh")) await this.refresh(frame, { force: true });
+    const { value, metadata } = await this.image(frame);
+    const board = { frame, orientation: metadata.orientation };
+    const { width, height } = pixelsOf(board);
+    const codes = fromPanel(decodeBmp4(value).codes, board);
     const style = url.searchParams.get("style") === "device" ? "device" : "panel";
     return new Response(await encodePreviewPng(codes, width, height, style), {
       headers: { "Content-Type": "image/png", "Cache-Control": "no-store" },
@@ -209,7 +225,8 @@ async function settingsFile(request: Request, c: Context): Promise<Response> {
   const body = new TextEncoder().encode(`${JSON.stringify(c.config.frameSettings)}\n`);
   const etag = `"${await sha256(body)}"`;
   // Only the frame sends telemetry headers, so a look from a browser does not count.
-  if (parseTelemetry(request.headers, c.now)) await putJson(c.store, KEYS.settingsRead, { at: c.now.toISOString() });
+  const telemetry = parseTelemetry(request.headers, c.now);
+  if (telemetry) await putJson(c.store, keysOf(frameOf(telemetry)).settingsRead, { at: c.now.toISOString() });
   const headers = { ETag: etag, "Cache-Control": "no-store" };
   if (request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
   return new Response(body, { headers: { ...headers, "Content-Type": "application/json", "Content-Length": String(body.byteLength) } });
@@ -218,16 +235,23 @@ async function settingsFile(request: Request, c: Context): Promise<Response> {
 async function status(c: Context): Promise<Response> {
   const { config } = c;
   const board = await c.state.get();
+  const frames = (await boardsInUse(c)).map(async ({ frame, orientation }) => {
+    const keys = keysOf(frame);
+    return [
+      frame,
+      {
+        stands: orientation,
+        render: await getJson(c.store, keys.status),
+        device: await getJson<Telemetry>(c.store, keys.telemetry),
+        settingsLastRead: (await getJson<{ at: string }>(c.store, keys.settingsRead))?.at ?? null,
+      },
+    ];
+  });
   return Response.json({
     now: c.now.toISOString(),
-    render: await getJson(c.store, KEYS.status),
-    device: await getJson<Telemetry>(c.store, KEYS.telemetry),
-    stands: await currentOrientation(c),
-    settingsFile: {
-      // Names only: the file can hold a password.
-      changes: Object.keys(config.frameSettings),
-      lastReadByFrame: (await getJson<{ at: string }>(c.store, KEYS.settingsRead))?.at ?? null,
-    },
+    frames: Object.fromEntries(await Promise.all(frames)),
+    // Names only: the file can hold a password.
+    settingsFile: { changes: Object.keys(config.frameSettings) },
     nextWakeInSeconds: sleepSecondsUntilNextWake(c.now, config.wakeTimes, config.timezone),
     config: {
       timezone: config.timezone,

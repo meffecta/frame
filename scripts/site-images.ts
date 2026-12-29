@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { FIXTURE_CONFIG, fixtureFetch, fixtureFile } from "../fixtures/index";
 import { parseConfig } from "../src/config";
 import { encodePreviewPng } from "../src/device/png";
-import { Code, HEIGHT, WIDTH } from "../src/device/spec";
+import { Code } from "../src/device/spec";
 import { place } from "../src/layout/engine";
 import { parseLayout, type WidgetType, widgets } from "../src/layout/schema";
 import { renderDashboard } from "../src/pipeline";
@@ -89,7 +89,7 @@ const config = parseConfig({
 const assets = loadNodeAssets();
 mkdirSync("site/boards", { recursive: true });
 
-async function render(name: string, layout: unknown, now: string): Promise<Uint8Array> {
+async function render(name: string, layout: unknown, now: string) {
   // Without a notes widget, notes for everyone go in the shared row. Leave them out there: the example stays easy to read.
   const shared = JSON.stringify(layout).includes('"notes"');
   const notes = NOTES.filter((n) => shared || n.person);
@@ -100,12 +100,12 @@ async function render(name: string, layout: unknown, now: string): Promise<Uint8
   );
   const problems = [...config.problems, ...result.layoutProblems];
   if (problems.length > 0) throw new Error(`${name}: ${problems.join("; ")}`);
-  return result.codes;
+  return result;
 }
 
 async function draw(name: string, file: string, now: string) {
-  const codes = await render(name, JSON.parse(readFileSync(file, "utf8")), now);
-  writeFileSync(`site/boards/${name}.png`, await encodePreviewPng(codes, WIDTH, HEIGHT, "panel"));
+  const { codes, width, height } = await render(name, JSON.parse(readFileSync(file, "utf8")), now);
+  writeFileSync(`site/boards/${name}.png`, await encodePreviewPng(codes, width, height, "panel"));
   console.log(`site/boards/${name}.png`);
 }
 
@@ -167,7 +167,7 @@ for (const type of Object.keys(widgets) as WidgetType[]) {
   const layout = { margin: MARGIN, gap: 0, rows: [{ height, widgets: [{ type, ...options }] }] };
   const { x, y, w, h } = place(parseLayout(layout).layout!).placed[0].rect;
   const board = await render(type, layout, "2026-12-10T11:00:00Z");
-  const codes = Uint8Array.from({ length: w * h }, (_, i) => board[(y + Math.floor(i / w)) * WIDTH + x + (i % w)]);
+  const codes = Uint8Array.from({ length: w * h }, (_, i) => board.codes[(y + Math.floor(i / w)) * board.width + x + (i % w)]);
   // A widget that only leaves room has nothing to show.
   if (codes.every((c) => c === Code.white)) continue;
   writeFileSync(`site/widgets/${type}.png`, await encodePreviewPng(codes, w, h, "panel"));

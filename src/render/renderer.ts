@@ -45,9 +45,12 @@ export function dropMasks(svg: string): string {
 
 /** What is behind the widgets, and whether there is a photo to leave room for. */
 export interface Ground {
+  /** In panel pixels. The SVG is in layout pixels, and drawn to this size. */
   size: Size;
   areas: Area[];
   photo: boolean;
+  /** How much of the photo a see-through box hides, in percent. */
+  cover: number;
 }
 
 /**
@@ -56,7 +59,7 @@ export interface Ground {
  */
 export async function rasterize(svg: string, assets: RenderAssets, { size, areas, photo }: Ground): Promise<Uint8Array> {
   await init(assets);
-  const resvg = new Resvg(dropMasks(svg), { fitTo: { mode: "original" }, ...(photo ? {} : { background: "#ffffff" }) });
+  const resvg = new Resvg(dropMasks(svg), { fitTo: { mode: "width", value: size.width }, ...(photo ? {} : { background: "#ffffff" }) });
   const img = resvg.render();
   try {
     const { width, height } = size;

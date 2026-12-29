@@ -5,7 +5,7 @@ import { place } from "../src/layout/engine";
 import type { Layout } from "../src/layout/schema";
 import { FONTS } from "../src/render/fonts";
 import type { Photo } from "./images";
-import { allows, heights, type Spot, type Target } from "./model";
+import { allows, heights, inkOf, type Spot, type Target } from "./model";
 import { PLAIN } from "./photo";
 import type { Prop, Shelf, ShelfItem, WidgetSchema } from "./widgets";
 
@@ -77,7 +77,8 @@ function Choice<T extends string>({
 }: {
   label: string;
   options: readonly T[];
-  value: T;
+  /** Undefined: none of them. */
+  value: T | undefined;
   onChange(v: T): void;
   swatches?: boolean;
 }) {
@@ -251,7 +252,7 @@ export function WidgetPanel({
           swatches
         />
       ) : null}
-      {widget.box !== undefined && photo ? (
+      {widget.box !== undefined && photo && layout.boxes > 0 ? (
         <Switch
           label="Box behind"
           help="Off: the text stands straight on the photo, with a thin outline."
@@ -268,7 +269,7 @@ export function WidgetPanel({
         onChange={(fill) => onRow({ height: fill ? "fill" : height })}
       />
       {row.height === "fill" ? null : (
-        <Range label="Height" value={row.height} min={40} max={1200} step={4} onChange={(h) => onRow({ height: h })} />
+        <Range label="Height" value={row.height} min={40} max={sizeOf(layout).height} step={4} onChange={(h) => onRow({ height: h })} />
       )}
       <Switch label="Edge to edge" value={row.bleed} onChange={(bleed) => onRow({ bleed })} />
       <Switch label="Line above" value={row.rule} onChange={(rule) => onRow({ rule })} />
@@ -299,6 +300,7 @@ export function PagePanel({
   onFile,
   onPhoto,
   onPage,
+  onInk,
   onPreset,
   onCopy,
 }: {
@@ -310,7 +312,9 @@ export function PagePanel({
   onAdjust(on: boolean): void;
   onFile(f: File): void;
   onPhoto(p: Photo | undefined): void;
-  onPage(change: Partial<Pick<Layout, "margin" | "gap" | "theme">>, key: string): void;
+  onPage(change: Partial<Pick<Layout, "margin" | "gap" | "theme" | "boxes">>, key: string): void;
+  /** The text colour of all widgets. */
+  onInk(ink: "black" | "white"): void;
   onPreset(l: Layout): void;
   onCopy(): void;
 }) {
@@ -386,6 +390,8 @@ export function PagePanel({
         <p class="hint">The panel has six colours. The photo is turned into fine dots of them, here in your browser.</p>
       )}
 
+      {photo ? <Backing boxes={layout.boxes} ink={inkOf(layout)} onBoxes={(boxes) => onPage({ boxes }, "boxes")} onInk={onInk} /> : null}
+
       <h2>Style</h2>
       <Choice
         label="Typeface"
@@ -419,9 +425,61 @@ export function PagePanel({
   );
 }
 
+const other = { black: "white", white: "black" } as const;
+
+/** What the text on a photo stands on. */
+function Backing({
+  boxes,
+  ink,
+  onBoxes,
+  onInk,
+}: {
+  boxes: number;
+  ink: "black" | "white" | undefined;
+  onBoxes(percent: number): void;
+  onInk(ink: "black" | "white"): void;
+}) {
+  const kinds = { solid: 100, "see-through": 70, none: 0 };
+  const kind = boxes === 100 ? "solid" : boxes === 0 ? "none" : "see-through";
+  return (
+    <>
+      <h2>Behind the text</h2>
+      <Choice
+        label="Box"
+        options={["solid", "see-through", "none"] as const}
+        value={kind}
+        onChange={(k) => k !== kind && onBoxes(kinds[k])}
+      />
+      {kind === "see-through" ? (
+        <Range
+          label="How much it covers"
+          help="More makes the text easier to read."
+          value={boxes}
+          min={10}
+          max={95}
+          step={5}
+          show={`${boxes}%`}
+          onChange={onBoxes}
+        />
+      ) : null}
+      {kind === "none" ? (
+        <Choice label="Text colour" options={["black", "white"] as const} value={ink} onChange={onInk} swatches />
+      ) : (
+        <Choice
+          label="Box colour"
+          options={["white", "black"] as const}
+          value={ink && other[ink]}
+          onChange={(paper) => onInk(other[paper])}
+          swatches
+        />
+      )}
+    </>
+  );
+}
+
 /** A layout in miniature. */
 function Plan({ layout, shelf }: { layout: Layout; shelf: Shelf }) {
-  const { width, height } = sizeOf(layout.orientation);
+  const { width, height } = sizeOf(layout);
   return (
     <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       {place(layout).placed.map(({ widget, rect }, i) => (

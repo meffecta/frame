@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FRAMES } from "../device/spec";
 import { colour } from "../kit/options";
 import { FONTS } from "../render/fonts";
 import { widgets as registered } from "../widgets/index";
@@ -7,9 +8,10 @@ import { widgets as registered } from "../widgets/index";
  * The layout file format. This one definition drives runtime validation,
  * layout.schema.json (`pnpm schema`) and the reference in docs/layout.md.
  *
- * A layout is a stack of rows on a board of 1200x1600 pixels, or 1600x1200
- * when the frame lies on its side. Each row has a height and one or more
- * widgets side by side. What the widgets are is in src/widgets/.
+ * A layout is a stack of rows on a board of 1200x1600 pixels, or 600x1000 on
+ * the OpenPaper 7, and the other way round when the frame is on its side. Each
+ * row has a height and one or more widgets side by side. What the widgets are
+ * is in src/widgets/.
  */
 
 /** The options of each widget, by its type. */
@@ -39,16 +41,29 @@ export const Layout = z
   .object({
     $schema: z.string().optional(),
     name: z.string().max(60).optional().describe("A label for humans. Not drawn."),
+    frame: z
+      .enum(FRAMES)
+      .default("L")
+      .describe("Which frame it is made for: the 13.3 inch OpenPaper L, or the 7.3 inch OpenPaper 7. They do not share layouts."),
     orientation: z
       .enum(["portrait", "landscape"])
       .default("portrait")
-      .describe("How the frame stands when it shows this layout: portrait is 1200 x 1600 pixels, landscape 1600 x 1200."),
+      .describe(
+        "How the frame stands when it shows this layout: portrait is 1200 x 1600 pixels on the L and 600 x 1000 on the 7, landscape 1600 x 1200 and 1000 x 600.",
+      ),
     theme: Theme.prefault({}),
     background: z
       .string()
       .regex(/^[0-9a-f]{24}$/)
       .optional()
       .describe("Id of a background photo uploaded in the editor. Leave it as it is, or remove it to take the photo away."),
+    boxes: z
+      .number()
+      .int()
+      .min(0)
+      .max(100)
+      .default(100)
+      .describe("On a background photo: how much of it the boxes behind the widgets hide, in percent. 100 is solid, 0 is no boxes."),
     margin: z.number().int().min(0).max(160).default(56).describe("Space in pixels at the sides and bottom, and above the first row."),
     gap: z.number().int().min(0).max(120).default(28).describe("Space in pixels between rows and between widgets in a row."),
     rows: z.array(Row).min(1).max(12),

@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { fit } from "../editor/model";
 import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { PHOTO_BYTES, saveBackground } from "../src/backgrounds";
+import { photoBytes, saveBackground } from "../src/backgrounds";
 import { parseConfig } from "../src/config";
-import { Code, ORIENTATIONS } from "../src/device/spec";
+import { BOARDS, Code } from "../src/device/spec";
 import { GROUPS, type Widget } from "../src/kit/widget";
 import { place } from "../src/layout/engine";
 import { parseLayout } from "../src/layout/schema";
@@ -79,9 +80,10 @@ describe.each(widgets.map((w) => [w.type, w] as const))("%s", (_, w) => {
     return r;
   };
 
-  it("draws in both orientations", async () => {
-    for (const orientation of ORIENTATIONS) {
-      const r = await draw(alone(w, { orientation }));
+  it("draws on every frame, whichever way it stands", async () => {
+    for (const board of BOARDS) {
+      // On a low board the editor makes the row lower too.
+      const r = await draw(fit(parseLayout(alone(w, board)).layout!));
       if (w.surface !== "clear") expect(r.codes.some((c) => c !== Code.white)).toBe(true);
     }
   });
@@ -98,11 +100,12 @@ describe.each(widgets.map((w) => [w.type, w] as const))("%s", (_, w) => {
 
   it("draws on a photo, with and without a box", async () => {
     const store = new MemoryStore();
+    const board = { frame: "L", orientation: "portrait" } as const;
     const background = await saveBackground(store, {
-      pixels: new Uint8Array(PHOTO_BYTES).fill((Code.green << 4) | Code.green),
+      pixels: new Uint8Array(photoBytes(board)).fill((Code.green << 4) | Code.green),
       source: new Uint8Array([0xff, 0xd8]),
       edit: { zoom: 1, x: 0.5, y: 0.5, fade: 0, contrast: 1, colour: 1 },
-      orientation: "portrait",
+      board,
     });
     const bare = w.surface === "paper" ? [{}, { box: false }, { box: false, ink: "white" }] : [{}];
     for (const o of bare) {

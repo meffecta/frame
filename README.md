@@ -1,12 +1,12 @@
 # frame
 
-A family board for the [paperlesspaper OpenPaper L](https://paperlesspaper.de/en/openpaper-l), the 13.3" six-colour e-paper frame.
+A family board for the six-colour e-paper frames from paperlesspaper: the 13.3" [OpenPaper L](https://paperlesspaper.de/en/openpaper-l) and the 7.3" [OpenPaper 7](https://paperlesspaper.de/en/buy-7-inch-epaper-picture-frame).
 
 - **Read from across the room.** The date and the temperature are large, and everything else is quiet black type on white.
 - **The day as one line.** The next 12 hours run through the board, blue while the sun is up and black while it is down, with the temperature along the way.
 - **Everyone's day.** One row per family member with today and tomorrow, and reminders in bold.
 - **Yours to arrange.** Start from one of the example boards or your own idea: pull widgets onto a picture of the frame in the browser, with a photo of your own behind them. Underneath it is one JSON file: [docs/layout.md](docs/layout.md).
-- **Upright or on its side.** The frame says how it stands, and gets a board laid out for that.
+- **Large or small, upright or on its side.** The frame says which one it is and how it stands, and gets a board laid out for that. One deployment can serve one of each.
 - **Agents can write on it.** Your assistant bots add notes, keep the shopping list, set the dinner plan or swap the layout over plain HTTP or MCP: [docs/agents.md](docs/agents.md).
 
 It runs on Cloudflare's **Free plan**, as a single Worker. The frame wakes a few times a day, fetches a ready-made image and goes back to sleep.
@@ -14,6 +14,12 @@ It runs on Cloudflare's **Free plan**, as a single Worker. The frame wakes a few
 | morning | evening | `layouts/today.json` | `layouts/kitchen.json` |
 |---|---|---|---|
 | ![](docs/preview.png) | ![](docs/preview-evening.png) | ![](docs/layout-today.png) | ![](docs/layout-kitchen.png) |
+
+And on the OpenPaper 7:
+
+| upright | on its side |
+|---|---|
+| <img src="docs/layout-7.png" width="300" alt=""> | <img src="docs/layout-7-landscape.png" width="500" alt=""> |
 
 The images above are drawn from the example data in `fixtures/`.
 
@@ -24,13 +30,13 @@ Open `https://frame.<you>.workers.dev/editor` and log in as the frame does.
 ![The editor: widgets to add on the left, the frame in the middle, settings for the chosen widget on the right](docs/editor.png)
 
 - **Pull** a widget onto the frame, move it, or pull the lines between widgets. The picture is drawn by the same code as the real one, with today's data.
-- **Choose a photo** for the background. It is turned into the panel's six colours in your browser, where you can also move, fade and zoom it.
-- **Upright** and **On its side** are two layouts. The frame gets the one for how it stands.
+- **Choose a photo** for the background. It is turned into the panel's six colours in your browser, where you can also move, fade and zoom it. The boxes the text stands on can be solid, see-through or gone, in white or black.
+- **OpenPaper L** or **OpenPaper 7**, **Upright** or **On its side**: each has a layout of its own. The frame gets the one for what it is and how it stands.
 - **Save to frame**, and it is there the next time the frame wakes.
 
 ## What you need
 
-- An OpenPaper L running the **offline firmware**. Read [docs/device.md](docs/device.md) first, and back up the certificate partition before flashing.
+- An OpenPaper L or an OpenPaper 7 running the **offline firmware**. The OpenPaper 7 is supported from reading the firmware and has not been tried on a real one yet; if you have one, please say how it goes. Read [docs/device.md](docs/device.md) first, and back up the certificate partition before flashing.
 - A Cloudflare account. The Free plan is enough.
 - Node 22+ and pnpm, to work on it or deploy from your computer. The button below needs neither.
 
@@ -102,7 +108,7 @@ For the frame and for you, with Basic auth (`FRAME_USER` / `FRAME_PASSWORD`):
 | `GET /frame.bmp` | what the frame fetches: 4-bit BMP, `ETag`, `X-OpenPaper-Sleep-Seconds` |
 | `GET /settings.json` | what the frame should change about itself: password, address, rotation ([how](docs/deploy.md#changing-the-frames-own-settings)) |
 | `GET /editor` | arrange what the frame shows |
-| `GET /preview.png` | `?fresh=1` re-renders; `?style=device` shows pure palette colours |
+| `GET /preview.png` | `?frame=7` or `?frame=L` when you have both; `?fresh=1` re-renders; `?style=device` shows pure palette colours |
 | `GET /status` | JSON |
 | `POST /refresh` | re-render now |
 
@@ -119,6 +125,7 @@ For agents, with `Authorization: Bearer <API_TOKEN>`:
 ```sh
 pnpm render      # offline fixtures, fixed clock → out/preview.png
 pnpm render --layout layout-landscape.json   # the frame on its side
+pnpm render --layout layout-7.json           # the OpenPaper 7
 pnpm render --layout layouts/kitchen.json --now 2026-12-09T19:30:00Z
 pnpm schema      # regenerate layout.schema.json and the widget reference
 pnpm check       # typecheck + biome + tests

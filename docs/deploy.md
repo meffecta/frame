@@ -95,8 +95,8 @@ Use your `FRAME_USER` (default `frame`) and `FRAME_PASSWORD`:
 curl -u frame:PASSWORD https://frame.<you>.workers.dev/status
 ```
 
-- `/status` should show `"state": "ok"` for weather and calendar. It also shows which layout is drawn and whether the agent API is on.
-- Open `https://frame.<you>.workers.dev/preview.png?fresh=1` in a browser. It asks for the same user and password and shows the image the frame will get.
+- `/status` should show `"state": "ok"` for weather and calendar. It also shows, under `frames`, which layout is drawn for each frame, and whether the agent API is on.
+- Open `https://frame.<you>.workers.dev/preview.png?fresh=1` in a browser. It asks for the same user and password and shows the image the frame will get. Before a frame has called, that is the OpenPaper L; add `&frame=7` for the OpenPaper 7.
 - `pnpm cf tail` streams live logs. You'll see a `refresh` line every 15 minutes and a `frame-wake` line each time the frame fetches.
 
 ## 6. Point the frame at it
@@ -119,7 +119,7 @@ The first image appears within a minute. After that, the frame wakes at your `WA
 
 Open `https://frame.<you>.workers.dev/editor`, log in as the frame does, and arrange it there. No deploy is needed.
 
-Or edit [`layout.json`](../layout.json) and [`layout-landscape.json`](../layout-landscape.json) (the format is in [layout.md](layout.md)), check with `pnpm render --live`, and run `pnpm deploy`. What has been saved in the editor goes before the files. An agent with the `API_TOKEN` can also replace the layout on the running frame with `set_layout`; `reset_layout` goes back to the file.
+Or edit [`layout.json`](../layout.json) and [`layout-landscape.json`](../layout-landscape.json), or the `layout-7` files for the OpenPaper 7 (the format is in [layout.md](layout.md)), check with `pnpm render --live`, and run `pnpm deploy`. What has been saved in the editor goes before the files. An agent with the `API_TOKEN` can also replace the layout on the running frame with `set_layout`; `reset_layout` goes back to the file.
 
 ## Changing the frame's own settings
 
@@ -137,7 +137,7 @@ The frame keeps what it has been told. Removing a setting leaves the frame as it
 **A new password.** Until you finish, both passwords work.
 
 1. Set `FRAME_NEW_PASSWORD` and upload.
-2. Wait for the next wake, or press the frame's button twice. `/status` then shows `"password": "new"` under `device`.
+2. Wait for the next wake, or press the frame's button twice. `/status` then shows `"password": "new"` under the frame's `device`.
 3. Put the new password in `FRAME_PASSWORD`, remove the `FRAME_NEW_PASSWORD` line and upload.
 4. `pnpm cf secret delete FRAME_NEW_PASSWORD`
 
@@ -147,7 +147,7 @@ If the old password has leaked, set the new one over Bluetooth instead: whoever 
 
 1. Get the new address running with the same user and password, and open its `/preview.png` to check.
 2. Set `FRAME_NEW_URL` to the new `…/frame.bmp` on the **old** Worker and upload.
-3. When the new address shows the frame under `device` in `/status`, the old Worker can go.
+3. When the new address shows the frame's `device` in `/status`, the old Worker can go.
 4. Next time you're at the frame, set the new settings JSON URL over Bluetooth.
 
 ## Updating
@@ -162,12 +162,12 @@ git pull && pnpm install && pnpm check && pnpm deploy
 |---|---|
 | `503 FRAME_PASSWORD is not set` | secrets not uploaded yet: `pnpm cf secret bulk .dev.vars` |
 | `401` on the frame | the HTTP user/password in the frame's settings doesn't match |
-| the frame ignores a changed setting | `/status` → `settingsFile.lastReadByFrame`. `null` means the frame has no settings JSON URL, or it is on another server than the image |
+| the frame ignores a changed setting | `/status` → `settingsLastRead` under the frame. `null` means the frame has no settings JSON URL, or it is on another server than the image |
 | footer "Kalender otillgänglig" | the calendar URL fails. Check it with `curl -I '<url>'`; a 404 means the calendar isn't public, so use the secret address |
 | footer "Väder: set …" | `LATITUDE`/`LONGITUDE`/`MET_USER_AGENT` missing |
 | `Error 1102` | over the CPU limit. Work belongs in the Durable Object (`src/worker/frame-do.ts`), not in `src/index.ts` |
 | a line starting "Layout:" at the bottom of the image | the layout doesn't fit or isn't valid. `pnpm render --layout <file>` prints the same problems |
 | `503 API_TOKEN is not set` on `/api` or `/mcp` | add `API_TOKEN` (16+ characters) to `.dev.vars` and upload the secrets again |
 | an agent's note doesn't appear | the frame shows it at its next wake. `/preview.png` shows the image that is waiting |
-| frame shows an old image | `/status` → `render.renderedAt`; `curl -X POST -u frame:PASSWORD …/refresh` forces a render |
+| frame shows an old image | `/status` → `render.renderedAt` under the frame; `curl -X POST -u frame:PASSWORD …/refresh` forces a render |
 | events land in "Alla" instead of a person | the title must contain the person's name as a word, or the calendar must be named after the person (see [integrations.md](integrations.md#people)) |

@@ -17,7 +17,7 @@ export function grid(layout: Layout, { placed }: Placement): { y: number; h: num
 
 /** Where a widget held over this point of the picture would land. */
 export function targetAt(layout: Layout, x: number, y: number, from?: Spot): Target | undefined {
-  const { width, height } = sizeOf(layout.orientation);
+  const { width, height } = sizeOf(layout);
   if (x < -80 || x > width + 80 || y < -80 || y > height + 80) return undefined;
   const rows = grid(layout, place(layout));
   let target: Target = { newRow: rows.length };
@@ -38,7 +38,7 @@ export function targetAt(layout: Layout, x: number, y: number, from?: Spot): Tar
 
 /** The line that shows where it lands. */
 function landing(layout: Layout, target: Target): Rect {
-  const { width, height } = sizeOf(layout.orientation);
+  const { width, height } = sizeOf(layout);
   const rows = grid(layout, place(layout));
   if ("newRow" in target) {
     const next = rows[target.newRow];
@@ -75,7 +75,7 @@ interface Props {
 
 export function Picture(p: Props) {
   const { layout, photo, selected, shelf } = p;
-  const { width } = sizeOf(layout.orientation);
+  const { width } = sizeOf(layout);
   const [scale, setScale] = useState(0.4);
   useLayoutEffect(() => {
     const el = p.picture.current!;
@@ -129,7 +129,7 @@ export function Picture(p: Props) {
           {p.board ? <img class="board" src={p.board} alt="The board as the frame will show it" draggable={false} /> : null}
           {p.busy ? <div class="busy">Drawing…</div> : null}
           {p.adjusting && photo ? (
-            <Pan photo={photo} scale={scale} onPhoto={p.onPhoto} />
+            <Pan photo={photo} scale={(scale * width) / photo.size.width} onPhoto={p.onPhoto} />
           ) : (
             <div class="handles">
               {layout.rows.map((row, r) =>
@@ -215,7 +215,7 @@ function PhotoLayer({ photo }: { photo: Photo }) {
   return <canvas class="photo" ref={ref} width={photo.size.width} height={photo.size.height} />;
 }
 
-/** Move the photo by pulling it, or with the arrow keys. */
+/** Move the photo by pulling it, or with the arrow keys. `scale`: how large one of its pixels is on the screen. */
 function Pan({ photo, scale, onPhoto }: { photo: Photo; scale: number; onPhoto(p: Photo): void }) {
   const by = (dx: number, dy: number, from: Photo) => {
     const { bitmap, edit, size } = from;

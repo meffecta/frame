@@ -1,5 +1,3 @@
-import { HEIGHT, WIDTH } from "./spec";
-
 const HEADER_SIZE = 14 + 40 + 16 * 4; // file header + BITMAPINFOHEADER + 16-entry colour table
 
 /**
@@ -7,7 +5,7 @@ const HEADER_SIZE = 14 + 40 + 16 * 4; // file header + BITMAPINFOHEADER + 16-ent
  * 4-bit top-down BMP the firmware treats as "already dithered" and shows as-is.
  * Mirrors buildBmp() in the firmware web UI. High nibble = left pixel.
  */
-export function encodeBmp4(codes: Uint8Array, width = WIDTH, height = HEIGHT): Uint8Array {
+export function encodeBmp4(codes: Uint8Array, width: number, height: number): Uint8Array {
   if (codes.length !== width * height) throw new Error(`expected ${width * height} pixels, got ${codes.length}`);
   if (width % 8 !== 0) throw new Error("width must be a multiple of 8 so rows need no padding");
   const rowBytes = width / 2;

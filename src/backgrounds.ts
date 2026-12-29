@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Code, HEIGHT, type Orientation, WIDTH } from "./device/spec";
+import { type Board, boardKey, Code, pixelsOf } from "./device/spec";
 import { sha256 } from "./hash";
 import { getJson, putJson, type Store } from "./store";
 
@@ -10,7 +10,10 @@ import { getJson, putJson, type Store } from "./store";
  */
 
 /** Two pixels to a byte, left one high, as in the BMP. Rows are as long as the board is wide, whichever way it stands. */
-export const PHOTO_BYTES = (WIDTH * HEIGHT) / 2;
+export function photoBytes(board: Board): number {
+  const { width, height } = pixelsOf(board);
+  return (width * height) / 2;
+}
 /** A Durable Object value holds 2 MB. */
 export const MAX_SOURCE_BYTES = 1_500_000;
 /** Photos kept besides those in use. */
@@ -31,7 +34,8 @@ export type PhotoEdit = z.infer<typeof PhotoEdit>;
 
 interface Entry {
   id: string;
-  orientation: Orientation;
+  /** Which board it was cropped for, by `boardKey`. */
+  orientation: string;
   edit: PhotoEdit;
 }
 
@@ -45,10 +49,11 @@ export class BackgroundError extends Error {}
 /** Store a photo and return its id. The oldest ones go, but never one in use. */
 export async function saveBackground(
   store: Store,
-  { pixels, source, edit, orientation }: { pixels: Uint8Array; source: Uint8Array; edit: PhotoEdit; orientation: Orientation },
+  { pixels, source, edit, board }: { pixels: Uint8Array; source: Uint8Array; edit: PhotoEdit; board: Board },
   inUse: (string | undefined)[] = [],
 ): Promise<string> {
-  if (pixels.length !== PHOTO_BYTES) throw new BackgroundError(`Expected ${PHOTO_BYTES} bytes of pixels, got ${pixels.length}`);
+  const size = photoBytes(board);
+  if (pixels.length !== size) throw new BackgroundError(`Expected ${size} bytes of pixels, got ${pixels.length}`);
   for (const b of pixels) if (!VALID.has(b >> 4) || !VALID.has(b & 0x0f)) throw new BackgroundError("Some pixels are not panel colours");
   if (source.length > MAX_SOURCE_BYTES) throw new BackgroundError(`The photo is larger than ${MAX_SOURCE_BYTES} bytes`);
   if (source[0] !== 0xff || source[1] !== 0xd8) throw new BackgroundError("The photo is not a JPEG");
@@ -58,7 +63,7 @@ export async function saveBackground(
   await store.put(sourceKey(id), source);
   const others = ((await getJson<Entry[]>(store, INDEX)) ?? []).filter((e) => e.id !== id);
   const kept = others.filter((e, i) => i < KEEP || inUse.includes(e.id));
-  await putJson(store, INDEX, [{ id, orientation, edit }, ...kept]);
+  await putJson(store, INDEX, [{ id, orientation: boardKey(board), edit }, ...kept]);
   for (const e of others) {
     if (kept.includes(e)) continue;
     await store.delete(pixelsKey(e.id));
@@ -67,9 +72,9 @@ export async function saveBackground(
   return id;
 }
 
-/** Undefined when there is no such photo, or when it was cropped for the other way the frame can stand. */
-export async function backgroundPixels(store: Store, id: string, orientation: Orientation): Promise<Uint8Array | undefined> {
-  if ((await find(store, id))?.orientation !== orientation) return undefined;
+/** Undefined when there is no such photo, or when it was cropped for another board. */
+export async function backgroundPixels(store: Store, id: string, board: Board): Promise<Uint8Array | undefined> {
+  if ((await find(store, id))?.orientation !== boardKey(board)) return undefined;
   return (await store.getBytes(pixelsKey(id)))?.value;
 }
 

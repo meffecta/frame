@@ -2,6 +2,8 @@ import { z } from "zod";
 import kitchen from "../../layouts/kitchen.json";
 import minimal from "../../layouts/minimal.json";
 import photo from "../../layouts/photo.json";
+import photoSmall from "../../layouts/photo-7.json";
+import photoSmallLandscape from "../../layouts/photo-7-landscape.json";
 import photoLandscape from "../../layouts/photo-landscape.json";
 import today from "../../layouts/today.json";
 import todayLandscape from "../../layouts/today-landscape.json";
@@ -9,7 +11,7 @@ import { callTool, type ToolContext } from "../agent/tools";
 import { BackgroundError, backgroundEdit, backgroundSource, PhotoEdit, saveBackground } from "../backgrounds";
 import type { Config } from "../config";
 import { sleepSecondsUntilNextWake } from "../device/schedule";
-import { ORIENTATIONS, type Orientation } from "../device/spec";
+import { BOARDS, type Board, boardKey } from "../device/spec";
 import { type AnySource, readSettings } from "../kit/source";
 import { DEFAULT_LAYOUTS, resolveLayout } from "../layout/default";
 import { type AnyWidget, type Layout, layoutJsonSchema, parseLayout } from "../layout/schema";
@@ -43,12 +45,13 @@ export interface ShelfItem {
 }
 
 export interface EditorState {
-  /** Which way up the frame stands now. */
-  orientation: Orientation;
-  layouts: Record<Orientation, Layout>;
+  /** The frames in use and how each stands now, the one that called last first. */
+  inUse: Board[];
+  /** By `boardKey`. */
+  layouts: Record<string, Layout>;
   shelf: ShelfItem[];
   schema: object;
-  /** Layouts to start from: the bundled one first, then the examples. */
+  /** Layouts to start from, each for one board: the bundled one first, then the examples. */
   presets: Layout[];
   /** When the frame shows what is saved now, local time. */
   nextWake: string;
@@ -101,8 +104,8 @@ async function state(ctx: EditorContext): Promise<EditorState> {
   const wake = new Date(ctx.now.getTime() + sleepSecondsUntilNextWake(ctx.now, config.wakeTimes, config.timezone) * 1000 + 30_000);
   const p = localParts(wake, config.timezone);
   return {
-    orientation: await ctx.orientation(),
-    layouts: { portrait: resolveLayout(layouts, "portrait").layout, landscape: resolveLayout(layouts, "landscape").layout },
+    inUse: await ctx.boards(),
+    layouts: Object.fromEntries(BOARDS.map((b) => [boardKey(b), resolveLayout(layouts, b).layout])),
     shelf: widgets.map((w) => {
       const options = fresh(w) as AnyWidget;
       const { type, name, group, surface, row } = w;
@@ -110,8 +113,10 @@ async function state(ctx: EditorContext): Promise<EditorState> {
     }),
     schema: layoutJsonSchema(),
     presets: [
-      ...ORIENTATIONS.map((o) => DEFAULT_LAYOUTS[o]),
-      ...[today, todayLandscape, photo, photoLandscape, kitchen, minimal].flatMap((l) => parseLayout(l).layout ?? []),
+      ...BOARDS.map((b) => DEFAULT_LAYOUTS[b.frame][b.orientation]),
+      ...[today, todayLandscape, photo, photoLandscape, kitchen, minimal, photoSmall, photoSmallLandscape].flatMap(
+        (l) => parseLayout(l).layout ?? [],
+      ),
     ],
     nextWake: `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`,
   };
@@ -132,14 +137,14 @@ async function addBackground(request: Request, ctx: EditorContext): Promise<Resp
     };
     const edit = PhotoEdit.safeParse(JSON.parse(String(form.get("edit"))));
     if (!edit.success) throw new BackgroundError("The crop is not valid");
-    const orientation = ORIENTATIONS.find((o) => o === form.get("orientation"));
-    if (!orientation) throw new BackgroundError("Expected portrait or landscape");
+    const board = BOARDS.find((b) => boardKey(b) === form.get("board"));
+    if (!board) throw new BackgroundError(`Expected a board: ${BOARDS.map(boardKey).join(", ")}`);
     const { layouts } = await ctx.state.get();
-    const photo = { pixels: await bytes("pixels"), source: await bytes("source"), edit: edit.data, orientation };
+    const photo = { pixels: await bytes("pixels"), source: await bytes("source"), edit: edit.data, board };
     const id = await saveBackground(
       ctx.store,
       photo,
-      ORIENTATIONS.map((o) => resolveLayout(layouts, o).layout.background),
+      BOARDS.map((b) => resolveLayout(layouts, b).layout.background),
     );
     return Response.json({ id });
   } catch (e) {

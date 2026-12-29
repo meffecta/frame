@@ -4,7 +4,7 @@ import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
 import { withWidgetReference } from "../scripts/layout-docs";
 import { loadNodeAssets } from "../scripts/node-assets";
 import { parseConfig } from "../src/config";
-import { Code, HEIGHT, WIDTH } from "../src/device/spec";
+import { Code, pixelsOf } from "../src/device/spec";
 import { DEFAULT_LAYOUTS, resolveLayout } from "../src/layout/default";
 import { place } from "../src/layout/engine";
 import { layoutJsonSchema, parseLayout } from "../src/layout/schema";
@@ -15,7 +15,10 @@ import { MemoryStore } from "../src/store";
 const assets = loadNodeAssets();
 const config = parseConfig(FIXTURE_CONFIG);
 const agent: BoardState = { ...emptyState(), ...JSON.parse(readFileSync("fixtures/agent.json", "utf8")) };
-const files = ["layout.json", "layout-landscape.json", ...readdirSync("layouts").map((f) => `layouts/${f}`)];
+const files = [
+  ...readdirSync(".").filter((f) => /^layout(-7)?(-landscape)?\.json$/.test(f)),
+  ...readdirSync("layouts").map((f) => `layouts/${f}`),
+];
 const codes = Object.values(Code) as number[];
 
 describe("layout files", () => {
@@ -39,7 +42,9 @@ describe("layout files", () => {
         { layout: raw },
       );
       expect(r.layoutProblems).toEqual([]);
-      expect(r.codes.length).toBe(WIDTH * HEIGHT);
+      const { width, height } = pixelsOf(parsed.layout!);
+      expect(r).toMatchObject({ width, height });
+      expect(r.codes.length).toBe(width * height);
       for (const c of new Set(r.codes)) expect(codes).toContain(c);
     });
   }
@@ -62,7 +67,7 @@ describe("the hours band", () => {
   /** The colour of the band along its top edge, from left to right, repeats removed. */
   const skyAt = async (now: string) => {
     const r = await renderDashboard({ config, now: new Date(now), store: new MemoryStore(), fetch: fixtureFetch, assets }, { layout });
-    return [...r.codes.slice(0, WIDTH)].filter((c, i, all) => c !== all[i - 1]);
+    return [...r.codes.slice(0, r.width)].filter((c, i, all) => c !== all[i - 1]);
   };
 
   it("is blue by day and black by night, and changes once at sunset", async () => {
@@ -76,6 +81,7 @@ describe("the hours band", () => {
 });
 
 describe("parseLayout and place", () => {
+  const upright = { frame: "L", orientation: "portrait" } as const;
   it("fills in defaults", () => {
     const { layout } = parseLayout({ rows: [{ height: "fill", widgets: [{ type: "people" }] }] });
     expect(layout).toMatchObject({ margin: 56, gap: 28, theme: { font: "Inter", accent: "red" } });
@@ -130,15 +136,21 @@ describe("parseLayout and place", () => {
   });
 
   it("falls back to the bundled layout when a stored one is broken", () => {
-    const r = resolveLayout({ portrait: { rows: "nope" } }, "portrait");
-    expect(r.layout).toBe(DEFAULT_LAYOUTS.portrait);
+    const r = resolveLayout({ portrait: { rows: "nope" } }, upright);
+    expect(r.layout).toBe(DEFAULT_LAYOUTS.L.portrait);
     expect(r.custom).toBe(false);
     expect(r.problems.length).toBeGreaterThan(0);
   });
 
-  it("keeps the two ways the frame can stand apart", () => {
+  it("counts in larger pixels on the small frame, so that the same widgets fit", () => {
+    const { layout } = parseLayout({ frame: "7", margin: 50, rows: [{ height: "fill", widgets: [{ type: "people" }] }] });
+    expect(place(layout!).placed[0].rect).toEqual({ x: 50, y: 50, w: 500, h: 900 });
+  });
+
+  it("keeps the frames and the two ways they can stand apart", () => {
     const custom = { landscape: { orientation: "landscape", name: "Mine", rows: [{ height: "fill", widgets: [{ type: "people" }] }] } };
-    expect(resolveLayout(custom, "landscape")).toMatchObject({ custom: true, layout: { name: "Mine" } });
-    expect(resolveLayout(custom, "portrait")).toEqual({ custom: false, layout: DEFAULT_LAYOUTS.portrait, problems: [] });
+    expect(resolveLayout(custom, { frame: "L", orientation: "landscape" })).toMatchObject({ custom: true, layout: { name: "Mine" } });
+    expect(resolveLayout(custom, upright)).toEqual({ custom: false, layout: DEFAULT_LAYOUTS.L.portrait, problems: [] });
+    expect(resolveLayout(custom, { frame: "7", orientation: "landscape" }).layout).toBe(DEFAULT_LAYOUTS["7"].landscape);
   });
 });

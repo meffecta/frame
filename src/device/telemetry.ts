@@ -1,3 +1,5 @@
+import { FRAMES, type FrameModel, PANELS } from "./spec";
+
 /**
  * Status headers the offline firmware sends with every image request
  * (see docs/device.md). All are optional; older firmware sends fewer.
@@ -34,3 +36,6 @@ export function parseTelemetry(headers: Headers, now: Date): Telemetry | undefin
   const present = Object.entries(t).some(([k, v]) => k !== "receivedAt" && v !== undefined);
   return present ? t : undefined;
 }
+
+/** Which frame it is. Older firmware does not say, and ran on the L. */
+export const frameOf = (t: Telemetry | undefined): FrameModel => FRAMES.find((f) => PANELS[f].display === t?.display) ?? "L";

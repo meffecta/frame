@@ -11,9 +11,15 @@
       "type": "string",
       "maxLength": 60
     },
+    "frame": {
+      "default": "L",
+      "description": "Which frame it is made for: the 13.3 inch OpenPaper L, or the 7.3 inch OpenPaper 7. They do not share layouts.",
+      "type": "string",
+      "enum": ["7", "L"]
+    },
     "orientation": {
       "default": "portrait",
-      "description": "How the frame stands when it shows this layout: portrait is 1200 x 1600 pixels, landscape 1600 x 1200.",
+      "description": "How the frame stands when it shows this layout: portrait is 1200 x 1600 pixels on the L and 600 x 1000 on the 7, landscape 1600 x 1200 and 1000 x 600.",
       "type": "string",
       "enum": ["portrait", "landscape"]
     },
@@ -40,6 +46,13 @@
       "description": "Id of a background photo uploaded in the editor. Leave it as it is, or remove it to take the photo away.",
       "type": "string",
       "pattern": "^[0-9a-f]{24}$"
+    },
+    "boxes": {
+      "default": 100,
+      "description": "On a background photo: how much of it the boxes behind the widgets hide, in percent. 100 is solid, 0 is no boxes.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
     },
     "margin": {
       "default": 56,
@@ -121,7 +134,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -158,7 +171,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -188,13 +201,13 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "The next 12 hours as a thin line, blue while the sun is up and black while it is down, with a temperature every two hours. Best as a full-width row with bleed."
+                  "description": "The next 12 hours as a thin line, blue while the sun is up and black while it is down, with a temperature every two hours, or three where it is narrow. Best as a full-width row with bleed."
                 },
                 {
                   "type": "object",
@@ -250,7 +263,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -287,7 +300,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -301,6 +314,12 @@
                     "type": {
                       "type": "string",
                       "const": "people"
+                    },
+                    "compact": {
+                      "default": false,
+                      "description": "A plain list for each day, with only those who have something to do. A narrow box always gets it.",
+                      "title": "Compact",
+                      "type": "boolean"
                     },
                     "span": {
                       "default": 1,
@@ -317,7 +336,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -358,7 +377,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -402,7 +421,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -445,7 +464,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -488,7 +507,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -526,7 +545,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -562,7 +581,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -641,7 +660,7 @@
                     },
                     "box": {
                       "default": true,
-                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },

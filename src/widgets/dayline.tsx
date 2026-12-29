@@ -16,7 +16,7 @@ export const dayline = defineWidget({
   name: "Day line",
   group: "Day and weather",
   description:
-    "The next 12 hours as a thin line, blue while the sun is up and black while it is down, with a temperature every two hours. Best as a full-width row with bleed.",
+    "The next 12 hours as a thin line, blue while the sun is up and black while it is down, with a temperature every two hours, or three where it is narrow. Best as a full-width row with bleed.",
   options: {},
   needs: () => ({ weather: weather() }),
   row: { height: 150, bleed: true },
@@ -51,7 +51,8 @@ export const dayline = defineWidget({
     );
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${LINE}" viewBox="0 0 ${w} ${LINE}" shape-rendering="crispEdges">${fields.join("")}</svg>`;
 
-    const marks = hours.filter((_, i) => i % 2 === 0).map((p) => ({ ...p, x: x(Date.parse(p.time)) }));
+    const step = slot * 2 < 110 ? 3 : 2;
+    const marks = hours.filter((_, i) => i % step === 0).map((p) => ({ ...p, x: x(Date.parse(p.time)) }));
     const size = Math.min(52, Math.round((top - 14) * 0.9));
     const label = { position: "absolute" as const, top: h - T.small, fontSize: T.small, lineHeight: 1 };
     return (

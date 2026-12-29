@@ -92,7 +92,7 @@ npx @modelcontextprotocol/inspector --cli https://frame.<you>.workers.dev/mcp \
 
 | tool | input | |
 |---|---|---|
-| `get_board` | | Today's date, the people, and everything agents have put on the board. Call it first. |
+| `get_board` | | Today's date, the people, the frames in use, and everything agents have put on the board. Call it first. |
 | `add_note` | `text`, `person?`, `until?` | A reminder. With `person` it is shown in bold in that person's row; without, it goes under "Kom ihåg". `until` (YYYY-MM-DD) is the last day it shows. |
 | `remove_note` | `id` | |
 | `clear_notes` | `person?` | All notes, or one person's. |
@@ -102,9 +102,9 @@ npx @modelcontextprotocol/inspector --cli https://frame.<you>.workers.dev/mcp \
 | `set_meals` | `meals: [{date, text}]` | Other dates are kept. An empty `text` clears a date. |
 | `set_countdown` | `title`, `date` | The same title again moves the date. |
 | `remove_countdown` | `id` | |
-| `get_layout` | `orientation`? | The layout for how the frame stands now, or for the orientation you name, and the JSON Schema for writing one. |
-| `set_layout` | `layout` | Its `orientation` says which way up it is for; the other layout is left alone. Validated and test-rendered first. If anything is wrong, nothing changes and the answer says why. |
-| `reset_layout` | `orientation`? | Back to the bundled layout. |
+| `get_layout` | `frame?`, `orientation?` | The layout in use now, or the one for the frame (`L` or `7`) and orientation you name, and the JSON Schema for writing one. |
+| `set_layout` | `layout` | Its `frame` and `orientation` say what it is for; the other layouts are left alone. Validated and test-rendered first. If anything is wrong, nothing changes and the answer says why. |
+| `reset_layout` | `frame?`, `orientation?` | Back to the bundled layout. |
 | `refresh` | | Fetch weather and calendars again and redraw now. |
 
 Things worth telling your agent (the MCP server and `GET /api` say the same in their instructions):

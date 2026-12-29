@@ -1,21 +1,28 @@
-import { COLOR_NAMES, Code, DEVICE_RGB, OPEN, PANEL_RGB } from "./spec";
+import { COLOR_NAMES, Code, DEVICE_RGB, OPEN, PANEL_RGB, VEIL } from "./spec";
 
 export type PreviewStyle = "panel" | "device";
 
 /**
  * Encode panel codes as an indexed PNG for previews in a browser.
  * "panel" approximates how the e-paper looks; "device" shows pure palette colours.
- * OPEN pixels are transparent.
+ * OPEN pixels are transparent, and VEIL pixels hide `cover` percent of what is behind them.
  */
 export async function encodePreviewPng(
   codes: Uint8Array,
   width: number,
   height: number,
   style: PreviewStyle = "panel",
+  cover = 100,
 ): Promise<Uint8Array> {
   const rgbFor = style === "panel" ? PANEL_RGB : DEVICE_RGB;
   const plte = new Uint8Array(16 * 3);
   for (const name of COLOR_NAMES) plte.set(rgbFor[name], Code[name] * 3);
+  const alpha = new Uint8Array(16).fill(255);
+  alpha[OPEN] = 0;
+  for (const paper of ["white", "black"] as const) {
+    plte.set(rgbFor[paper], VEIL[paper] * 3);
+    alpha[VEIL[paper]] = Math.round(cover * 2.55);
+  }
 
   // 4-bit indexed scanlines, filter byte 0 per row.
   const rowBytes = Math.ceil(width / 2);
@@ -40,7 +47,7 @@ export async function encodePreviewPng(
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", ihdr),
     chunk("PLTE", plte),
-    chunk("tRNS", new Uint8Array(16).fill(255).fill(0, OPEN, OPEN + 1)),
+    chunk("tRNS", alpha),
     chunk("IDAT", idat),
     chunk("IEND", new Uint8Array(0)),
   ]);

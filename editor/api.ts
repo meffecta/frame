@@ -1,4 +1,4 @@
-import type { Orientation } from "../src/device/spec";
+import { type Board, boardKey } from "../src/device/spec";
 import type { EditorState } from "../src/editor/http";
 import type { Layout } from "../src/layout/schema";
 import type { PhotoEdit } from "./photo";
@@ -37,12 +37,12 @@ export const api = {
     const [edit, source] = await Promise.all([call(`backgrounds/${id}`), call(`backgrounds/${id}/photo.jpg`)]);
     return { ...((await edit.json()) as { edit: PhotoEdit }), source: await source.blob() };
   },
-  addBackground: async (pixels: Uint8Array<ArrayBuffer>, source: Blob, edit: PhotoEdit, orientation: Orientation): Promise<string> => {
+  addBackground: async (pixels: Uint8Array<ArrayBuffer>, source: Blob, edit: PhotoEdit, board: Board): Promise<string> => {
     const form = new FormData();
     form.set("pixels", new Blob([pixels]));
     form.set("source", source);
     form.set("edit", JSON.stringify(edit));
-    form.set("orientation", orientation);
+    form.set("board", boardKey(board));
     return ((await (await call("backgrounds", { method: "POST", body: form })).json()) as { id: string }).id;
   },
 };

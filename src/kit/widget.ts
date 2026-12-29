@@ -96,7 +96,7 @@ const onPaper = {
   box: z
     .boolean()
     .default(true)
-    .describe("On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline."),
+    .describe("On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline."),
 };
 /** Options every widget of its kind has. Described once in docs/layout.md rather than for each widget. */
 export const COMMON_OPTIONS = ["type", "span", ...Object.keys(onPaper)];

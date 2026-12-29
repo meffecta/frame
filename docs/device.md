@@ -1,6 +1,8 @@
-# OpenPaper L: what the frame expects
+# OpenPaper L and OpenPaper 7: what the frame expects
 
 Findings from reading the offline firmware source, `paperlesspaper/paperlesspaper-firmware-offline` at commit `9bc585d` (2026-11-16). Line references are to `src/main.cpp` and `src/epaper_display.cpp` at that commit. Re-check them when you upgrade the firmware.
+
+Both frames run the same firmware, built for one panel or the other, and everything here holds for both unless it says otherwise. What is said about the OpenPaper L has been checked on a real one, except where noted. **The OpenPaper 7 has only been read about in the source, not tried.**
 
 ## Which firmware
 
@@ -14,11 +16,12 @@ Not used here: paperlesspaper also has a cloud "Open Integration" API (https://d
 
 ## Display
 
-| | |
-|---|---|
-| Panel | 13.3" Spectra 6 (EL133UF3), driven by 2 controllers of 600×1600 each |
-| Raster | **1200 × 1600, portrait** (`IMG_WIDTH`/`IMG_HEIGHT` in `epaper_display.h` for `epd13`). The product page's "1600×1200" is the same panel described landscape |
-| Colours | black, white, red, yellow, blue and green |
+| | OpenPaper L | OpenPaper 7 |
+|---|---|---|
+| In the firmware | `epd13` | `epd7` |
+| Panel | 13.3" Spectra 6 (EL133UF3), driven by 2 controllers of 600×1600 each | 7.3" Spectra 6 |
+| Raster (`IMG_WIDTH`/`IMG_HEIGHT` in `epaper_display.h`) | **1200 × 1600, portrait**. The product page's "1600×1200" is the same panel described landscape | **800 × 480, landscape** |
+| Colours | black, white, red, yellow, blue and green | the same |
 
 Pixel codes (`acep_palette` in `main.cpp`; the web UI's `SPECTRA_COLOR_INDICES`):
 
@@ -39,10 +42,10 @@ The "panel" column comes from the web UI's `spectra6Custom` palette. We use it o
 `convertBmp()` passes a BMP through untouched (no dithering) when **all** of these hold:
 
 - uncompressed (`BI_RGB`), 4 bits per pixel
-- top-down: the header height is **negative** (`-1600`)
-- exactly 1200 × 1600
+- top-down: the header height is **negative** (`-1600`, `-480`)
+- exactly the size of the raster: 1200 × 1600, or 800 × 480
 
-The pixel bytes are then copied to flash, and `showImage` streams them to the panel controllers. Each nibble is a pixel code from the table above, **high nibble = left pixel**, 600 bytes per row, so no row padding. The BMP colour table is ignored on this path. We still fill it so desktop viewers show something sensible. `src/device/bmp.ts` mirrors `buildBmp()` from the web UI, and `test/device.test.ts` checks every one of these conditions.
+The pixel bytes are then copied to flash, and `showImage` streams them to the panel controllers. Each nibble is a pixel code from the table above, **high nibble = left pixel**, 600 bytes per row (400 on the OpenPaper 7), so no row padding. The BMP colour table is ignored on this path. We still fill it so desktop viewers show something sensible. `src/device/bmp.ts` mirrors `buildBmp()` from the web UI, and `test/device.test.ts` checks every one of these conditions.
 
 Anything else (24/32-bit BMP, other sizes, baseline JPEG) gets dithered on the device. PNG isn't supported. Progressive JPEG decodes at 1/8 resolution. Max file size is 6 MB.
 
@@ -103,8 +106,9 @@ With `autoRotation` on (the default), the frame reads its accelerometer at every
 | `2` | on the other long side | half a turn |
 | not sent | the sensor gave no reading | nothing |
 
-- **The firmware never makes a quarter turn.** For `0` and `2` we draw a 1600×1200 board and turn it ourselves (`src/device/orientation.ts`), so the image that is sent is always 1200×1600.
-- Which of the two long sides is `0` can't be read from the source. `UP` in `orientation.ts` is our best guess and has not been checked on a frame. If a landscape board hangs upside down, change it.
+- **The firmware never makes a quarter turn.** So we do (`src/device/orientation.ts`): on the L for `0` and `2`, on the OpenPaper 7, whose raster lies down, for `1` and `3`. The image that is sent always has the size of the raster.
+- Which of the two long sides is `0` can't be read from the source. We take the left side of the upright picture to be up, which fits how the firmware turns its own text on the OpenPaper 7, but it has not been checked on a frame. If a landscape board hangs upside down, change `LANDSCAPE_OVER` in `orientation.ts`.
+- That `1` and `3` are the upright sides on the OpenPaper 7 too is taken from the L.
 - `0` is also what a frame **lying flat** sends, because it is the value the firmware starts from. So a frame on a table gets the landscape board.
 - The firmware skips drawing when the ETag is the one it has, also when it has been turned over since. So the ETag for `2` and `3` ends in `-over`, although the image is the same.
 - With `autoRotation` off the side is still sent, but the firmware leaves the picture alone, and we always send the upright board.
@@ -119,6 +123,8 @@ In the offline firmware web UI:
 - HTTP user / password: `FRAME_USER` / `FRAME_PASSWORD`
 - Timeout: anything. The server's `X-OpenPaper-Sleep-Seconds` overrides it after the first fetch.
 
-## Only the 13.3" frame
+## Which frame gets what
 
-This project targets the 13.3" frame only. The 7.3" OpenPaper 7 (`epd7`, 800×480 landscape) would need its own layout and size constants.
+`X-OpenPaper-Display` says which frame is asking, and the answer is an image for that one. A request without it is taken to come from an L. Both can use the same address and the same login, and the settings file is the same for both.
+
+A frame that has not asked for anything in 30 days is not drawn for any more. When it comes back, it first gets the image it had, and the new one at the wake after that.

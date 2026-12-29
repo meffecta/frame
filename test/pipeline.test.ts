@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
 import { parseConfig } from "../src/config";
-import { Code, HEIGHT, WIDTH } from "../src/device/spec";
-import { KEYS, refresh, renderDashboard } from "../src/pipeline";
+import { Code } from "../src/device/spec";
+import { keysOf, refresh, renderDashboard } from "../src/pipeline";
 import { MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
 import { checkAuth, passwordUsed } from "../src/worker/auth";
@@ -14,11 +14,11 @@ const config = parseConfig(FIXTURE_CONFIG);
 describe("renderDashboard", () => {
   it("renders the fixture world to a frame-sized image using only panel codes", async () => {
     const r = await renderDashboard({ config, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch, assets });
-    expect(r.codes.length).toBe(WIDTH * HEIGHT);
+    expect(r.codes.length).toBe(1200 * 1600);
     const used = new Set(r.codes);
     for (const c of used) expect(Object.values(Code)).toContain(c);
     expect(used.has(Code.black) && used.has(Code.white) && used.has(Code.red)).toBe(true);
-    expect(r.bmp.length).toBe(118 + (WIDTH * HEIGHT) / 2);
+    expect(r.bmp.length).toBe(118 + (1200 * 1600) / 2);
   });
 
   it("is deterministic, so the ETag only changes when content does", async () => {
@@ -39,7 +39,7 @@ describe("refresh", () => {
     const store = new MemoryStore();
     const first = await refresh({ config, now: FIXTURE_NOW, store, fetch: fixtureFetch, assets });
     expect(first.changed).toBe(true);
-    expect((await store.getBytes(KEYS.frame))?.metadata).toMatchObject({ etag: first.etag });
+    expect((await store.getBytes(keysOf("L").image))?.metadata).toMatchObject({ etag: first.etag });
     const second = await refresh({ config, now: FIXTURE_NOW, store, fetch: fixtureFetch, assets });
     expect(second.changed).toBe(false);
     expect(second.renderedAt).toBe(first.renderedAt);
@@ -57,7 +57,7 @@ describe("refresh", () => {
     await state.apply({ op: "add_note", text: "Köp mjölk" }, "2026-12-09");
     const noted = await refresh(ctx);
     expect(noted).toMatchObject({ drawn: true, changed: true });
-    expect((await ctx.store.getBytes(KEYS.frame))?.metadata).toMatchObject({ etag: noted.etag });
+    expect((await ctx.store.getBytes(keysOf("L").image))?.metadata).toMatchObject({ etag: noted.etag });
   });
 
   it("draws again for a new version of the code, and when forced", async () => {

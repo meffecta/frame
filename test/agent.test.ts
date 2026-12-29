@@ -16,7 +16,7 @@ function world() {
     config,
     now: FIXTURE_NOW,
     state,
-    orientation: async () => "portrait",
+    boards: async () => [{ frame: "L", orientation: "portrait" }],
     refresh: async () => {
       calls.refresh++;
       return { changed: true, problems: [] };
@@ -39,7 +39,7 @@ describe("tools", () => {
         today: "2026-12-09",
         people: ["Alva", "Noah", "Sam", "Maja"],
         notes: [],
-        layout: { custom: false },
+        frames: [{ frame: "L", orientation: "portrait", layout: "Family", custom: false }],
         nextWake: "2026-12-09T11:00:00.000Z",
       },
     });
@@ -110,14 +110,37 @@ describe("tools", () => {
   it("keeps a layout for each way the frame can stand", async () => {
     const { ctx, state } = world();
     const rows = [{ height: "fill", widgets: [{ type: "people" }] }];
-    expect(await callTool("set_layout", { layout: { name: "Wide", orientation: "landscape", rows } }, ctx)).toMatchObject({ ok: true });
+    // It is saved, but the frame stands the other way.
+    expect(await callTool("set_layout", { layout: { name: "Wide", orientation: "landscape", rows } }, ctx)).toMatchObject({
+      ok: true,
+      result: { frame: { warning: expect.stringMatching(/for the OpenPaper L in landscape\. In use now: the OpenPaper L in portrait/) } },
+    });
     expect(await callTool("get_layout", {}, ctx)).toMatchObject({ result: { custom: false, panel: { width: 1200, height: 1600 } } });
     const wide = { result: { custom: true, layout: { name: "Wide" }, panel: { width: 1600, height: 1200 } } };
     expect(await callTool("get_layout", { orientation: "landscape" }, ctx)).toMatchObject(wide);
-    ctx.orientation = async () => "landscape";
+    ctx.boards = async () => [{ frame: "L", orientation: "landscape" }];
     expect(await callTool("get_layout", {}, ctx)).toMatchObject(wide);
     await callTool("reset_layout", {}, ctx);
     expect((await state.get()).layouts).toEqual({});
+  });
+
+  it("keeps a layout for each frame, and looks at all that are in use before it says something is not drawn", async () => {
+    const { ctx } = world();
+    ctx.boards = async () => [
+      { frame: "7", orientation: "landscape" },
+      { frame: "L", orientation: "portrait" },
+    ];
+    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ result: { panel: { width: 1000, height: 600 } } });
+    expect(await callTool("get_layout", { frame: "L" }, ctx)).toMatchObject({
+      result: { layout: { frame: "L", orientation: "portrait" } },
+    });
+
+    const add = () => callTool("add_list_items", { items: ["Milk"] }, ctx);
+    expect(await add()).toMatchObject({ result: { frame: { warning: expect.stringMatching(/not drawn/) } } });
+    const layout = { frame: "7", orientation: "landscape", rows: [{ height: "fill", widgets: [{ type: "list" }] }] };
+    expect(await callTool("set_layout", { layout }, ctx)).not.toHaveProperty("result.frame.warning");
+    expect(await add()).not.toHaveProperty("result.frame.warning");
+    expect(await callTool("get_layout", { frame: "L" }, ctx)).toMatchObject({ result: { custom: false } });
   });
 
   it("a layout that cannot be drawn is not stored", async () => {

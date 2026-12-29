@@ -1,10 +1,10 @@
-import { HEIGHT, type Orientation, WIDTH } from "./spec";
+import { type Board, type Orientation, PANELS, pixelsOf } from "./spec";
 
 /**
  * The frame says with every request which side it stands on (0-3). The
  * firmware turns the picture half a turn by itself for sides 2 and 3, and
- * never a quarter turn. So 1 and 3 get the same upright picture, and 0 and 2
- * get the same picture turned a quarter here. See docs/device.md.
+ * never a quarter turn. So 1 and 3 get the same upright picture, 0 and 2 the
+ * same wide one, and the quarter turn is made here. See docs/device.md.
  *
  * Undefined: the sensor gave no reading.
  */
@@ -25,28 +25,42 @@ export function etagFor(etag: string, side: number | undefined): string {
 }
 
 /**
- * Which long side of the portrait panel is up on side 0. If a landscape board
- * hangs upside down, this is the line to change.
+ * Whether a landscape board has to be turned over. The firmware does not say
+ * which long side is up on side 0; if a landscape board hangs upside down,
+ * this is the line to change.
  */
-const UP: "left" | "right" = "left";
+const LANDSCAPE_OVER: boolean = false;
 
-/** Where a pixel of a landscape board goes on the panel. */
-function onPanel(x: number, y: number): number {
-  return UP === "left" ? (HEIGHT - 1 - x) * WIDTH + y : x * WIDTH + (WIDTH - 1 - y);
+/** From landscape to a portrait raster: the left side of the raster is the top of the board. */
+function toPortrait(codes: Uint8Array, width: number, height: number): Uint8Array {
+  const out = new Uint8Array(codes.length);
+  for (let y = 0, p = 0; y < height; y++) for (let x = 0; x < width; x++, p++) out[(width - 1 - x) * height + y] = codes[p];
+  return out;
 }
 
-/** Panel codes for a board as it is read, in the order the panel takes them. */
-export function toPanel(codes: Uint8Array, orientation: Orientation): Uint8Array {
-  if (orientation === "portrait") return codes;
+/** The other way round. */
+function toLandscape(codes: Uint8Array, width: number, height: number): Uint8Array {
   const out = new Uint8Array(codes.length);
-  for (let y = 0, p = 0; y < WIDTH; y++) for (let x = 0; x < HEIGHT; x++, p++) out[onPanel(x, y)] = codes[p];
+  for (let y = 0, p = 0; y < height; y++) for (let x = 0; x < width; x++, p++) out[x * height + (height - 1 - y)] = codes[p];
   return out;
+}
+
+const over = (codes: Uint8Array, { orientation }: Board) =>
+  LANDSCAPE_OVER && orientation === "landscape" ? codes.slice().reverse() : codes;
+
+/** Panel codes for a board as it is read, in the order the panel takes them. */
+export function toPanel(codes: Uint8Array, board: Board): Uint8Array {
+  const { raster } = PANELS[board.frame];
+  const { width, height } = pixelsOf(board);
+  const right = over(codes, board);
+  if (board.orientation === raster) return right;
+  return raster === "portrait" ? toPortrait(right, width, height) : toLandscape(right, width, height);
 }
 
 /** The other way round: what is on the panel, as it is read. */
-export function fromPanel(codes: Uint8Array, orientation: Orientation): Uint8Array {
-  if (orientation === "portrait") return codes;
-  const out = new Uint8Array(codes.length);
-  for (let y = 0, p = 0; y < WIDTH; y++) for (let x = 0; x < HEIGHT; x++, p++) out[p] = codes[onPanel(x, y)];
-  return out;
+export function fromPanel(codes: Uint8Array, board: Board): Uint8Array {
+  const { raster } = PANELS[board.frame];
+  if (board.orientation === raster) return over(codes, board);
+  const { width, height } = pixelsOf({ ...board, orientation: raster });
+  return over(raster === "portrait" ? toLandscape(codes, width, height) : toPortrait(codes, width, height), board);
 }

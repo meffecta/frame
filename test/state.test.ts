@@ -89,11 +89,13 @@ describe("applyOp", () => {
 
   it("stores and resets a layout for each way the frame can stand", () => {
     const s = run([
-      { op: "set_layout", orientation: "portrait", layout: { rows: [] } },
-      { op: "set_layout", orientation: "landscape", layout: { rows: [1] } },
+      { op: "set_layout", board: { frame: "L", orientation: "portrait" }, layout: { rows: [] } },
+      { op: "set_layout", board: { frame: "7", orientation: "landscape" }, layout: { rows: [1] } },
     ]);
-    expect(s.layouts).toEqual({ portrait: { rows: [] }, landscape: { rows: [1] } });
-    expect(run([{ op: "reset_layout", orientation: "portrait" }], s).layouts).toEqual({ landscape: { rows: [1] } });
+    expect(s.layouts).toEqual({ portrait: { rows: [] }, "7-landscape": { rows: [1] } });
+    expect(run([{ op: "reset_layout", board: { frame: "L", orientation: "portrait" } }], s).layouts).toEqual({
+      "7-landscape": { rows: [1] },
+    });
   });
 });
 

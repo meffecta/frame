@@ -1,28 +1,65 @@
 /**
- * OpenPaper L (13.3", Spectra 6) display contract for the *offline* firmware.
+ * Display contract of the paperlesspaper frames for the *offline* firmware.
  * Verified against paperlesspaper-firmware-offline @ 9bc585d (2026-11-16).
  * See docs/device.md for the source references behind every value here.
  */
 
-/** Panel raster the firmware passes through untouched (portrait). */
-export const WIDTH = 1200;
-export const HEIGHT = 1600;
-
-/** How the frame stands. The panel stays portrait: a landscape board is turned on its way out (orientation.ts). */
 export const ORIENTATIONS = ["portrait", "landscape"] as const;
 export type Orientation = (typeof ORIENTATIONS)[number];
 export interface Size {
   width: number;
   height: number;
 }
-/** The size of a board as it is read. */
-export function sizeOf(orientation: Orientation): Size {
-  return orientation === "landscape" ? { width: HEIGHT, height: WIDTH } : { width: WIDTH, height: HEIGHT };
+
+/** The frames there are, by what a layout file calls them. */
+export const FRAMES = ["L", "7"] as const;
+export type FrameModel = (typeof FRAMES)[number];
+
+interface Panel {
+  name: string;
+  /** What the firmware calls it, in X-OpenPaper-Display. */
+  display: string;
+  /** Pixels when it stands upright. */
+  pixels: Size;
+  /** The way the firmware takes the image. A board the other way is turned on its way out (orientation.ts). */
+  raster: Orientation;
+  /**
+   * Panel pixels to a layout pixel. Widgets are made for the L. On a smaller
+   * panel everything is drawn smaller, so that the same widgets fit and text
+   * is about as high in millimetres.
+   */
+  scale: number;
+}
+
+export const PANELS: Record<FrameModel, Panel> = {
+  L: { name: "OpenPaper L", display: "epd13", pixels: { width: 1200, height: 1600 }, raster: "portrait", scale: 1 },
+  "7": { name: "OpenPaper 7", display: "epd7", pixels: { width: 480, height: 800 }, raster: "landscape", scale: 0.8 },
+};
+
+/** What a layout is made for: a frame, and how it stands. */
+export interface Board {
+  frame: FrameModel;
+  orientation: Orientation;
+}
+export const BOARDS: readonly Board[] = FRAMES.flatMap((frame) => ORIENTATIONS.map((orientation) => ({ frame, orientation })));
+/** The name a board's own layout and photo are kept under. */
+export const boardKey = ({ frame, orientation }: Board): string => (frame === "L" ? orientation : `${frame}-${orientation}`);
+
+/** The size of a board in panel pixels, as it is read. */
+export function pixelsOf({ frame, orientation }: Board): Size {
+  const { width, height } = PANELS[frame].pixels;
+  return orientation === "landscape" ? { width: height, height: width } : { width, height };
+}
+/** The size of a board in layout pixels, which is what layouts and widgets count in. */
+export function sizeOf(board: Board): Size {
+  const { width, height } = pixelsOf(board);
+  const { scale } = PANELS[board.frame];
+  return { width: Math.round(width / scale), height: Math.round(height / scale) };
 }
 
 /**
  * 4-bit pixel values the panel understands. These are written directly into
- * the BMP nibbles: a top-down 4-bit BMP of exactly WIDTH x HEIGHT is copied
+ * the BMP nibbles: a top-down 4-bit BMP of exactly the panel's size is copied
  * to flash without dithering and the nibbles go straight to the controller.
  * Value 4 is unused by the panel.
  */
@@ -36,6 +73,8 @@ export const Code = {
 } as const;
 /** The code the panel has no use for. In our own buffers: the background photo shows here. Never sent to the frame. */
 export const OPEN = 4;
+/** Also only in our own buffers: a see-through box, where the photo shows through white or black paper. */
+export const VEIL = { white: 7, black: 8 } as const;
 export type ColorName = keyof typeof Code;
 export type PanelCode = (typeof Code)[ColorName];
 

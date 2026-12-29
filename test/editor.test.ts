@@ -5,22 +5,24 @@ import { crop, dither, PLAIN, pack } from "../editor/photo";
 import { shelfOf } from "../editor/widgets";
 import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { PHOTO_BYTES } from "../src/backgrounds";
+import { photoBytes } from "../src/backgrounds";
 import { parseConfig } from "../src/config";
 import { encodePreviewPng } from "../src/device/png";
-import { Code, HEIGHT, ORIENTATIONS, WIDTH } from "../src/device/spec";
+import { BOARDS, boardKey, Code, sizeOf } from "../src/device/spec";
 import { type EditorContext, type EditorState, handleEditor } from "../src/editor/http";
 import { DEFAULT_LAYOUTS } from "../src/layout/default";
 import { place } from "../src/layout/engine";
 import { type AnyWidget, type Layout, parseLayout } from "../src/layout/schema";
-import { currentOrientation, previewLayout, refresh, renderDashboard } from "../src/pipeline";
+import { boardsInUse, previewLayout, refresh, renderDashboard } from "../src/pipeline";
 import { MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
 import { fresh, widgets } from "../src/widgets/index";
 
-const DEFAULT_LAYOUT = DEFAULT_LAYOUTS.portrait;
+const DEFAULT_LAYOUT = DEFAULT_LAYOUTS.L.portrait;
+const BUNDLED = Object.fromEntries(BOARDS.map((b) => [boardKey(b), DEFAULT_LAYOUTS[b.frame][b.orientation]]));
 /** A board with several widgets in a row, to pull about. */
 const TODAY = parseLayout(JSON.parse(readFileSync("layouts/today.json", "utf8"))).layout!;
+const UPRIGHT = { frame: "L", orientation: "portrait" } as const;
 const shelf = shelfOf(widgets.map((w) => ({ ...w, fresh: fresh(w) as AnyWidget })));
 const make = (type: string) => shelf[type].fresh;
 const types = (l: Layout) => l.rows.map((r) => r.widgets.map((w) => w.type).join("+"));
@@ -31,10 +33,10 @@ const sound = (l: Layout) => {
 };
 
 describe("the shelf", () => {
-  for (const orientation of ORIENTATIONS) {
-    it(`adds every widget in working order (${orientation})`, () => {
+  for (const [key, layout] of Object.entries(BUNDLED)) {
+    it(`adds every widget in working order (${key})`, () => {
       for (const { type } of widgets) {
-        const r = m.add(DEFAULT_LAYOUTS[orientation], make(type), { newRow: 1 }, shelf);
+        const r = m.add(layout, make(type), { newRow: 1 }, shelf);
         expect(r.spot).toEqual({ row: 1, at: 0 });
         expect(sound(r.layout), type).toEqual([]);
       }
@@ -61,6 +63,14 @@ describe("changing a layout", () => {
     expect(types(row.layout)).toEqual(["date+weather", "people", "upcoming+notes", "hours"]);
     expect(row.spot).toEqual({ row: 3, at: 0 });
     for (const l of [over, out, row]) expect(sound(l.layout)).toEqual([]);
+  });
+
+  it("changes the colour behind all widgets at once, but not of those that have none", () => {
+    const l = m.setInk(TODAY, "white");
+    for (const w of l.rows.flatMap((r) => r.widgets)) expect(w.ink).toBe(w.type === "hours" ? undefined : "white");
+    expect(m.inkOf(l)).toBe("white");
+    expect(m.inkOf(m.setWidget(l, { row: 0, at: 0 }, { ink: "black" }))).toBeUndefined();
+    expect(sound(l)).toEqual([]);
   });
 
   it("lets another row take up the space when the one that did is removed", () => {
@@ -92,14 +102,14 @@ describe("changing a layout", () => {
     expect(m.resizeColumn(TODAY, { row: 3, at: 0 }, 5000).rows[3].widgets.map((w) => w.span)).toEqual([11, 1]);
   });
 
-  it.each(ORIENTATIONS)("never leaves the backend anything to complain about, whatever is done in whatever order (%s)", (orientation) => {
+  it.each(Object.keys(BUNDLED))("never leaves the backend anything to complain about, whatever is done in whatever order (%s)", (key) => {
     let seed = 7;
     const rnd = (n: number) => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return Math.floor((seed / 2147483648) * n);
     };
     const all = widgets.map((w) => w.type);
-    let l = DEFAULT_LAYOUTS[orientation];
+    let l = BUNDLED[key];
     for (let i = 0; i < 4000; i++) {
       const spot = () => {
         const row = rnd(l.rows.length);
@@ -122,7 +132,11 @@ describe("changing a layout", () => {
       } else if (what === 3) l = m.resizeRow(l, rnd(l.rows.length), rnd(600) - 300);
       else if (what === 4) l = m.resizeColumn(l, spot(), rnd(600) - 300);
       else if (what === 5)
-        l = m.setRow(l, rnd(l.rows.length), [{ bleed: rnd(2) === 0 }, { height: 40 + rnd(900) }, { height: "fill" as const }][rnd(3)]);
+        l = m.setRow(
+          l,
+          rnd(l.rows.length),
+          [{ bleed: rnd(2) === 0 }, { height: 40 + rnd(sizeOf(l).height) }, { height: "fill" as const }][rnd(3)],
+        );
       else l = m.setPage(l, rnd(2) ? { margin: rnd(161) } : { gap: rnd(121) });
       expect(sound(l), `step ${i}, change ${what}`).toEqual([]);
     }
@@ -139,9 +153,9 @@ describe("the photo", () => {
   const share = (codes: Uint8Array, code: number) => codes.filter((c) => c === code).length / codes.length;
 
   it("is cropped to the frame's shape, wherever it is placed", () => {
-    expect(crop({ width: 4000, height: 3000 }, WIDTH, HEIGHT, PLAIN)).toEqual({ sx: 875, sy: 0, sw: 2250, sh: 3000 });
+    expect(crop({ width: 4000, height: 3000 }, 1200, 1600, PLAIN)).toEqual({ sx: 875, sy: 0, sw: 2250, sh: 3000 });
     for (const x of [0, 0.3, 1]) {
-      const c = crop({ width: 900, height: 3000 }, WIDTH, HEIGHT, { ...PLAIN, zoom: 2.5, x, y: x });
+      const c = crop({ width: 900, height: 3000 }, 1200, 1600, { ...PLAIN, zoom: 2.5, x, y: x });
       expect(c.sw / c.sh).toBeCloseTo(0.75);
       expect(c.sx).toBeGreaterThanOrEqual(0);
       expect(c.sx + c.sw).toBeLessThanOrEqual(900.001);
@@ -188,12 +202,12 @@ describe("/editor/api", () => {
     };
     const ctx: EditorContext = {
       ...base,
-      orientation: () => currentOrientation(base),
+      boards: () => boardsInUse(base),
       refresh: () => refresh(base),
       tryLayout: async (layout) => (await renderDashboard(base, { layout })).layoutProblems,
       preview: async (layout, photo) => {
-        const { codes, width, height } = await previewLayout({ ...base, reuseMs: 60_000 }, layout, photo);
-        return encodePreviewPng(codes, width, height, "panel");
+        const { codes, width, height, cover } = await previewLayout({ ...base, reuseMs: 60_000 }, layout, photo);
+        return encodePreviewPng(codes, width, height, "panel", cover);
       },
     };
     const call = (method: string, path: string, body?: unknown) => {
@@ -203,22 +217,22 @@ describe("/editor/api", () => {
     };
     return { call, state, fetched: () => fetched };
   };
-  const photo = (code: number, edit: object = PLAIN, orientation = "portrait") => {
+  const photo = (code: number, edit: object = PLAIN, board = "portrait", bytes = photoBytes(UPRIGHT)) => {
     const form = new FormData();
-    form.set("pixels", new Blob([new Uint8Array(PHOTO_BYTES).fill((code << 4) | code)]));
+    form.set("pixels", new Blob([new Uint8Array(bytes).fill((code << 4) | code)]));
     form.set("source", new Blob([new Uint8Array([0xff, 0xd8, 1, 2])]));
     form.set("edit", JSON.stringify(edit));
-    form.set("orientation", orientation);
+    form.set("board", board);
     return form;
   };
 
   it("says what is on the frame and what to start from", async () => {
     const s = (await (await setup().call("GET", "state")).json()) as EditorState;
-    expect(s).toMatchObject({ orientation: "portrait", nextWake: "12:00", layouts: DEFAULT_LAYOUTS });
+    expect(s).toMatchObject({ inUse: [UPRIGHT], nextWake: "12:00", layouts: BUNDLED });
     // The standard board first, then every example in layouts/.
-    for (const o of ORIENTATIONS) expect(s.presets.find((p) => p.orientation === o)).toEqual(DEFAULT_LAYOUTS[o]);
+    for (const [key, layout] of Object.entries(BUNDLED)) expect(s.presets.find((p) => boardKey(p) === key)).toEqual(layout);
     const examples = readdirSync("layouts").map((f) => parseLayout(JSON.parse(readFileSync(`layouts/${f}`, "utf8"))).layout);
-    expect(s.presets.length).toBe(ORIENTATIONS.length + examples.length);
+    expect(s.presets.length).toBe(BOARDS.length + examples.length);
     for (const example of examples) expect(s.presets).toContainEqual(example);
     expect(s.shelf.map((w) => w.type)).toEqual(widgets.map((w) => w.type));
     expect(s.shelf.find((w) => w.type === "notes")!.missing).toMatch(/API_TOKEN/);
@@ -242,7 +256,7 @@ describe("/editor/api", () => {
     const { call, state } = setup();
     const { id } = (await (await call("POST", "backgrounds", photo(Code.green, { ...PLAIN, zoom: 1.5 }))).json()) as { id: string };
     const saved = await call("PUT", "layout", { layout: { ...DEFAULT_LAYOUT, background: id } });
-    expect(await saved.json()).toMatchObject({ layouts: { portrait: { background: id }, landscape: DEFAULT_LAYOUTS.landscape } });
+    expect(await saved.json()).toMatchObject({ layouts: { ...BUNDLED, portrait: { background: id } } });
     expect((await state.get()).layouts).toMatchObject({ portrait: { background: id } });
     expect(await (await call("GET", `backgrounds/${id}`)).json()).toEqual({ edit: { ...PLAIN, zoom: 1.5 } });
     const jpeg = await call("GET", `backgrounds/${id}/photo.jpg`);
@@ -268,10 +282,27 @@ describe("/editor/api", () => {
     expect((await state.get()).rev).toBe(0);
   });
 
-  it("draws a landscape layout lying down", async () => {
-    const png = new Uint8Array(await (await setup().call("POST", "preview", { layout: DEFAULT_LAYOUTS.landscape })).arrayBuffer());
+  it("keeps a layout and a photo for the small frame beside the large one's", async () => {
+    const { call } = setup();
+    const small = { frame: "7", orientation: "landscape" } as const;
+    expect((await call("POST", "backgrounds", photo(Code.red, PLAIN, "7-landscape"))).status).toBe(422);
+    const sent = await call("POST", "backgrounds", photo(Code.red, PLAIN, "7-landscape", photoBytes(small)));
+    const { id } = (await sent.json()) as { id: string };
+    const saved = await call("PUT", "layout", { layout: { ...DEFAULT_LAYOUTS["7"].landscape, background: id } });
+    expect(await saved.json()).toMatchObject({ inUse: [UPRIGHT], layouts: { ...BUNDLED, "7-landscape": { background: id } } });
+    // It was cropped for that board and is of no use on another.
+    expect((await call("PUT", "layout", { layout: { ...DEFAULT_LAYOUTS["7"].portrait, background: id } })).status).toBe(422);
+  });
+
+  it.each([
+    ["portrait", 1200, 1600],
+    ["landscape", 1600, 1200],
+    ["7-portrait", 480, 800],
+    ["7-landscape", 800, 480],
+  ])("draws a layout in the frame's own pixels, the way it stands (%s)", async (key, width, height) => {
+    const png = new Uint8Array(await (await setup().call("POST", "preview", { layout: BUNDLED[key] })).arrayBuffer());
     const view = new DataView(png.buffer);
-    expect([view.getUint32(16), view.getUint32(20)]).toEqual([HEIGHT, WIDTH]);
+    expect([view.getUint32(16), view.getUint32(20)]).toEqual([width, height]);
   });
 
   it("gives a new text something to say", () => {

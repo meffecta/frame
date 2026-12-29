@@ -49,7 +49,7 @@ export function fit(layout: Layout): Layout {
   }
   const fills = rows.filter((r) => r.height === "fill").length;
   const top = rows[0].bleed ? 0 : layout.margin;
-  const room = sizeOf(layout.orientation).height - top - layout.margin - layout.gap * (rows.length - 1) - fills * MIN_FILL;
+  const room = sizeOf(layout).height - top - layout.margin - layout.gap * (rows.length - 1) - fills * MIN_FILL;
   for (let over = rows.reduce((sum, r) => sum + px(r), 0) - room; over > 0; ) {
     const tallest = rows.reduce((a, b) => (px(b) > px(a) ? b : a));
     const next = Math.max(MIN_ROW, px(tallest) - Math.max(STEP, Math.min(over, 40)));
@@ -172,7 +172,7 @@ export function resizeColumn(layout: Layout, { row, at }: Spot, dx: number): Lay
   const r = layout.rows[row];
   if (at < 0 || at >= r.widgets.length - 1) return layout;
   const spans = twelfths(r);
-  const { width } = sizeOf(layout.orientation);
+  const { width } = sizeOf(layout);
   const inner = (r.bleed ? width : width - 2 * layout.margin) - layout.gap * (r.widgets.length - 1);
   const steps = clamp(Math.round((dx * COLUMNS) / inner), 1 - spans[at], spans[at + 1] - 1);
   spans[at] += steps;
@@ -196,7 +196,17 @@ export function setWidget(layout: Layout, { row, at }: Spot, change: Record<stri
   };
 }
 
-export function setPage(layout: Layout, change: Partial<Pick<Layout, "margin" | "gap" | "theme" | "background">>): Layout {
+/** The text colour all widgets have, if it is the same. The paper behind it is the other one. */
+export function inkOf(layout: Layout): AnyWidget["ink"] {
+  const inks = new Set(layout.rows.flatMap((r) => r.widgets.flatMap((w) => w.ink ?? [])));
+  return inks.size === 1 ? [...inks][0] : undefined;
+}
+
+export function setInk(layout: Layout, ink: "black" | "white"): Layout {
+  return { ...layout, rows: layout.rows.map((r) => ({ ...r, widgets: r.widgets.map((w) => (w.ink ? { ...w, ink } : w)) })) };
+}
+
+export function setPage(layout: Layout, change: Partial<Pick<Layout, "margin" | "gap" | "theme" | "background" | "boxes">>): Layout {
   const next = { ...layout, ...change };
   if (next.background === undefined) delete next.background;
   return attempt(layout, next);

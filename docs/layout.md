@@ -3,7 +3,7 @@
 What the frame shows, and where, is decided by a layout: one JSON file. There are three ways to change it:
 
 - **In the browser**, at `/editor` on your Worker. No deploy, and nothing below is needed. **Copy as a file** gives you the JSON.
-- **In the repo**: [`layout.json`](../layout.json) for the frame standing upright and [`layout-landscape.json`](../layout-landscape.json) for the frame on its side. Look at the result with `pnpm render`, and deploy.
+- **In the repo**: [`layout.json`](../layout.json) for the frame standing upright and [`layout-landscape.json`](../layout-landscape.json) for the frame on its side. For the OpenPaper 7: [`layout-7.json`](../layout-7.json) and [`layout-7-landscape.json`](../layout-7-landscape.json). Look at the result with `pnpm render`, and deploy.
 - **By an agent**, through the API (see [agents.md](agents.md)).
 
 A layout saved in the editor or by an agent goes before the file in the repo, until it is reset with `reset_layout`.
@@ -31,6 +31,7 @@ That is the standard board, Family. The examples in [`layouts/`](../layouts) are
 | `kitchen.json` | dinner plan, shopping list, countdown and electricity price |
 | `minimal.json` | the weather in the middle, the coming days and everyone's day |
 | `photo.json`, `photo-landscape.json` | room for a photo of your own |
+| `photo-7.json`, `photo-7-landscape.json` | the same for the OpenPaper 7, with only the date and the weather under it |
 
 | `layout.json` | `layouts/today.json` | `layouts/kitchen.json` | `layouts/minimal.json` |
 |---|---|---|---|
@@ -38,13 +39,24 @@ That is the standard board, Family. The examples in [`layouts/`](../layouts) are
 
 ## How a layout is read
 
-The board is 1200 × 1600 pixels when the frame stands upright and 1600 × 1200 when it is on its side. A layout is a stack of **rows**, top to bottom. Each row holds one or more **widgets** side by side.
+The board is this large, in the pixels a layout counts in:
+
+| | upright | on its side |
+|---|---|---|
+| OpenPaper L | 1200 × 1600 | 1600 × 1200 |
+| OpenPaper 7 | 600 × 1000 | 1000 × 600 |
+
+The OpenPaper 7 really has 480 × 800. Everything on it is drawn at 0.8, so that a widget and its text are about as large as on the L and the same widgets fit.
+
+A layout is a stack of **rows**, top to bottom. Each row holds one or more **widgets** side by side.
 
 | field | values | default | |
 |---|---|---|---|
 | `name` | text | | A label for people. Not drawn. |
+| `frame` | `"L"` `"7"` | `"L"` | Which frame it is for: the OpenPaper L or the OpenPaper 7. |
 | `orientation` | `"portrait"` `"landscape"` | `"portrait"` | Which way up the frame stands when this layout is shown. |
 | `background` | the id of a photo | | Set by the editor. See [A photo behind it](#a-photo-behind-it). |
+| `boxes` | 0–100 | `100` | On a photo: how much of it the boxes behind the widgets hide, in percent. `0` is no boxes. |
 | `theme.font` | `"Inter"` `"Jost"` | `"Inter"` | Inter is neutral. Jost is geometric, in the Futura tradition. |
 | `theme.accent` | `"red"` `"blue"` `"green"` `"yellow"` `"black"` | `"red"` | Colour for emphasis, such as the countdown. |
 | `margin` | 0–160 | `56` | Space at the sides and bottom, and above the first row. |
@@ -62,13 +74,17 @@ Each row:
 
 Each widget has a `type`, an optional `span`, and its own options (below). `span` is the widget's share of the row's width: with spans 3 and 2, the row is split 60/40.
 
-The heights must add up: margins + gaps + fixed rows may not exceed 1600, or 1200 in a landscape layout. If they do, or if something else is wrong, the problem is written at the bottom of the image and on `/status`, and `pnpm render --layout` prints it.
+The heights must add up: margins + gaps + fixed rows may not exceed the height of the board. If they do, or if something else is wrong, the problem is written at the bottom of the image and on `/status`, and `pnpm render --layout` prints it.
 
-### Upright or on its side
+### Which frame, and upright or on its side
 
-The frame says how it stands each time it fetches its image, and is given the layout for that. The two are separate: changing one leaves the other as it was. When the frame has been turned, the new image is there the next time it wakes, or right away if you press its button twice. With `AUTO_ROTATION=false` it always gets the upright one.
+The frame says which one it is and how it stands each time it fetches its image, and is given the layout for that. The four are separate: changing one leaves the others as they were. When the frame has been turned, the new image is there the next time it wakes, or right away if you press its button twice. With `AUTO_ROTATION=false` it always gets the upright one.
 
 ![layout-landscape.json](layout-landscape.png)
+
+| `layout-7.json` | `layout-7-landscape.json` |
+|---|---|
+| <img src="layout-7.png" width="300" alt=""> | <img src="layout-7-landscape.png" width="500" alt=""> |
 
 ### Black or white, box or no box
 
@@ -77,13 +93,13 @@ Every widget that is text on paper has two more options, so they are not repeate
 | option | values | default | |
 |---|---|---|---|
 | `ink` | `"black"` `"white"` | `"black"` | Colour of the text. White text stands on a black box. |
-| `box` | `true` `false` | `true` | Only matters on a photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline. |
+| `box` | `true` `false` | `true` | Only matters on a photo: a box behind the widget, as solid as `boxes` says. Without it the text stands on the photo with a thin outline. |
 
 ### A photo behind it
 
 Choose the photo in the editor. The browser crops it and turns it into dots of the panel's six colours, and only then is it sent to your Worker, together with a smaller copy of the photo so that you can change the crop later. Nothing is sent anywhere else.
 
-The photo shows in the margins, between the boxes, behind widgets with `"box": false`, and wherever there is a `space` widget. A photo belongs to one orientation, since it is cropped for it. The Worker keeps the photos in use and a few more, and `background` is the id of one of them, so a layout with a photo cannot be moved to another deployment.
+The photo shows in the margins, between the boxes, behind widgets with `"box": false`, and wherever there is a `space` widget. With `boxes` under 100 it shows through the boxes too; in the editor that is **Behind the text**. The panel has no see-through paper, so photo and paper are blended and made into dots, and the text keeps a thin outline. A photo belongs to one frame and one way up, since it is cropped for that. The Worker keeps the photos in use and a few more, and `background` is the id of one of them, so a layout with a photo cannot be moved to another deployment.
 
 ## Trying a layout
 
@@ -91,6 +107,7 @@ The photo shows in the margins, between the boxes, behind widgets with `"box": f
 pnpm render                                  # layout.json with example data → out/preview.png
 pnpm render --layout layouts/kitchen.json    # another file
 pnpm render --layout layout-landscape.json    # the frame on its side
+pnpm render --layout layout-7.json           # the OpenPaper 7
 pnpm render --now 2026-12-09T19:30:00Z       # another time of day
 pnpm render --state none                     # nothing from agents: every widget's empty state
 pnpm render --live                           # your own calendars and weather, from .dev.vars
@@ -126,7 +143,7 @@ Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
 
 ### `dayline`
 
-The next 12 hours as a thin line, blue while the sun is up and black while it is down, with a temperature every two hours. Best as a full-width row with bleed.
+The next 12 hours as a thin line, blue while the sun is up and black while it is down, with a temperature every two hours, or three where it is narrow. Best as a full-width row with bleed.
 
 Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
 
@@ -168,7 +185,9 @@ One row per family member with today and tomorrow side by side. Reminders (all-d
 
 Data: calendar (set `CALENDARS`), weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`). Setup: set `PEOPLE` or `CALENDARS`.
 
-No options.
+| option | values | default | |
+|---|---|---|---|
+| `compact` | `true` `false` | `false` | A plain list for each day, with only those who have something to do. A narrow box always gets it. |
 
 ### `upcoming`
 
@@ -261,7 +280,7 @@ No options.
 - **Colour means something.** A dot says whose it is, red says Sunday or public holiday, blue and black say day and night. Nothing is coloured for decoration.
 - **No illustrations.** The weather is type and small icons.
 - **Few sizes.** Body text, small text and one display size (`T` in [`src/kit/ui.tsx`](../src/kit/ui.tsx)). Weight does the rest: bold for headings, names and reminders.
-- **Read it from across the room.** Body text is 28 px, which is roughly 5 mm on the 13.3" panel. Don't go below 22 px.
+- **Read it from across the room.** Body text is 28 px, which is a line about 5 mm high on either frame. Don't go below 22 px.
 - **The frame changes a few times a day**, not every minute. Nothing on it shows the time.
 - A row that is too short for its content cuts lines off at the bottom. Lists and the people rows say "+2 till" instead of squeezing.
 

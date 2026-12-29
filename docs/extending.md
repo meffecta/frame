@@ -139,4 +139,4 @@ A widget that throws gets a message in its own box, and the rest of the board is
 
 ## What is tested without you doing anything
 
-[`test/widgets.test.ts`](../test/widgets.test.ts) draws every widget in the list: in both orientations, with its sources down, with nothing set up, in a box that is far too small, and on a photo. It checks that names are unique, that everything has a description and that every setting is in `.dev.vars.example`.
+[`test/widgets.test.ts`](../test/widgets.test.ts) draws every widget in the list: on both frames, whichever way they stand, with its sources down, with nothing set up, in a box that is far too small, and on a photo. It checks that names are unique, that everything has a description and that every setting is in `.dev.vars.example`.

@@ -1,5 +1,6 @@
+import { diffuse, PIGMENTS } from "../device/diffuse";
 import { nearest } from "../device/quantize";
-import { Code, OPEN, type Size, sizeOf } from "../device/spec";
+import { type Board, Code, OPEN, PANEL_RGB, PANELS, pixelsOf, type Size, sizeOf, VEIL } from "../device/spec";
 import type { Rect } from "../layout/engine";
 import type { AnyWidget, Layout } from "../layout/schema";
 import { widgetFor } from "../widgets/index";
@@ -11,9 +12,11 @@ import { widgetFor } from "../widgets/index";
  */
 export interface Area {
   rect: Rect;
-  /** "box": a solid field. "open": straight on the photo, text outlined. "own": the widget fills its box itself. */
+  /** "box": a field of paper. "open": straight on the photo, text outlined. "own": the widget fills its box itself. */
   kind: "box" | "open" | "own";
   ink: "black" | "white";
+  /** The photo shows through the box. */
+  veil?: boolean;
 }
 
 /** The outline that keeps text readable on a photo, in pixels. */
@@ -27,23 +30,24 @@ function kindOf(w: AnyWidget): Area["kind"] {
 }
 
 /**
- * One area per widget, in the order of the rows. Boxes grow into the gaps
+ * One area per widget, in panel pixels and in the order of the rows. Boxes grow into the gaps
  * around them so that neighbours join up: half way to another widget, all the
  * way to one that fills its own box.
  */
 export function areas(layout: Layout, placed: { widget: AnyWidget; rect: Rect }[], photo: boolean): Area[] {
-  const { gap, margin, rows } = layout;
-  const { width, height } = sizeOf(layout.orientation);
+  const { gap, margin, rows, boxes } = layout;
+  const { width, height } = sizeOf(layout);
   const half = Math.floor(gap / 2);
   let n = 0;
   const grid = rows.map((r) => r.widgets.map(() => placed[n++]));
   const rowKind = (r: number) => (grid[r]?.every((p) => kindOf(p.widget) === "own") ? "own" : grid[r] ? "other" : "edge");
 
-  return grid.flatMap((row, r) =>
+  const list = grid.flatMap((row, r) =>
     row.map(({ widget, rect }, i): Area => {
       const ink = widget.ink ?? "black";
       // White text needs something to stand on when there is no photo.
-      const kind = !photo && ink === "white" ? "box" : kindOf(widget);
+      const wanted = kindOf(widget);
+      const kind = !photo && ink === "white" ? "box" : photo && wanted === "box" && boxes === 0 ? "open" : wanted;
       if (kind !== "box") return { rect, kind, ink };
       const side = Math.min(half, margin);
       const toward = (k: string, last: boolean) => (k === "own" ? gap : last ? gap - half : half);
@@ -59,9 +63,24 @@ export function areas(layout: Layout, placed: { widget: AnyWidget; rect: Rect }[
         rect: { x, y, w: Math.min(width, rect.x + rect.w + right) - x, h: Math.min(height, rect.y + rect.h + bottom) - y },
         kind,
         ink,
+        ...(photo && boxes < 100 ? { veil: true } : {}),
       };
     }),
   );
+  return list.map((a) => ({ ...a, rect: onPanel(a.rect, layout) }));
+}
+
+/** Layout pixels to panel pixels. Boxes that meet keep meeting: it is the edges that are rounded. */
+function onPanel({ x, y, w, h }: Rect, board: Board): Rect {
+  const { scale } = PANELS[board.frame];
+  const size = pixelsOf(board);
+  const [left, top] = [Math.round(x * scale), Math.round(y * scale)];
+  return {
+    x: left,
+    y: top,
+    w: Math.min(size.width, Math.round((x + w) * scale)) - left,
+    h: Math.min(size.height, Math.round((y + h) * scale)) - top,
+  };
 }
 
 const swap = (code: number) => (code === Code.black ? Code.white : code === Code.white ? Code.black : code);
@@ -79,7 +98,8 @@ export function invert(codes: Uint8Array, list: Area[], size: Size): void {
 
 /**
  * Panel codes for a board drawn on nothing (premultiplied RGBA, as resvg
- * gives it), with OPEN wherever the photo is to show.
+ * gives it), with OPEN wherever the photo is to show, and VEIL where it is to
+ * show through a box.
  */
 export function quantizeOpen(rgba: Uint8Array, list: Area[], size: Size): Uint8Array {
   const codes = new Uint8Array(size.width * size.height);
@@ -87,17 +107,19 @@ export function quantizeOpen(rgba: Uint8Array, list: Area[], size: Size): Uint8A
     const a = rgba[i + 3];
     codes[p] = a < 128 ? OPEN : nearest((rgba[i] * 255) / a, (rgba[i + 1] * 255) / a, (rgba[i + 2] * 255) / a);
   }
-  for (const { rect, kind, ink } of list) {
-    if (kind === "box") {
+  for (const { rect, kind, ink, veil } of list) {
+    if (kind === "box" && !veil) {
       each(rect, size, (p) => {
         const i = p * 4;
         const rest = 255 - rgba[i + 3];
         const code = nearest(rgba[i] + rest, rgba[i + 1] + rest, rgba[i + 2] + rest);
         codes[p] = ink === "white" ? swap(code) : code;
       });
-    } else if (kind === "open") {
+    } else if (kind !== "own") {
+      const paper = ink === "white" ? Code.black : Code.white;
       if (ink === "white") each(rect, size, (p) => (codes[p] = swap(codes[p])));
-      outline(codes, rect, size, ink === "white" ? Code.black : Code.white);
+      outline(codes, rect, size, paper);
+      if (veil) each(rect, size, (p) => (codes[p] = codes[p] !== OPEN ? codes[p] : ink === "white" ? VEIL.black : VEIL.white));
     }
   }
   return codes;
@@ -145,11 +167,29 @@ function outline(codes: Uint8Array, rect: Rect, { width, height }: Size, color: 
   }
 }
 
-/** Put the photo (two pixels to a byte, as in the BMP) where the board is open. Without one: white. */
-export function fillOpen(codes: Uint8Array, photo?: Uint8Array): Uint8Array {
+/**
+ * Put the photo (two pixels to a byte, as in the BMP) where the board is
+ * open. Without one: white. The panel has no see-through paper, so where there
+ * is to be some, photo and paper are blended and made into dots again.
+ */
+export function fillOpen(codes: Uint8Array, { size, cover }: { size: Size; cover: number }, photo?: Uint8Array): Uint8Array {
+  const at = (p: number) => (photo ? (p & 1 ? photo[p >> 1] & 0x0f : photo[p >> 1] >> 4) : Code.white);
   const out = codes.slice();
+  let veiled = false;
   for (let p = 0; p < out.length; p++) {
-    if (out[p] === OPEN) out[p] = photo ? (p & 1 ? photo[p >> 1] & 0x0f : photo[p >> 1] >> 4) : Code.white;
+    if (out[p] === OPEN) out[p] = at(p);
+    else if (out[p] === VEIL.white || out[p] === VEIL.black) veiled = true;
   }
+  if (!veiled) return out;
+  const pigment: (readonly number[])[] = [];
+  for (const { code, rgb } of PIGMENTS) pigment[code] = rgb;
+  const share = cover / 100;
+  diffuse(out, size, (p, rgb) => {
+    const paper = codes[p] === VEIL.white ? PANEL_RGB.white : codes[p] === VEIL.black ? PANEL_RGB.black : undefined;
+    if (!paper) return false;
+    const behind = pigment[at(p)];
+    for (let c = 0; c < 3; c++) rgb[c] = paper[c] * share + behind[c] * (1 - share);
+    return true;
+  });
   return out;
 }

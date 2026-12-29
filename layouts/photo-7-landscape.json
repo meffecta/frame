@@ -1,0 +1,13 @@
+{
+  "$schema": "../layout.schema.json",
+  "name": "Photo",
+  "frame": "7",
+  "orientation": "landscape",
+  "theme": { "font": "Inter", "accent": "red" },
+  "margin": 36,
+  "gap": 28,
+  "rows": [
+    { "height": "fill", "bleed": true, "widgets": [{ "type": "space" }] },
+    { "height": 136, "widgets": [{ "type": "date", "span": 3 }, { "type": "weather", "span": 2, "align": "right" }] }
+  ]
+}

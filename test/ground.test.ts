@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { BackgroundError, backgroundPixels, backgroundSource, PHOTO_BYTES, saveBackground } from "../src/backgrounds";
+import { BackgroundError, backgroundPixels, backgroundSource, photoBytes, saveBackground } from "../src/backgrounds";
 import { parseConfig } from "../src/config";
-import { Code, HEIGHT, OPEN, WIDTH } from "../src/device/spec";
+import { Code, OPEN, sizeOf } from "../src/device/spec";
 import { place } from "../src/layout/engine";
 import { parseLayout } from "../src/layout/schema";
 import { previewLayout, refresh, renderDashboard } from "../src/pipeline";
@@ -14,9 +14,9 @@ import { MemoryStore } from "../src/store";
 const config = parseConfig(FIXTURE_CONFIG);
 const assets = loadNodeAssets();
 const edit = { zoom: 1, x: 0.5, y: 0.5, fade: 0, contrast: 1, colour: 1 };
-const orientation = "portrait" as const;
+const UPRIGHT = { frame: "L", orientation: "portrait" } as const;
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
-const plain = (code: number) => new Uint8Array(PHOTO_BYTES).fill((code << 4) | code);
+const plain = (code: number) => new Uint8Array(photoBytes(UPRIGHT)).fill((code << 4) | code);
 const world = (store = new MemoryStore()) => ({
   config,
   now: FIXTURE_NOW,
@@ -25,7 +25,7 @@ const world = (store = new MemoryStore()) => ({
   assets,
   state: new MemoryStateStore(),
 });
-const at = (codes: Uint8Array, x: number, y: number) => codes[y * WIDTH + x];
+const at = (codes: Uint8Array, x: number, y: number) => codes[y * 1200 + x];
 const layoutOf = (input: unknown) => parseLayout(input).layout!;
 
 const text = (o: object) => ({ type: "text", text: "Hej", size: 100, ...o });
@@ -63,14 +63,14 @@ describe("areas", () => {
     expect(date.rect.y + date.rect.h).toBe(hours.rect.y);
     expect(hours.rect.y + hours.rect.h).toBe(people.rect.y);
     expect(date.rect.y).toBeGreaterThan(space.rect.y + space.rect.h);
-    expect(people.rect.y + people.rect.h).toBeLessThanOrEqual(HEIGHT - 46);
+    expect(people.rect.y + people.rect.h).toBeLessThanOrEqual(1600 - 46);
   });
 });
 
 describe("a background photo", () => {
   it("shows in the space and around the boxes, and not in them", async () => {
     const ctx = world();
-    const id = await saveBackground(ctx.store, { pixels: plain(Code.green), source: jpeg, edit, orientation });
+    const id = await saveBackground(ctx.store, { pixels: plain(Code.green), source: jpeg, edit, board: UPRIGHT });
     const r = await renderDashboard(ctx, { layout: { ...board(text({})), background: id } });
     expect(r.layoutProblems).toEqual([]);
     expect(at(r.codes, 600, 400)).toBe(Code.green);
@@ -81,7 +81,7 @@ describe("a background photo", () => {
 
   it("without a box: text on the photo with an outline in the other colour", async () => {
     const ctx = world();
-    const id = await saveBackground(ctx.store, { pixels: plain(Code.green), source: jpeg, edit, orientation });
+    const id = await saveBackground(ctx.store, { pixels: plain(Code.green), source: jpeg, edit, board: UPRIGHT });
     for (const [ink, own, rim] of [
       ["black", Code.black, Code.white],
       ["white", Code.white, Code.black],
@@ -113,7 +113,12 @@ describe("a background photo", () => {
 
   it("is only for the way up it was cropped for", async () => {
     const ctx = world();
-    const id = await saveBackground(ctx.store, { pixels: plain(Code.green), source: jpeg, edit, orientation: "landscape" });
+    const id = await saveBackground(ctx.store, {
+      pixels: plain(Code.green),
+      source: jpeg,
+      edit,
+      board: { ...UPRIGHT, orientation: "landscape" },
+    });
     const upright = await renderDashboard(ctx, { layout: { ...board(text({})), background: id } });
     expect(upright.layoutProblems.join()).toMatch(/photo is missing/);
     const layout = { ...board(text({})), orientation: "landscape", background: id };
@@ -126,9 +131,9 @@ describe("a background photo", () => {
     const ctx = world();
     const ids = [];
     for (const c of [Code.green, Code.blue])
-      ids.push(await saveBackground(ctx.store, { pixels: plain(c), source: jpeg, edit, orientation }));
+      ids.push(await saveBackground(ctx.store, { pixels: plain(c), source: jpeg, edit, board: UPRIGHT }));
     const use = (id: string) =>
-      ctx.state.apply({ op: "set_layout", orientation, layout: { ...board(text({})), background: id } }, "2026-12-09");
+      ctx.state.apply({ op: "set_layout", board: UPRIGHT, layout: { ...board(text({})), background: id } }, "2026-12-09");
     await use(ids[0]);
     await refresh(ctx);
     expect(await refresh(ctx)).toMatchObject({ drawn: false });
@@ -139,12 +144,78 @@ describe("a background photo", () => {
   it("is left open in a preview, so that filling it in gives exactly the finished picture", async () => {
     const ctx = world();
     const photo = plain(Code.yellow);
-    const id = await saveBackground(ctx.store, { pixels: photo, source: jpeg, edit, orientation });
+    const id = await saveBackground(ctx.store, { pixels: photo, source: jpeg, edit, board: UPRIGHT });
     const layout = board(text({ box: false }));
     const open = await previewLayout(ctx, layout, true);
     expect(at(open.codes, 600, 400)).toBe(OPEN);
     const finished = await renderDashboard(ctx, { layout: { ...layout, background: id } });
-    expect(Buffer.compare(fillOpen(open.codes, photo), finished.codes)).toBe(0);
+    expect(Buffer.compare(fillOpen(open.codes, { size: open, cover: open.cover }, photo), finished.codes)).toBe(0);
+  });
+
+  it("shows through see-through boxes, as much as asked for", async () => {
+    const ctx = world();
+    const photo = plain(Code.blue);
+    const id = await saveBackground(ctx.store, { pixels: photo, source: jpeg, edit, board: UPRIGHT });
+    /** How much of the row is still the photo, and the finished picture. */
+    const draw = async (boxes: number, ink = "black") => {
+      const { codes, layoutProblems } = await renderDashboard(ctx, { layout: { ...board(text({ ink })), boxes, background: id } });
+      expect(layoutProblems).toEqual([]);
+      for (const c of new Set(codes)) expect(Object.values(Code)).toContain(c);
+      const seen = inRow(codes);
+      return { codes, blue: (seen.get(Code.blue) ?? 0) / (300 * 1080) };
+    };
+    const [solid, most, half, none] = await Promise.all([100, 75, 50, 0].map((b) => draw(b)));
+    expect(solid.blue).toBe(0);
+    expect(most.blue).toBeGreaterThan(0.15);
+    expect(half.blue).toBeGreaterThan(most.blue + 0.1);
+    expect(none.blue).toBeGreaterThan(half.blue + 0.1);
+    // No boxes is the same as taking the box off every widget.
+    const off = await renderDashboard(ctx, { layout: { ...board(text({ box: false })), background: id } });
+    expect(Buffer.compare(none.codes, off.codes)).toBe(0);
+    // White text gets black paper, and the text itself is always whole.
+    const dark = inRow((await draw(75, "white")).codes);
+    expect(dark.get(Code.black)).toBeGreaterThan(dark.get(Code.white)!);
+  });
+
+  it("changes nothing without a photo, however see-through the boxes are", async () => {
+    const [a, b] = await Promise.all([100, 40].map((boxes) => renderDashboard(world(), { layout: { ...board(text({})), boxes } })));
+    expect(a.etag).toBe(b.etag);
+  });
+});
+
+describe("the small frame", () => {
+  it("gets the same areas in its own, fewer pixels, with no gaps between boxes that meet", () => {
+    const layout = layoutOf({
+      frame: "7",
+      margin: 35,
+      gap: 31,
+      rows: [
+        { height: 133, widgets: [{ type: "date" }, { type: "weather" }] },
+        { height: 217, widgets: [{ type: "people" }] },
+        { height: "fill", widgets: [{ type: "notes" }] },
+      ],
+    });
+    const [date, weather, people, notes] = areas(layout, place(layout).placed, true).map((a) => a.rect);
+    expect(sizeOf(layout)).toEqual({ width: 600, height: 1000 });
+    expect(date.x + date.w).toBe(weather.x);
+    expect(date.y + date.h).toBe(people.y);
+    expect(people.y + people.h).toBe(notes.y);
+    for (const r of [date, weather, people, notes]) {
+      for (const n of Object.values(r)) expect(Number.isInteger(n)).toBe(true);
+      expect(r.x + r.w).toBeLessThanOrEqual(480);
+      expect(r.y + r.h).toBeLessThanOrEqual(800);
+    }
+  });
+
+  it("shows a photo behind the widgets", async () => {
+    const ctx = world();
+    const small = { ...UPRIGHT, frame: "7" } as const;
+    const pixels = new Uint8Array(photoBytes(small)).fill((Code.green << 4) | Code.green);
+    const id = await saveBackground(ctx.store, { pixels, source: jpeg, edit, board: small });
+    const r = await renderDashboard(ctx, { layout: { ...board(text({})), frame: "7", background: id } });
+    expect(r).toMatchObject({ layoutProblems: [], width: 480, height: 800 });
+    expect(r.codes[0]).toBe(Code.green);
+    expect(new Set(r.codes)).toEqual(new Set([Code.green, Code.white, Code.black]));
   });
 });
 
@@ -152,7 +223,7 @@ describe("saveBackground", () => {
   const save = (store: MemoryStore, first: number, inUse?: string) => {
     const pixels = plain(Code.white);
     pixels[0] = first;
-    return saveBackground(store, { pixels, source: jpeg, edit, orientation }, [inUse]);
+    return saveBackground(store, { pixels, source: jpeg, edit, board: UPRIGHT }, [inUse]);
   };
 
   it("keeps a few and never throws away the one in use", async () => {
@@ -161,7 +232,7 @@ describe("saveBackground", () => {
     const first = await save(store, shades[0]);
     const ids = [first];
     for (const s of shades.slice(1)) ids.push(await save(store, s, first));
-    const there = await Promise.all(ids.map(async (id) => (await backgroundPixels(store, id, orientation)) !== undefined));
+    const there = await Promise.all(ids.map(async (id) => (await backgroundPixels(store, id, UPRIGHT)) !== undefined));
     expect(there).toEqual([true, false, false, true, true, true, true, true]);
     expect(await backgroundSource(store, ids[1])).toBeUndefined();
   });
@@ -169,7 +240,7 @@ describe("saveBackground", () => {
   it("refuses what the panel cannot show", async () => {
     const store = new MemoryStore();
     await expect(save(store, 0x40)).rejects.toThrow(BackgroundError);
-    await expect(saveBackground(store, { pixels: new Uint8Array(10), source: jpeg, edit, orientation })).rejects.toThrow(/bytes/);
-    await expect(saveBackground(store, { pixels: plain(6), source: new Uint8Array([1, 2]), edit, orientation })).rejects.toThrow(/JPEG/);
+    await expect(saveBackground(store, { pixels: new Uint8Array(10), source: jpeg, edit, board: UPRIGHT })).rejects.toThrow(/bytes/);
+    await expect(saveBackground(store, { pixels: plain(6), source: new Uint8Array([1, 2]), edit, board: UPRIGHT })).rejects.toThrow(/JPEG/);
   });
 });

@@ -22,7 +22,7 @@ export interface Placement {
 
 /** Turn rows and spans into pixel rectangles on the board. */
 export function place(layout: Layout): Placement {
-  const { width, height } = sizeOf(layout.orientation);
+  const { width, height } = sizeOf(layout);
   const { margin, gap, rows } = layout;
   const problems: string[] = [];
   const top = rows[0].bleed ? 0 : margin;

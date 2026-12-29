@@ -1,0 +1,13 @@
+{
+  "$schema": "./layout.schema.json",
+  "name": "Family",
+  "frame": "7",
+  "theme": { "font": "Inter", "accent": "red" },
+  "margin": 36,
+  "gap": 32,
+  "rows": [
+    { "height": 156, "widgets": [{ "type": "date", "span": 4 }, { "type": "weather", "span": 3, "align": "right" }] },
+    { "height": 104, "bleed": true, "widgets": [{ "type": "dayline" }] },
+    { "height": "fill", "widgets": [{ "type": "people" }] }
+  ]
+}

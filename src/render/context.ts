@@ -48,7 +48,7 @@ export function buildContext({
     today,
     tomorrow: addDays(today, 1),
     window: wakeWindow(now, config.wakeTimes, config.timezone),
-    ...sizeOf(layout.orientation),
+    ...sizeOf(layout),
     font: layout.theme.font,
     accent: Color[layout.theme.accent],
   };

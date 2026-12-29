@@ -1,11 +1,11 @@
 import "./editor.css";
 import { type ComponentChildren, render } from "preact";
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { ORIENTATIONS, type Orientation, sizeOf } from "../src/device/spec";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
+import { BOARDS, type Board, boardKey, FRAMES, ORIENTATIONS, type Orientation, PANELS, pixelsOf, sizeOf } from "../src/device/spec";
 import type { AnyWidget, Layout } from "../src/layout/schema";
 import { api, type EditorState } from "./api";
 import { codesOf, type Photo, readPhoto } from "./images";
-import { add, fit, move, remove, type Spot, setPage, setRow, setWidget, type Target } from "./model";
+import { add, fit, move, remove, type Spot, setInk, setPage, setRow, setWidget, type Target } from "./model";
 import { PagePanel, ShelfPanel, WidgetPanel } from "./panels";
 import { PLAIN, pack } from "./photo";
 import { Picture, targetAt } from "./picture";
@@ -41,7 +41,7 @@ async function open(saved: Layout): Promise<Opened> {
   if (!saved.background) return { work: { layout }, lost: false };
   try {
     const { edit, source } = await api.background(saved.background);
-    const photo = { bitmap: await createImageBitmap(source), source, edit, size: sizeOf(layout.orientation), id: saved.background };
+    const photo = { bitmap: await createImageBitmap(source), source, edit, size: pixelsOf(layout), id: saved.background };
     return { work: { layout, photo }, lost: false };
   } catch {
     return { work: { layout }, lost: true };
@@ -50,63 +50,106 @@ async function open(saved: Layout): Promise<Opened> {
 
 const WAYS: Record<Orientation, string> = { portrait: "Upright", landscape: "On its side" };
 
-/** The frame has a layout for each way it can stand. Both are open, and one of them is on the screen. */
-function App({ state, opened }: { state: EditorState; opened: Record<Orientation, Opened> }) {
-  const [way, setWay] = useState(state.orientation);
-  const [dirty, setDirty] = useState<Partial<Record<Orientation, boolean>>>({});
-  const shelf = useMemo(() => shelfOf(state.shelf), [state]);
-  const schemas = useMemo(() => widgetSchemas(state.schema), [state]);
-  const turn = (
-    <fieldset class="turn">
-      <legend>How the frame stands</legend>
-      {ORIENTATIONS.map((o) => (
+/** One of a few. `unsaved` says which of the others have changes that are not saved. */
+function Pick<T extends string>(p: {
+  legend: string;
+  options: readonly T[];
+  value: T;
+  label(o: T): string;
+  unsaved(o: T): boolean;
+  onPick(o: T): void;
+}) {
+  const name = useId();
+  return (
+    <fieldset class="pick">
+      <legend>{p.legend}</legend>
+      {p.options.map((o) => (
         <label key={o}>
-          <input type="radio" name="way" checked={o === way} onChange={() => setWay(o)} />
+          <input type="radio" name={name} checked={o === p.value} onChange={() => p.onPick(o)} />
           <span>
-            {WAYS[o]}
-            {dirty[o] && o !== way ? " (not saved)" : ""}
+            {p.label(o)}
+            {o !== p.value && p.unsaved(o) ? " (not saved)" : ""}
           </span>
         </label>
       ))}
     </fieldset>
   );
-  return (
+}
+
+/** Each frame has a layout for each way it can stand. All are open, and one of them is on the screen. */
+function App({ state, opened }: { state: EditorState; opened: Record<string, Opened> }) {
+  const [board, setBoard] = useState(state.inUse[0]);
+  const [dirty, setDirty] = useState<Record<string, boolean>>({});
+  const shelf = useMemo(() => shelfOf(state.shelf), [state]);
+  const schemas = useMemo(() => widgetSchemas(state.schema), [state]);
+  const switches = (
     <>
-      {ORIENTATIONS.map((o) => (
-        <Editor
-          key={o}
-          active={o === way}
-          standing={o === state.orientation}
-          shelf={shelf}
-          schemas={schemas}
-          presets={state.presets.filter((l) => l.orientation === o)}
-          wakes={state.nextWake}
-          start={opened[o].work}
-          lost={opened[o].lost}
-          turn={turn}
-          onDirty={(d) => setDirty((all) => ({ ...all, [o]: d }))}
-        />
-      ))}
+      <Pick
+        legend="Which frame"
+        options={FRAMES}
+        value={board.frame}
+        label={(f) => PANELS[f].name}
+        unsaved={(frame) => ORIENTATIONS.some((orientation) => dirty[boardKey({ frame, orientation })])}
+        onPick={(frame) => setBoard({ ...board, frame })}
+      />
+      <Pick
+        legend="How it stands"
+        options={ORIENTATIONS}
+        value={board.orientation}
+        label={(o) => WAYS[o]}
+        unsaved={(orientation) => dirty[boardKey({ ...board, orientation })]}
+        onPick={(orientation) => setBoard({ ...board, orientation })}
+      />
     </>
   );
+  return (
+    <>
+      {BOARDS.map((b) => {
+        const key = boardKey(b);
+        return (
+          <Editor
+            key={key}
+            active={key === boardKey(board)}
+            use={useOf(b, state.inUse)}
+            shelf={shelf}
+            schemas={schemas}
+            presets={state.presets.filter((l) => boardKey(l) === key)}
+            wakes={state.nextWake}
+            start={opened[key].work}
+            lost={opened[key].lost}
+            switches={switches}
+            onDirty={(d) => setDirty((all) => ({ ...all, [key]: d }))}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/** Whether the frame shows this board: it does now, it would if it were turned, or there is no such frame. */
+type Use = "now" | "turned" | "none";
+function useOf(board: Board, inUse: Board[]): Use {
+  const frame = inUse.find((b) => b.frame === board.frame);
+  if (!frame) return "none";
+  return frame.orientation === board.orientation ? "now" : "turned";
 }
 
 interface Props {
   /** On the screen. */
   active: boolean;
-  /** The frame stands this way now. */
-  standing: boolean;
+  use: Use;
   shelf: Shelf;
   schemas: Record<string, WidgetSchema>;
   presets: Layout[];
   wakes: string;
   start: Work;
   lost: boolean;
-  turn: ComponentChildren;
+  /** To go to another board. */
+  switches: ComponentChildren;
   onDirty(dirty: boolean): void;
 }
 
-function Editor({ active, standing, shelf, schemas, presets, wakes, start, lost, turn, onDirty }: Props) {
+function Editor({ active, use, shelf, schemas, presets, wakes, start, lost, switches, onDirty }: Props) {
   const [work, setWork] = useState(start);
   const [saved, setSaved] = useState(start);
   const [draft, setDraft] = useState<Layout>();
@@ -128,7 +171,8 @@ function Editor({ active, standing, shelf, schemas, presets, wakes, start, lost,
   const current = useRef(work);
   current.current = work;
   const layout = draft ?? work.layout;
-  const size = sizeOf(layout.orientation);
+  const size = sizeOf(layout);
+  const { name } = PANELS[layout.frame];
   const dirty = !same(work, saved) || lost;
   useEffect(() => onDirty(dirty), [dirty]);
   const spot = selected && layout.rows[selected.row]?.widgets[selected.at] ? selected : undefined;
@@ -256,7 +300,7 @@ function Editor({ active, standing, shelf, schemas, presets, wakes, start, lost,
   const take = async (file: File) => {
     try {
       const { bitmap, source } = await readPhoto(file);
-      change({ ...work, photo: { bitmap, source, size, edit: PLAIN } });
+      change({ ...work, photo: { bitmap, source, size: pixelsOf(layout), edit: PLAIN } });
       setSelected(undefined);
       setAdjusting(true);
     } catch (e) {
@@ -270,7 +314,7 @@ function Editor({ active, standing, shelf, schemas, presets, wakes, start, lost,
     try {
       let { photo } = work;
       if (photo && !photo.id) {
-        photo = { ...photo, id: await api.addBackground(pack(codesOf(photo)), photo.source, photo.edit, layout.orientation) };
+        photo = { ...photo, id: await api.addBackground(pack(codesOf(photo)), photo.source, photo.edit, layout) };
       }
       const state = await api.save(photo ? { ...work.layout, background: photo.id } : work.layout);
       const kept = { layout: work.layout, photo };
@@ -278,9 +322,11 @@ function Editor({ active, standing, shelf, schemas, presets, wakes, start, lost,
       setWork((w) => (w === work ? kept : w));
       setNextWake(state.nextWake);
       setMessage({
-        text: standing
-          ? `Saved. The frame shows it at ${state.nextWake}, or right away if you press its button twice.`
-          : "Saved. The frame shows it the next time it wakes up standing like this.",
+        text: {
+          now: `Saved. The frame shows it at ${state.nextWake}, or right away if you press its button twice.`,
+          turned: "Saved. The frame shows it when you turn it this way.",
+          none: `Saved. An ${name} shows it when it is connected.`,
+        }[use],
       });
     } catch (e) {
       setMessage({ text: `Not saved. ${(e as Error).message}`, bad: true });
@@ -313,14 +359,16 @@ function Editor({ active, standing, shelf, schemas, presets, wakes, start, lost,
     >
       <header class="top">
         <h1>Frame</h1>
-        {turn}
+        {switches}
         <p class={message?.bad ? "message bad" : "message"} role="status">
           {message?.text ??
             (dirty
               ? "Not saved yet."
-              : standing
-                ? `The frame wakes next at ${nextWake}.`
-                : "The frame does not stand like this now. Turn it, and it shows this when it wakes up.")}
+              : {
+                  now: `The frame wakes next at ${nextWake}.`,
+                  turned: "The frame stands the other way now.",
+                  none: `No ${name} has asked for a picture yet.`,
+                }[use])}
         </p>
         <button type="button" class="quiet" disabled={past.length === 0} onClick={undo}>
           Undo
@@ -340,6 +388,7 @@ function Editor({ active, standing, shelf, schemas, presets, wakes, start, lost,
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Escape does the same */}
       <main
         class="wall"
+        style={{ "--ratio": size.height / size.width }}
         onClick={(e) => {
           if (!(e.target as Element).closest(".picture")) setSelected(undefined);
         }}
@@ -395,6 +444,7 @@ function Editor({ active, standing, shelf, schemas, presets, wakes, start, lost,
             change({ ...work, photo }, photo ? "photo" : "");
           }}
           onPage={(c, key) => setLayout(setPage(work.layout, c), key)}
+          onInk={(ink) => setLayout(setInk(work.layout, ink))}
           onPreset={(l) => setLayout(fit(bare(l)))}
           onCopy={copy}
         />
@@ -413,7 +463,7 @@ render(<p class="opening">Opening the editor…</p>, root);
 api
   .state()
   .then(async (state) => {
-    const [portrait, landscape] = await Promise.all([open(state.layouts.portrait), open(state.layouts.landscape)]);
-    render(<App state={state} opened={{ portrait, landscape }} />, root);
+    const opened = await Promise.all(Object.entries(state.layouts).map(async ([key, layout]) => [key, await open(layout)] as const));
+    render(<App state={state} opened={Object.fromEntries(opened)} />, root);
   })
   .catch((e: Error) => render(<p class="opening">The editor could not open. {e.message}</p>, root));

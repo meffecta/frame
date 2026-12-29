@@ -1,4 +1,4 @@
-import type { Orientation } from "../device/spec";
+import { type Board, boardKey } from "../device/spec";
 import type { CustomLayouts } from "../layout/default";
 import { addDays } from "../time";
 
@@ -36,7 +36,7 @@ export interface BoardState {
   /** Dinner per local date. */
   meals: Record<string, string>;
   countdowns: Countdown[];
-  /** Layouts set through the API or the editor, for either way the frame can stand. Unset: the bundled one. */
+  /** Layouts set through the API or the editor, for either frame and either way it can stand. Unset: the bundled one. */
   layouts: CustomLayouts;
 }
 
@@ -66,8 +66,8 @@ export type Op =
   | { op: "set_meals"; meals: { date: string; text: string }[] }
   | { op: "set_countdown"; title: string; date: string }
   | { op: "remove_countdown"; id: string }
-  | { op: "set_layout"; orientation: Orientation; layout: unknown }
-  | { op: "reset_layout"; orientation: Orientation };
+  | { op: "set_layout"; board: Board; layout: unknown }
+  | { op: "reset_layout"; board: Board };
 
 export class StateError extends Error {}
 
@@ -186,10 +186,10 @@ export function applyOp(input: BoardState, op: Op, today: string): { state: Boar
       break;
     }
     case "set_layout":
-      state.layouts[op.orientation] = op.layout;
+      state.layouts[boardKey(op.board)] = op.layout;
       break;
     case "reset_layout":
-      delete state.layouts[op.orientation];
+      delete state.layouts[boardKey(op.board)];
       break;
   }
   state.rev = input.rev + 1;

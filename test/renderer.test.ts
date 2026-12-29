@@ -5,7 +5,6 @@ import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
 import { parseConfig } from "../src/config";
 import { quantize } from "../src/device/quantize";
-import { HEIGHT, WIDTH } from "../src/device/spec";
 import { widgets } from "../src/layout/schema";
 import { renderDashboard } from "../src/pipeline";
 import { dropMasks } from "../src/render/renderer";
@@ -44,7 +43,7 @@ const cramped = {
 /** The panel codes with satori's masks left in. */
 function drawAsIs(svg: string): Uint8Array {
   const img = new Resvg(svg, { fitTo: { mode: "original" }, background: "#ffffff" }).render();
-  return quantize(img.pixels, WIDTH * HEIGHT);
+  return quantize(img.pixels, 1200 * 1600);
 }
 
 describe("dropMasks", () => {
