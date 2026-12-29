@@ -3,7 +3,7 @@
 ## Adding a source
 
 1. Create `src/sources/<name>.ts` that exports a `Source<T>` (`src/sources/types.ts`):
-   - `id`: a short key, which is also the KV `lastgood:<id>` key.
+   - `id`: a short key, which is also the `lastgood:<id>` key.
    - `disabledReason(config)`: return a human-readable string when a setting is missing. It's shown in the footer and on `/status`.
    - `load(ctx)`: fetch and normalise. Throw on failure. The pipeline handles the timeout (`timeoutMs`, default 10 s), and falls back to the last good result (marked stale, for up to 24 h).
    - Use `ctx.fetch` rather than global `fetch`, so tests and `pnpm render` can serve fixtures.
@@ -35,7 +35,7 @@ Snow on the ground is a guess, because met.no's compact forecast has no snow dep
 ## Almanac: Svenska Dagar
 
 - https://sholiday.faboul.se, free, no key. Name days, public holidays ("röda dagar") and flag days.
-- Only fetched when `LOCALE` is Swedish. A month never changes, so each month is fetched once and kept in KV.
+- Only fetched when `LOCALE` is Swedish. A month never changes, so each month is fetched once and kept.
 - Used by the `date` widget (name day, holiday name, red on red days), by `upcoming` and `forecast` (red dates), and by the scene (the flag is up on flag days).
 
 ## Electricity price: Elpriset just nu.se

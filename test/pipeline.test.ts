@@ -4,6 +4,7 @@ import { loadNodeAssets } from "../scripts/node-assets";
 import { parseConfig } from "../src/config";
 import { Code, HEIGHT, WIDTH } from "../src/device/spec";
 import { KEYS, refresh, renderDashboard } from "../src/pipeline";
+import { MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
 import { checkAuth } from "../src/worker/auth";
 
@@ -42,6 +43,29 @@ describe("refresh", () => {
     const second = await refresh({ config, now: FIXTURE_NOW, store, fetch: fixtureFetch, assets });
     expect(second.changed).toBe(false);
     expect(second.renderedAt).toBe(first.renderedAt);
+  });
+
+  it("draws only when something on the board has changed", async () => {
+    const state = new MemoryStateStore();
+    const ctx = { config, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch, assets, state, build: "a" };
+    const first = await refresh(ctx);
+    expect(first.drawn).toBe(true);
+
+    const same = await refresh({ ...ctx, now: new Date(FIXTURE_NOW.getTime() + 60_000) });
+    expect(same).toMatchObject({ drawn: false, changed: false, etag: first.etag });
+
+    await state.apply({ op: "add_note", text: "Köp mjölk" }, "2026-12-09");
+    const noted = await refresh(ctx);
+    expect(noted).toMatchObject({ drawn: true, changed: true });
+    expect((await ctx.store.getBytes(KEYS.frame))?.metadata).toMatchObject({ etag: noted.etag });
+  });
+
+  it("draws again for a new version of the code, and when forced", async () => {
+    const ctx = { config, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch, assets, build: "a" };
+    await refresh(ctx);
+    expect(await refresh({ ...ctx, build: "b" })).toMatchObject({ drawn: true, changed: false });
+    expect(await refresh({ ...ctx, build: "b" })).toMatchObject({ drawn: false });
+    expect(await refresh({ ...ctx, build: "b" }, { force: true })).toMatchObject({ drawn: true, changed: false });
   });
 });
 

@@ -7,7 +7,7 @@ A family board for the [paperlesspaper OpenPaper L](https://paperlesspaper.de/en
 - **A layout file.** What is shown, and where, is one JSON file: [docs/layout.md](docs/layout.md).
 - **Agents can write on it.** Your assistant bots add notes, keep the shopping list, set the dinner plan or swap the layout over plain HTTP or MCP: [docs/agents.md](docs/agents.md).
 
-It runs as a single Cloudflare Worker. The frame wakes a few times a day, fetches a ready-made image and goes back to sleep.
+It runs on Cloudflare's **Free plan**, as a single Worker. The frame wakes a few times a day, fetches a ready-made image and goes back to sleep.
 
 | morning | evening | `layouts/minimal.json` | `layouts/kitchen.json` |
 |---|---|---|---|
@@ -18,8 +18,8 @@ The images above are drawn from the example data in `fixtures/`.
 ## What you need
 
 - An OpenPaper L running the **offline firmware**. Read [docs/device.md](docs/device.md) first, and back up the certificate partition before flashing.
-- A Cloudflare account on **Workers Paid** ($5/month). Rendering a 1200×1600 image needs more than the Free plan's 10 ms of CPU.
-- Node 22+ and pnpm.
+- A Cloudflare account. The Free plan is enough.
+- Node 22+ and pnpm, to work on it or deploy from your computer. The button below needs neither.
 
 ## Set up
 
@@ -61,13 +61,19 @@ Each of these is a widget you place in [`layout.json`](layout.json). The full re
 
 ## Deploy
 
-**Step-by-step guide: [docs/deploy.md](docs/deploy.md)** (account, API token, settings, deploy, frame setup, troubleshooting). In short:
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/meffecta/frame)
+
+The button copies this repo to your GitHub or GitLab account, asks for your settings and deploys. The settings are stored as encrypted secrets, not in the copy.
+
+From your computer instead:
 
 ```sh
 pnpm cf whoami                   # token from .env (CLOUDFLARE_API_TOKEN), or: pnpm cf login
-pnpm deploy                      # Worker + KV namespace + Durable Object + cron
+pnpm deploy                      # Worker + Durable Object + cron
 pnpm cf secret bulk .dev.vars    # your settings, as encrypted secrets
 ```
+
+**Step-by-step guide: [docs/deploy.md](docs/deploy.md)** (account, settings, both ways to deploy, frame setup, troubleshooting).
 
 Then set the frame's download URL to `https://frame.<you>.workers.dev/frame.bmp`, with HTTP user `frame` and your `FRAME_PASSWORD`.
 

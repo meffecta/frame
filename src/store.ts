@@ -1,6 +1,6 @@
 /**
- * Minimal key-value storage the pipeline needs. Backed by Workers KV in
- * production (src/worker/kv-store.ts) and by memory in scripts and tests.
+ * Minimal key-value storage the pipeline needs. Backed by the Durable
+ * Object's storage in production (src/worker/do-store.ts) and by memory in scripts and tests.
  */
 export interface Store {
   getText(key: string): Promise<string | null>;

@@ -9,15 +9,15 @@
   // Re-render every 15 minutes; the frame itself only fetches at WAKE_TIMES.
   "triggers": { "crons": ["*/15 * * * *"] },
 
-  // Rendering 1200x1600 needs far more than the Free plan's 10 ms CPU: Workers Paid is required.
-  "limits": { "cpu_ms": 30000 },
+  // Everything runs in one Durable Object: rendering, the stored image, caches and
+  // what agents put on the board. On the Free plan it gets 30 s of CPU per request
+  // where a Worker gets 10 ms, so no paid plan is needed. Don't add "limits" here:
+  // the Free plan refuses it.
+  "durable_objects": { "bindings": [{ "name": "FRAME", "class_name": "FrameObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FrameObject"] }],
 
-  // No id: `wrangler deploy` provisions the namespace. Pin an id here if you create it yourself.
-  "kv_namespaces": [{ "binding": "FRAME_KV" }],
-
-  // What agents put on the board (notes, lists, meals) lives in one small Durable Object.
-  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "BoardStateObject" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BoardStateObject"] }],
+  // A new version draws the image again even if nothing on the board has changed.
+  "version_metadata": { "binding": "VERSION" },
 
   "rules": [
     { "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": false },

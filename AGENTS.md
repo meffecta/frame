@@ -45,6 +45,7 @@ Satori rules that bite:
 - Supported CSS is a flexbox subset. `boxSizing: "border-box"` matters on padded fixed-size boxes.
 - Ellipsis needs `whiteSpace: nowrap`, `overflow: hidden`, `textOverflow: ellipsis` and a constrained width (`width: 0` + `flexGrow: 1`).
 - A style value must never be `undefined` (satori crashes on `trim`). Spread conditional styles instead: `...(wide ? { width: 0 } : {})`.
+- No `maskImage`: masks are removed before drawing (`dropMasks`), because they are slow. Clip with `overflow: "hidden"`.
 - Text cannot be measured before layout. Widgets fit content by line height (`rect.h / LINE_H`) or by estimated character width, and say "+2 till" for what doesn't fit.
 
 Colours: only `Color.*` from `src/device/spec.ts`. Anything else gets snapped to the nearest of black/white/red/yellow/blue/green. Yellow needs black text; everything else takes white. The preview uses approximate panel colours; `preview-device.png` shows pure codes.
@@ -62,6 +63,8 @@ Colours: only `Color.*` from `src/device/spec.ts`. Anything else gets snapped to
 - Agent state changes only through `applyOp` (`src/state/state.ts`, pure). Tools validate with zod and never throw for bad input; they return an error the agent can act on.
 - `/api` and `/mcp` take only the bearer `API_TOKEN`; the frame's Basic credentials must not open them. Log tool names, never arguments.
 - `set_layout` must validate, check the fit and test-render before storing. A stored layout that no longer validates falls back to `layout.json`.
+- It must run on Cloudflare's Free plan. `src/index.ts` gets 10 ms of CPU there, so it only checks credentials; all work goes in `src/worker/frame-do.ts`. No KV, no `limits` in `wrangler.jsonc`, nothing that needs Workers Paid.
+- `refresh()` skips drawing when the SVG is the same as last time. Whatever affects the picture must be in the SVG or in the code.
 - `X-OpenPaper-Sleep-Seconds` must stay within 60–86400. The frame's HTTP timeout is 10 s, so never make `/frame.bmp` wait on upstreams when a stored image exists.
 - Time zones: Workers run in UTC. Every day boundary and every formatted time goes through `src/time.ts` with `config.timezone`. All-day events are date strings, not instants.
 - `src/` outside `src/worker/` and `src/index.ts` must stay runtime-neutral (Node + Workers). Inject `fetch`, `Store` and wasm assets; don't import them.
@@ -70,13 +73,13 @@ Colours: only `Color.*` from `src/device/spec.ts`. Anything else gets snapped to
 ## Privacy and secrets (this repo is meant to be public)
 
 - No personal data in tracked files: names, coordinates, calendar URLs, email or met.no contact. Settings come from `.dev.vars` locally and `wrangler secret bulk .dev.vars` in production; `wrangler.jsonc` has no `vars` on purpose.
-- `.env` holds the user's Cloudflare API token for deploys (`pnpm cf …` maps `CLOUDFLARE_API_TOKEN_AGENT`). Don't print it. `.dev.vars` and `.env` are git-ignored and their reads are denied in `.claude/settings.json`.
+- `.env` holds the user's Cloudflare API token for deploys (`pnpm cf …` maps `CLOUDFLARE_API_TOKEN_AGENT`). Don't print it. `.dev.vars` and `.env` are git-ignored; don't read them.
 - Calendar URLs are bearer secrets. Never echo them in logs, `/status` (it shows only the host) or error messages.
 - Ask before `pnpm deploy`, `pnpm cf secret …` or anything else that changes the Cloudflare account.
 
 ## Gotchas
 
-- **Durable Object RPC loses exception classes.** `BoardStateObject.apply` returns `{ ok: false, error }` instead of throwing `StateError`; `DurableStateStore` rethrows it. Node tests don't run the Durable Object: after touching `src/worker/` or `src/index.ts`, try it in `pnpm dev`.
+- **Node tests don't run the Durable Object.** After touching `src/worker/` or `src/index.ts`, try it in `pnpm dev`.
 - **MCP**: `src/agent/mcp.ts` answers both the 2025-11-25 handshake and the stateless 2026-07-28 revision. `test/mcp-client.test.ts` runs the official client library against it in-process (2025-11-25); the stateless revision has unit tests only, and Grok is untried. Don't claim a client works that hasn't been tried; `docs/agents.md` lists what has.
 - **satori is pinned to 0.32.0.** Newer versions compile harfbuzz wasm at runtime, which Workers forbid (vercel/satori#931). After any satori/resvg bump, verify in `pnpm dev` with `/preview.png?fresh=1`; Node tests won't catch it.
 - Wasm and fonts (Jost and Inter, 300–700) are static module imports in `src/worker/assets.ts` (wrangler `rules`), but read from disk in `scripts/node-assets.ts`. Keep the two in sync.

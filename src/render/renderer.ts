@@ -32,10 +32,20 @@ export async function renderSvg(node: unknown, assets: RenderAssets): Promise<st
   });
 }
 
-/** Render a layout to one panel code per pixel (row-major, WIDTH x HEIGHT). */
-export async function renderToCodes(node: unknown, assets: RenderAssets): Promise<Uint8Array> {
-  const svg = await renderSvg(node, assets);
-  const resvg = new Resvg(svg, { fitTo: { mode: "original" }, background: "#ffffff" });
+/**
+ * Satori puts a mask on every box, on top of the clip path that already does
+ * the clipping. Each one makes resvg draw to a separate canvas, which is most
+ * of the time a render takes, and the pixels come out the same without them
+ * (test/renderer.test.ts). A widget must therefore not use `maskImage`.
+ */
+export function dropMasks(svg: string): string {
+  return svg.replace(/ mask="url\([^)]*\)"/g, "");
+}
+
+/** Draw an SVG from `renderSvg` as one panel code per pixel (row-major, WIDTH x HEIGHT). */
+export async function rasterize(svg: string, assets: RenderAssets): Promise<Uint8Array> {
+  await init(assets);
+  const resvg = new Resvg(dropMasks(svg), { fitTo: { mode: "original" }, background: "#ffffff" });
   const img = resvg.render();
   try {
     if (img.width !== WIDTH || img.height !== HEIGHT) throw new Error(`rendered ${img.width}x${img.height}, expected ${WIDTH}x${HEIGHT}`);

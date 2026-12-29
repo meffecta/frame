@@ -1,21 +1,31 @@
 # Deploying to Cloudflare
 
-This takes about 15 minutes. You end up with a URL like `https://frame.<you>.workers.dev/frame.bmp` that your frame fetches a few times a day.
+You end up with a URL like `https://frame.<you>.workers.dev/frame.bmp` that your frame fetches a few times a day. Cloudflare's Free plan is enough.
 
-## 1. Cloudflare account and plan
+## With the button
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/meffecta/frame)
+
+1. Sign in to Cloudflare, or [sign up](https://dash.cloudflare.com/sign-up).
+2. Connect GitHub or GitLab. You get your own copy of this repo, and every push to it deploys.
+3. Fill in the settings. The table in [step 3 below](#3-your-settings) explains the ones that matter. Only `FRAME_PASSWORD` is required, and the rest can be changed later under **Workers & Pages → frame → Settings → Variables and Secrets**.
+4. Deploy, then continue at [step 5](#5-check-its-running).
+
+The rest of this page is the same thing from your computer.
+
+## 1. Cloudflare account
 
 1. Sign up at https://dash.cloudflare.com/sign-up (free).
-2. Go to **Workers & Pages → Plans** and subscribe to **Workers Paid** ($5/month).
-   - Why: rendering the 1200×1600 image takes a few hundred ms of CPU, and the Free plan stops every request at 10 ms.
-   - Usage stays far inside what's included: a render every 15 minutes, plus a handful of frame requests a day.
-3. Open **Workers & Pages** once and pick your `workers.dev` subdomain if asked. It becomes part of the URL.
+2. Open **Workers & Pages** once and pick your `workers.dev` subdomain if asked. It becomes part of the URL.
+
+What it uses of the Free plan's daily allowance: about 100 of 100,000 requests, and well under 1% of the Durable Object time and writes.
 
 ## 2. An API token for deploying
 
 Either log in interactively with `pnpm cf login` (it opens a browser) and skip to step 3, or create a token. A token is better for scripts and agents:
 
 1. Go to https://dash.cloudflare.com/profile/api-tokens → **Create Token**.
-2. Pick the template **"Edit Cloudflare Workers"**. It covers Workers scripts, KV storage and the workers.dev subdomain.
+2. Pick the template **"Edit Cloudflare Workers"**. It covers Workers scripts and the workers.dev subdomain.
    - Under *Account Resources*, choose your account.
    - Under *Zone Resources*, choose *All zones* (or a specific zone if you'll use a custom domain).
 3. Create it, then put it in `.env` in the project root. The file is git-ignored.
@@ -70,19 +80,12 @@ The footer lists anything that's missing or failing.
 ## 4. Deploy
 
 ```sh
-pnpm deploy                      # uploads the Worker, creates the FRAME_KV namespace and the Durable Object, starts the cron
+pnpm deploy                      # uploads the Worker, creates the Durable Object, starts the cron
 pnpm cf secret bulk .dev.vars    # uploads your settings as encrypted secrets
 ```
 
 - `pnpm deploy` prints your URL, e.g. `https://frame.<you>.workers.dev`.
 - Changing secrets doesn't need a redeploy. Run `pnpm cf secret bulk .dev.vars` again after editing `.dev.vars`.
-- If `pnpm deploy` complains about the KV namespace, create it yourself and pin its id:
-
-  ```sh
-  pnpm cf kv namespace create FRAME_KV    # prints an id
-  ```
-
-  Then set it in `wrangler.jsonc`: `"kv_namespaces": [{ "binding": "FRAME_KV", "id": "<id>" }]`, and run `pnpm deploy` again.
 
 ## 5. Check it's running
 
@@ -129,7 +132,7 @@ git pull && pnpm install && pnpm check && pnpm deploy
 | `401` on the frame | the HTTP user/password in the frame's settings doesn't match |
 | footer "Kalender otillgänglig" | the calendar URL fails. Check it with `curl -I '<url>'`; a 404 means the calendar isn't public, so use the secret address |
 | footer "Väder: set …" | `LATITUDE`/`LONGITUDE`/`MET_USER_AGENT` missing |
-| error on `/preview.png`, `Error 1102` | over the CPU limit: the account isn't on Workers Paid |
+| `Error 1102` | over the CPU limit. Work belongs in the Durable Object (`src/worker/frame-do.ts`), not in `src/index.ts` |
 | a line starting "Layout:" at the bottom of the image | the layout doesn't fit or isn't valid. `pnpm render --layout <file>` prints the same problems |
 | `503 API_TOKEN is not set` on `/api` or `/mcp` | add `API_TOKEN` (16+ characters) to `.dev.vars` and upload the secrets again |
 | an agent's note doesn't appear | the frame shows it at its next wake. `/preview.png` shows the image that is waiting |

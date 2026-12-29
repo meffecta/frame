@@ -124,4 +124,4 @@ Things worth telling your agent (the MCP server and `GET /api` say the same in t
 
 ## Where it is kept
 
-In one small Durable Object (`BoardStateObject`), as a single JSON document. A Durable Object, not KV, because two calls in a row ("add milk", "add eggs") must each see the other's write. Every change goes through `applyOp` in `src/state/state.ts`, which is plain code with tests. `fixtures/agent.json` is an example of the document; `pnpm render --state <file>` draws one.
+In the Durable Object that runs the frame (`FrameObject`), as a single JSON document. Two calls in a row ("add milk", "add eggs") each see the other's write. Every change goes through `applyOp` in `src/state/state.ts`, which is plain code with tests. `fixtures/agent.json` is an example of the document; `pnpm render --state <file>` draws one.
