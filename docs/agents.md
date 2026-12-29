@@ -93,7 +93,7 @@ npx @modelcontextprotocol/inspector --cli https://frame.<you>.workers.dev/mcp \
 | tool | input | |
 |---|---|---|
 | `get_board` | | Today's date, the people, and everything agents have put on the board. Call it first. |
-| `add_note` | `text`, `person?`, `until?` | A reminder. With `person` it is highlighted in that person's row; without, it goes under "Kom ihåg". `until` (YYYY-MM-DD) is the last day it shows. |
+| `add_note` | `text`, `person?`, `until?` | A reminder. With `person` it is shown in bold in that person's row; without, it goes under "Kom ihåg". `until` (YYYY-MM-DD) is the last day it shows. |
 | `remove_note` | `id` | |
 | `clear_notes` | `person?` | All notes, or one person's. |
 | `set_list` | `list?`, `title?`, `items` | Replace a list. `list` defaults to `shopping`. |

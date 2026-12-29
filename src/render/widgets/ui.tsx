@@ -14,24 +14,39 @@ export interface WidgetProps<T extends WidgetType = WidgetType> {
 export type WidgetRenderer<T extends WidgetType> = (props: WidgetProps<T>) => unknown;
 export type { AnyWidget };
 
-/** Type scale. Sizes are for Jost; nothing below 22 px survives one-bit rendering well. */
+/** Type scale: these sizes and no others in between. Nothing below 22 px survives one-bit rendering well. */
 export const T = {
-  label: 21,
-  small: 24,
-  body: 29,
-  time: 25,
+  small: 25,
+  body: 28,
+  display: 104,
 };
 
-export const HEAD_H = 44;
-export const LINE_H = 44;
+export const HEAD_H = 50;
+export const LINE_H = 46;
+/** Room for "18:00" and the space after it. Times share one column wherever they stand. */
+export const TIME_W = 88;
 
-/** Section heading: small tracked capitals, as on a printed timetable. */
-export function Label({ text, ctx, color, height = HEAD_H }: { text: string; ctx: RenderContext; color?: string; height?: number }) {
+/** Section heading. */
+export function Label({ text, color, height = HEAD_H }: { text: string; color?: string; height?: number }) {
   return (
     <div style={{ display: "flex", alignItems: "flex-start", height, flexShrink: 0 }}>
-      <div style={{ fontSize: T.label, fontWeight: 600, letterSpacing: 3.6, color: color ?? Color.black, whiteSpace: "nowrap" }}>
-        {text.toLocaleUpperCase(ctx.config.locale)}
-      </div>
+      <div style={{ fontSize: T.small, fontWeight: 600, color: color ?? Color.black, whiteSpace: "nowrap" }}>{text}</div>
+    </div>
+  );
+}
+
+export const FACTS_H = 48;
+
+/** The line under a large figure: a few short facts, the first one in bold. The last ones go if there is no room. */
+export function Facts({ facts, width, quiet }: { facts: string[]; width: number; quiet?: boolean }) {
+  const gap = 22;
+  const est = (list: string[]) => list.reduce((sum, f) => sum + f.length * 13.4 + gap, -gap); // text cannot be measured before layout
+  const shown = facts.filter((_, i) => i === 0 || est(facts.slice(0, i + 1)) <= width);
+  return (
+    <div style={{ display: "flex", alignItems: "flex-end", height: FACTS_H, fontSize: T.small, lineHeight: 1.3, whiteSpace: "nowrap" }}>
+      {shown.map((f, i) => (
+        <div style={{ marginLeft: i === 0 ? 0 : gap, fontWeight: i === 0 && !quiet ? 600 : 400 }}>{f}</div>
+      ))}
     </div>
   );
 }
@@ -61,43 +76,7 @@ export function Line({ text, size = T.body, weight = 400, color }: { text: strin
   );
 }
 
-/** A person's marker: a disc in their colour with their initial. */
-export function Marker({ name, color, size = 40, ring }: { name: string; color: ColorName; size?: number; ring?: boolean }) {
-  if (ring) {
-    return (
-      <div
-        style={{
-          width: size,
-          height: size,
-          flexShrink: 0,
-          borderRadius: size / 2,
-          border: `4px solid ${Color[color]}`,
-          boxSizing: "border-box",
-        }}
-      />
-    );
-  }
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: size,
-        height: size,
-        flexShrink: 0,
-        borderRadius: size / 2,
-        backgroundColor: Color[color],
-        color: color === "yellow" ? Color.black : Color.white,
-        fontSize: Math.round(size * 0.56),
-        fontWeight: 600,
-      }}
-    >
-      {name.charAt(0).toLocaleUpperCase()}
-    </div>
-  );
-}
-
+/** Whose it is: a disc in the person's colour. The only thing colour says on the board. */
 export function Dot({ color, size = 14 }: { color: ColorName; size?: number }) {
   return <div style={{ width: size, height: size, flexShrink: 0, borderRadius: size / 2, backgroundColor: Color[color] }} />;
 }
@@ -106,7 +85,8 @@ export function MiniWeather({ day, size = 40 }: { day: WeatherDay; size?: number
   return (
     <div style={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
       <img alt="" src={weatherIconUri(day.symbol)} width={size} height={size} />
-      <div style={{ fontSize: T.small, fontWeight: 500, marginLeft: 6, whiteSpace: "nowrap" }}>{`${temp(day.max)} / ${temp(day.min)}`}</div>
+      <div style={{ display: "flex", justifyContent: "flex-end", width: 62, fontSize: T.small, fontWeight: 600 }}>{temp(day.max)}</div>
+      <div style={{ display: "flex", justifyContent: "flex-end", width: 62, fontSize: T.small, fontWeight: 400 }}>{temp(day.min)}</div>
     </div>
   );
 }

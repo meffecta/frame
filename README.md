@@ -2,16 +2,17 @@
 
 A family board for the [paperlesspaper OpenPaper L](https://paperlesspaper.de/en/openpaper-l), the 13.3" six-colour e-paper frame.
 
-- **The weather as a picture.** A small landscape in the panel's six pure colours follows the sky outside: the sun at its real height, the moon in its real phase, cloud, rain, snow, fog, and the flag up on flag days. The temperature and the rain outlook for the next 12 hours are set on the sky.
-- **Everyone's day.** One row per family member with today and tomorrow, reminders run over with a yellow highlighter, and the coming days below.
+- **Read from across the room.** The date and the temperature are large, and everything else is quiet black type on white.
+- **The next 12 hours in one band.** Blue while the sun is up and black while it is down, with temperature, weather and rain hour by hour.
+- **Everyone's day.** One row per family member with today and tomorrow, reminders in bold, and the coming days below.
 - **A layout file.** What is shown, and where, is one JSON file: [docs/layout.md](docs/layout.md).
 - **Agents can write on it.** Your assistant bots add notes, keep the shopping list, set the dinner plan or swap the layout over plain HTTP or MCP: [docs/agents.md](docs/agents.md).
 
 It runs on Cloudflare's **Free plan**, as a single Worker. The frame wakes a few times a day, fetches a ready-made image and goes back to sleep.
 
-| morning | evening | `layouts/minimal.json` | `layouts/kitchen.json` |
+| morning | evening | `layouts/kitchen.json` | `layouts/poster.json` |
 |---|---|---|---|
-| ![](docs/preview.png) | ![](docs/preview-evening.png) | ![](docs/layout-minimal.png) | ![](docs/layout-kitchen.png) |
+| ![](docs/preview.png) | ![](docs/preview-evening.png) | ![](docs/layout-kitchen.png) | ![](docs/layout-poster.png) |
 
 The images above are drawn from the example data in `fixtures/`.
 
@@ -52,8 +53,8 @@ Each of these is a widget you place in [`layout.json`](layout.json). The full re
 | `scene` | the weather as a landscape, with temperature and rain outlook | MET Norway (yr.no), sun and moon computed locally |
 | `date` | weekday, date, week, name day, public holidays in red | Svenska Dagar (Swedish locale) |
 | `sun` | sunrise, sunset, daylight and how it changed since yesterday | computed locally |
-| `hours` | the next 12 hours: temperature curve and rain per hour | MET Norway |
-| `weather`, `forecast` | current weather in type; the coming days | MET Norway |
+| `hours` | the next 12 hours as a band of day and night: weather, temperature and rain, with sunrise and sunset | MET Norway |
+| `weather`, `forecast` | the temperature now, large; the coming days | MET Norway |
 | `people`, `upcoming` | each person's today and tomorrow; the days after | your iCal calendars |
 | `notes`, `list`, `meals`, `countdown` | reminders, shopping list, dinner plan, days left to an occasion | your agents, through the API |
 | `electricity` | today's spot price per hour, cheap hours in green | [Elpriset just nu.se](https://www.elprisetjustnu.se) |

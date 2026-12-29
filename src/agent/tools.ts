@@ -127,7 +127,7 @@ export const tools: readonly Tool[] = [
   tool({
     name: "add_note",
     description:
-      "Put a short reminder on the frame. With person it is highlighted in that person's row for today; without, it goes in the notes for everyone. Use until for notes that should disappear by themselves.",
+      "Put a short reminder on the frame. With person it is shown in bold in that person's row for today; without, it goes in the notes for everyone. Use until for notes that should disappear by themselves.",
     input: z
       .object({
         text: z.string().min(1).max(LIMITS.noteText).describe("The reminder, in the family's language. Keep it to a few words."),

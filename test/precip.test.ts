@@ -21,6 +21,8 @@ describe("precipSummary", () => {
       text: "Regn 15–18 · 2,4 mm",
       kind: "Regn",
       detail: "15–18 · 2,4 mm",
+      when: "15–18",
+      amount: "2,4 mm",
     });
   });
 

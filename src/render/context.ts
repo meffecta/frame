@@ -33,7 +33,7 @@ export interface RenderContext {
   /** Notes for everyone (notes for a person are in that person's row). */
   notes: Note[];
   almanac: Record<string, AlmanacDay>;
-  sun?: { day: SunDay; changeMinutes: number };
+  sun?: { day: SunDay; tomorrow: SunDay; changeMinutes: number };
   scene: SceneModel;
   font: string;
   /** Theme accent as a panel colour. */
@@ -92,7 +92,7 @@ export function buildContext({ now, config, layout, data, state: rawState, telem
     const bounds = (key: string) => [startOfLocalDay(key, tz), startOfLocalDay(addDays(key, 1), tz)] as const;
     const day = sunDay(...bounds(today), lat, lon);
     const yesterday = sunDay(...bounds(addDays(today, -1)), lat, lon);
-    sun = { day, changeMinutes: day.daylightMinutes - yesterday.daylightMinutes };
+    sun = { day, tomorrow: sunDay(...bounds(tomorrow), lat, lon), changeMinutes: day.daylightMinutes - yesterday.daylightMinutes };
   }
 
   return {

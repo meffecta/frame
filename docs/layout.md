@@ -5,25 +5,24 @@ What the frame shows, and where, is decided by one JSON file: [`layout.json`](..
 ```json
 {
   "$schema": "./layout.schema.json",
-  "name": "Poster",
-  "theme": { "font": "Jost", "accent": "red" },
-  "margin": 56,
-  "gap": 24,
+  "name": "Today",
+  "theme": { "font": "Inter", "accent": "red" },
+  "margin": 64,
+  "gap": 40,
   "rows": [
-    { "height": 440, "bleed": true, "widgets": [{ "type": "scene" }] },
-    { "height": 108, "widgets": [{ "type": "date", "span": 3 }, { "type": "sun", "span": 2 }] },
-    { "height": 164, "rule": true, "widgets": [{ "type": "hours" }] },
+    { "height": 256, "widgets": [{ "type": "date", "span": 3 }, { "type": "weather", "span": 2, "align": "right" }] },
+    { "height": 264, "bleed": true, "widgets": [{ "type": "hours" }] },
     { "height": "fill", "widgets": [{ "type": "people" }] },
-    { "height": 180, "rule": true, "widgets": [{ "type": "upcoming", "span": 3 }, { "type": "notes", "span": 2 }] }
+    { "height": 192, "widgets": [{ "type": "upcoming", "span": 7, "weather": false }, { "type": "notes", "span": 5 }] }
   ]
 }
 ```
 
-That is the bundled layout. Two more are in [`layouts/`](../layouts): `minimal.json` (type only, lots of air) and `kitchen.json` (dinner plan, shopping list, electricity price).
+That is the bundled layout. Three more are in [`layouts/`](../layouts): `kitchen.json` (dinner plan, shopping list, electricity price), `minimal.json` (the weather in the middle, the coming days) and `poster.json` (the weather as a landscape).
 
-| Poster (`layout.json`) | `layouts/minimal.json` | `layouts/kitchen.json` |
-|---|---|---|
-| ![](preview.png) | ![](layout-minimal.png) | ![](layout-kitchen.png) |
+| `layout.json` | `layouts/kitchen.json` | `layouts/minimal.json` | `layouts/poster.json` |
+|---|---|---|---|
+| ![](preview.png) | ![](layout-kitchen.png) | ![](layout-minimal.png) | ![](layout-poster.png) |
 
 ## How a layout is read
 
@@ -32,8 +31,8 @@ The panel is 1200 × 1600 pixels, portrait. A layout is a stack of **rows**, top
 | field | values | default | |
 |---|---|---|---|
 | `name` | text | | A label for people. Not drawn. |
-| `theme.font` | `"Jost"` `"Inter"` | `"Jost"` | Jost is geometric, in the Futura tradition. Inter is neutral. |
-| `theme.accent` | `"red"` `"blue"` `"green"` `"yellow"` `"black"` | `"red"` | Colour for "today" and other emphasis. |
+| `theme.font` | `"Inter"` `"Jost"` | `"Inter"` | Jost is geometric, in the Futura tradition. Inter is neutral. |
+| `theme.accent` | `"red"` `"blue"` `"green"` `"yellow"` `"black"` | `"red"` | Colour for emphasis, such as the countdown. |
 | `margin` | 0–160 | `56` | Space at the sides and bottom, and above the first row. |
 | `gap` | 0–120 | `28` | Space between rows, and between widgets in a row. |
 | `rows` | 1–12 rows | required | |
@@ -43,7 +42,7 @@ Each row:
 | field | values | default | |
 |---|---|---|---|
 | `height` | pixels (20–1600), or `"fill"` | required | `"fill"` rows share what is left over. Use one. |
-| `bleed` | `true` `false` | `false` | Run edge to edge, ignoring the side margins (and the top margin on the first row). Made for the scene. |
+| `bleed` | `true` `false` | `false` | Run edge to edge, ignoring the side margins (and the top margin on the first row). Made for `hours` and `scene`. |
 | `rule` | `true` `false` | `false` | Draw a thin line above the row. |
 | `widgets` | 1–6 widgets | required | |
 
@@ -56,7 +55,7 @@ The heights must add up: margins + gaps + fixed rows may not exceed 1600. If the
 ```sh
 pnpm render                                  # layout.json with example data → out/preview.png
 pnpm render --layout layouts/kitchen.json    # another file
-pnpm render --now 2026-12-09T19:30:00Z       # another time of day (the scene turns to night)
+pnpm render --now 2026-12-09T19:30:00Z       # another time of day (the band turns black)
 pnpm render --state none                     # nothing from agents: every widget's empty state
 pnpm render --live                           # your own calendars and weather, from .dev.vars
 ```
@@ -95,19 +94,19 @@ Sunrise, sunset and hours of daylight, with the change since yesterday.
 
 ### `weather`
 
-Current weather in type: icon, temperature, today's high and low, wind and the rain summary. For layouts without the scene.
+Current weather in type. In a box under 320 pixels high: the temperature large and the rain summary under it, to stand next to the date. In a higher one also an icon, today's high and low, and wind.
 
 | option | values | default | |
 |---|---|---|---|
-| `align` | `"left"` `"center"` | `"center"` | Where the block sits in its box. |
+| `align` | `"left"` `"center"` `"right"` | `"center"` | Where the block sits in its box. |
 
 ### `hours`
 
-The next 12 hours: a temperature curve with one precipitation bar per hour.
+The next 12 hours as a band, blue while the sun is up and black while it is down: temperature every two hours and a bar for each hour with rain or snow. Best as a full-width row with bleed.
 
 | option | values | default | |
 |---|---|---|---|
-| `icons` | `true` `false` | `false` | Add a weather icon every two hours. |
+| `icons` | `true` `false` | `true` | Show the weather as an icon above each temperature. |
 
 ### `forecast`
 
@@ -119,7 +118,7 @@ The coming days: weekday, icon, high and low.
 
 ### `people`
 
-One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are highlighted.
+One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are in bold.
 
 No options.
 
@@ -192,9 +191,11 @@ A fixed line of text.
 ## Designing for the panel
 
 - **Six colours, nothing in between.** Black, white, red, yellow, blue, green. There are no greys and no tints, so a layout works through size, weight and space, not through shading.
-- **Let one thing be loud.** In the bundled layout it is the scene. Everything under it is black type on white with small spots of colour.
-- **Read it from across the room.** Body text is about 29 px, which is roughly 5 mm on the 13.3" panel. Don't go below 22 px.
-- **The frame changes a few times a day**, not every minute. Nothing on it shows the time, and the scene is drawn for the hours until the next wake.
+- **Let one thing be loud.** In the bundled layout it is the band with the next 12 hours. Everything else is black type on white.
+- **Colour means something.** A dot says whose it is, red says Sunday or public holiday, blue and black say day and night. Nothing is coloured for decoration.
+- **Few sizes.** Body text, small text and one display size (`T` in `src/render/widgets/ui.tsx`). Weight does the rest: bold for headings, names and reminders.
+- **Read it from across the room.** Body text is 28 px, which is roughly 5 mm on the 13.3" panel. Don't go below 22 px.
+- **The frame changes a few times a day**, not every minute. Nothing on it shows the time, and `scene` is drawn for the hours until the next wake.
 - A row that is too short for its content cuts lines off at the bottom. Lists and the people rows say "+2 till" instead of squeezing.
 
 ## Another example
@@ -210,7 +211,7 @@ A weather-first layout with the coming days and a countdown:
   "rows": [
     { "height": 420, "bleed": true, "widgets": [{ "type": "scene" }] },
     { "height": 108, "widgets": [{ "type": "date", "span": 3 }, { "type": "countdown", "span": 2 }] },
-    { "height": 200, "rule": true, "widgets": [{ "type": "hours", "icons": true }] },
+    { "height": 170, "widgets": [{ "type": "hours" }] },
     { "height": 190, "rule": true, "widgets": [{ "type": "forecast", "days": 6 }] },
     { "height": "fill", "rule": true, "widgets": [{ "type": "upcoming", "weather": false }, { "type": "notes", "max": 6 }] }
   ]

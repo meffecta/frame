@@ -24,7 +24,8 @@ Where things are:
 
 - `layout.json` (and `layouts/*.json`): which widgets, in which rows, at what heights. Format: `src/layout/schema.ts`.
 - `src/render/widgets/`: one component per widget. Each gets `{ opts, rect, ctx }`: its options from the layout, its pixel box, and a `RenderContext` (`src/render/context.ts`) with all data.
-- `src/render/scene.ts`: the weather landscape, as an SVG string.
+- `src/render/widgets/ui.tsx`: the shared pieces and the type scale (`T`). Use those sizes; don't add one for a single widget.
+- `src/render/scene.ts`: the weather landscape of `layouts/poster.json`, as an SVG string.
 - `src/render/dashboard.tsx`: puts every widget in its box.
 
 The loop: edit → `pnpm render` → **Read `out/preview.png`** and look at it. For the scene, `pnpm scenes` and Read `out/scenes.png`. Check:
@@ -50,7 +51,9 @@ Satori rules that bite:
 
 Colours: only `Color.*` from `src/device/spec.ts`. Anything else gets snapped to the nearest of black/white/red/yellow/blue/green. Yellow needs black text; everything else takes white. The preview uses approximate panel colours; `preview-device.png` shows pure codes.
 
-**Where two colours meet, draw on whole pixels.** An anti-aliased edge between two pigments has no panel colour to become and turns into specks. Shapes go in an SVG with `shape-rendering="crispEdges"` and integer coordinates (see `scene.ts`, the charts). Text over one flat colour is fine. Judge edges from a 1:1 crop of `out/preview-device.png`, not from the scaled preview.
+Colour carries meaning and is never decoration: a dot says whose, red a Sunday or public holiday, blue and black day and night.
+
+**Where two colours meet, draw on whole pixels.** An anti-aliased edge between two pigments has no panel colour to become and turns into specks. Shapes go in an SVG with `shape-rendering="crispEdges"` and integer coordinates (see `scene.ts`, the charts). White or black text over one flat colour is fine; coloured text on a coloured field turns to specks. Judge edges from a 1:1 crop of `out/preview-device.png`, not from the scaled preview.
 
 ## Invariants (tests cover most; don't break them)
 

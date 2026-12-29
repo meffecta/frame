@@ -1,10 +1,11 @@
-import { Color } from "../../device/spec";
+import { sunAltitude } from "../../astro";
+import { Color, WIDTH } from "../../device/spec";
 import { localParts } from "../../time";
 import { condition } from "../i18n";
 import { weatherIconUri } from "../icons";
 import { precipSummary, WET_MM } from "../precip";
 import { SCENE_TEXT_WIDTH, sceneUri } from "../scene";
-import { capitalize, clock, Empty, Label, svgUri, T, temp, type WidgetProps } from "./ui";
+import { capitalize, clock, Empty, FACTS_H, Facts, Label, svgUri, T, temp, type WidgetProps } from "./ui";
 
 /** The landscape, with the temperature and the rain outlook set on the sky. */
 export function Scene({ opts, rect, ctx }: WidgetProps<"scene">) {
@@ -50,10 +51,10 @@ export function Scene({ opts, rect, ctx }: WidgetProps<"scene">) {
   );
 }
 
-/** Current weather in type only. */
-export function Weather({ opts, ctx }: WidgetProps<"weather">) {
+/** Current weather in type only. In a low box: the temperature, and one line under it. */
+export function Weather({ opts, rect, ctx }: WidgetProps<"weather">) {
   const { weather, config, t } = ctx;
-  const align = opts.align === "center" ? "center" : "flex-start";
+  const align = opts.align === "center" ? "center" : opts.align === "right" ? "flex-end" : "flex-start";
   if (!weather) {
     return (
       <div style={{ display: "flex", flexGrow: 1, alignItems: "center", justifyContent: align }}>
@@ -63,97 +64,126 @@ export function Weather({ opts, ctx }: WidgetProps<"weather">) {
   }
   const today = weather.days.find((d) => d.date === ctx.today);
   const rain = precipSummary(weather.hours, config.timezone, config.locale, t);
+  const said = condition(weather.now.symbol, t);
+  const range = today ? [`${temp(today.max)} / ${temp(today.min)}`] : [];
+  // The rain is named only when it is something else than what is falling now.
+  const named = rain.kind && !said.toLocaleLowerCase().includes(rain.kind.toLocaleLowerCase()) ? `${rain.kind} ` : "";
+  const falling = rain.wet ? [`${named}${rain.when}`, `${rain.amount}`] : [];
+
+  if (rect.h < 320) {
+    const room = rect.h - FACTS_H;
+    const text = temp(weather.now.temp);
+    const size = Math.min(room * 1.12, rect.w / (text.length * 0.56));
+    return (
+      <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, alignItems: align }}>
+        <div style={{ display: "flex", height: room, alignItems: "flex-end" }}>
+          <div style={{ fontSize: size, fontWeight: 500, lineHeight: 0.9, letterSpacing: -size * 0.045 }}>{text}</div>
+        </div>
+        <Facts facts={[said, ...(rain.wet ? falling : range)]} width={rect.w} />
+      </div>
+    );
+  }
   return (
     <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, alignItems: align, justifyContent: "center" }}>
-      {config.location?.name ? <Label text={config.location.name} ctx={ctx} color={ctx.accent} height={40} /> : null}
-      <div style={{ display: "flex", alignItems: "center", height: 190 }}>
+      {config.location?.name ? <Label text={config.location.name} height={40} /> : null}
+      <div style={{ display: "flex", alignItems: "center", height: 200 }}>
         <img alt="" src={weatherIconUri(weather.now.symbol)} width={150} height={150} />
-        <div style={{ fontSize: 190, fontWeight: 300, lineHeight: 1, letterSpacing: -6, marginLeft: 20 }}>{temp(weather.now.temp)}</div>
+        <div style={{ fontSize: 200, fontWeight: 500, lineHeight: 1, letterSpacing: -9, marginLeft: 24 }}>{temp(weather.now.temp)}</div>
       </div>
-      <div style={{ fontSize: 44, fontWeight: 500, marginTop: 8 }}>{condition(weather.now.symbol, t)}</div>
-      <div style={{ display: "flex", fontSize: T.body, fontWeight: 400, marginTop: 6 }}>
-        {today ? <div style={{ marginRight: 28 }}>{`${temp(today.max)} / ${temp(today.min)}`}</div> : null}
-        <div>{`${Math.round(weather.now.windSpeed)} m/s`}</div>
-      </div>
-      <div style={{ fontSize: T.body, fontWeight: 500, marginTop: 4, color: rain.wet ? Color.blue : Color.black }}>{rain.text}</div>
+      <Facts facts={[said, ...range, `${Math.round(weather.now.windSpeed)} m/s`]} width={rect.w} />
+      <Facts facts={rain.wet ? falling.map(capitalize) : [rain.text]} width={rect.w} quiet />
     </div>
   );
 }
 
+/** How far left of an hour's text its field begins. */
+const EDGE = 12;
+
 /**
- * The next 12 hours as a temperature curve over one precipitation bar per
- * hour (square-root scale, so drizzle is visible next to a downpour).
+ * The next 12 hours as one band: blue while the sun is up, black while it is
+ * down, with the time of the change in bold. On it, every other hour, the
+ * weather and the temperature, and a bar of rain for each hour that has any
+ * (square-root scale, so drizzle is visible next to a downpour).
  */
 export function Hours({ opts, rect, ctx }: WidgetProps<"hours">) {
   const { weather, config, t } = ctx;
   if (!weather || weather.hours.length < 2) return <Empty text={t.noWeather} />;
   const hours = weather.hours;
-  const n = hours.length;
   const { w, h } = rect;
-  const slot = w / n;
-  const cx = (i: number) => Math.round(slot * (i + 0.5));
-  const axisH = 34;
-  const base = h - axisH; // the baseline the bars stand on
-  const iconH = opts.icons ? 46 : 0;
-  const top = 38 + iconH; // room for the temperature labels (and icons)
-  const curveBottom = Math.max(top + 20, base - 44);
-  const temps = hours.map((p) => p.temp);
-  const lo = Math.min(...temps);
-  const hi = Math.max(...temps);
-  const span = Math.max(2, hi - lo);
-  const y = (c: number) => Math.round(curveBottom - ((c - lo) / span) * (curveBottom - top));
-  const barMax = Math.min(56, base - top);
-  const barH = (mm: number) => (mm < WET_MM ? 0 : Math.max(8, Math.round(barMax * Math.min(1, Math.sqrt(mm / 4)))));
-  const barW = Math.round(slot * 0.56);
+  // Edge to edge, the first hour lines up with the text above and below.
+  const inset = w === WIDTH ? ctx.layout.margin : 28;
+  const slot = (w - 2 * inset) / hours.length;
+  const x = (i: number) => Math.round(inset + i * slot);
+  const start = Date.parse(hours[0].time);
 
-  const bars = hours
-    .map((p, i) => {
-      const bh = barH(p.precip ?? 0);
-      return bh > 0
-        ? `<rect x="${cx(i) - Math.round(barW / 2)}" y="${base - bh}" width="${barW}" height="${bh}" fill="${Color.blue}"/>`
-        : "";
-    })
-    .join("");
-  const line = hours.map((p, i) => `${cx(i)},${y(p.temp)}`).join(" ");
-  const marks = hours.map((p, i) => (i % 2 === 0 ? `<circle cx="${cx(i)}" cy="${y(p.temp)}" r="7" fill="${Color.black}"/>` : "")).join("");
-  const ticks = hours
-    .map((_, i) => `<rect x="${cx(i) - 1}" y="${base}" width="2" height="${i % 2 === 0 ? 8 : 4}" fill="${Color.black}"/>`)
-    .join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><g shape-rendering="crispEdges">${bars}<rect x="0" y="${base - 1}" width="${w}" height="2" fill="${Color.black}"/>${ticks}</g><polyline points="${line}" fill="none" stroke="${Color.black}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>${marks}</svg>`;
+  // Where the sky changes: at the nearest hour that has a label, so that no
+  // figure is cut in two. The exact time is written there instead of the hour.
+  const turns = [
+    { at: ctx.sun?.day.sunrise, up: true },
+    { at: ctx.sun?.day.sunset, up: false },
+    { at: ctx.sun?.tomorrow.sunrise, up: true },
+    { at: ctx.sun?.tomorrow.sunset, up: false },
+  ].flatMap(({ at, up }) => {
+    const hour = at ? (at.getTime() - start) / 3_600_000 : -1;
+    const i = Math.round(hour / 2) * 2;
+    return at && hour > 0 && i < hours.length ? [{ at, up, i }] : [];
+  });
+  const { location } = config;
+  const upAtStart = !location || (turns.length > 0 ? !turns[0].up : sunAltitude(new Date(start), location.lat, location.lon) > 0);
+  const sky = (i: number) => ((turns.findLast((s) => s.i <= i)?.up ?? upAtStart) ? "blue" : "black");
+  const fields = hours.map((_, i) => {
+    const from = i === 0 ? 0 : x(i) - EDGE;
+    const to = i === hours.length - 1 ? w : x(i + 1) - EDGE;
+    return `<rect x="${from}" y="0" width="${to - from}" height="${h}" fill="${Color[sky(i)]}"/>`;
+  });
 
-  const box = 96;
+  const pad = Math.max(16, Math.round(h * 0.11));
+  const hourTop = h - pad - 26;
+  const base = hourTop - 14; // what the rain bars stand on
+  const spare = base - pad - 62; // between the temperatures and the baseline
+  const icons = opts.icons && spare - 66 >= 20; // a low band goes without
+  const barMax = Math.max(8, Math.min(64, icons ? spare - 66 : spare));
+  const bars = hours.map((p, i) => {
+    const mm = p.precip ?? 0;
+    if (mm < WET_MM) return "";
+    const bh = Math.max(8, Math.round(barMax * Math.min(1, Math.sqrt(mm / 4))));
+    return `<rect x="${x(i)}" y="${base - bh}" width="${x(i + 1) - x(i) - EDGE - 2}" height="${bh}" fill="${Color.white}"/>`;
+  });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${fields.join("")}${bars.join("")}</svg>`;
+
   return (
-    <div style={{ display: "flex", position: "relative", width: w, height: h }}>
+    <div style={{ display: "flex", position: "relative", width: w, height: h, color: Color.white }}>
       <img alt="" src={svgUri(svg)} width={w} height={h} style={{ position: "absolute", left: 0, top: 0 }} />
-      {hours.map((p, i) =>
-        i % 2 === 0 ? (
+      {hours.map((p, i) => {
+        if (i % 2 === 1) return null;
+        return (
+          <div style={{ position: "absolute", left: x(i), top: pad, display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+            {icons ? (
+              <img alt="" src={weatherIconUri(p.symbol, sky(i))} width={64} height={64} style={{ marginLeft: -7, marginBottom: 2 }} />
+            ) : null}
+            <div style={{ fontSize: 48, fontWeight: 500, lineHeight: 1, letterSpacing: -1 }}>{temp(p.temp)}</div>
+          </div>
+        );
+      })}
+      {hours.map((p, i) => {
+        const turn = turns.find((s) => s.i === i);
+        if (!turn && i % 2 === 1) return null;
+        const text = turn ? clock(turn.at, ctx) : String(localParts(new Date(p.time), config.timezone).hour).padStart(2, "0");
+        return (
           <div
             style={{
               position: "absolute",
-              left: cx(i) - box / 2,
-              top: y(p.temp) - 42 - iconH,
-              width: box,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
+              left: x(i),
+              top: hourTop,
+              fontSize: T.small,
+              fontWeight: turn ? 600 : 400,
+              lineHeight: 1,
             }}
           >
-            {opts.icons ? <img alt="" src={weatherIconUri(p.symbol)} width={44} height={44} /> : null}
-            <div style={{ fontSize: 26, fontWeight: 500, lineHeight: 1.1 }}>{temp(p.temp)}</div>
+            {text}
           </div>
-        ) : null,
-      )}
-      {hours.map((p, i) =>
-        i % 2 === 0 ? (
-          <div
-            style={{ position: "absolute", left: cx(i) - box / 2, top: base + 9, width: box, display: "flex", justifyContent: "center" }}
-          >
-            <div style={{ fontSize: 22, fontWeight: 400, lineHeight: 1.1 }}>
-              {String(localParts(new Date(p.time), config.timezone).hour).padStart(2, "0")}
-            </div>
-          </div>
-        ) : null,
-      )}
+        );
+      })}
     </div>
   );
 }
@@ -169,8 +199,7 @@ export function Forecast({ opts, ctx }: WidgetProps<"forecast">) {
       {days.map((d) => (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flexGrow: 1, flexBasis: 0 }}>
           <Label
-            text={fmt.format(new Date(`${d.date}T12:00:00Z`)).replace(/\.$/, "")}
-            ctx={ctx}
+            text={capitalize(fmt.format(new Date(`${d.date}T12:00:00Z`)).replace(/\.$/, ""))}
             color={ctx.almanac[d.date]?.red ? Color.red : undefined}
             height={34}
           />

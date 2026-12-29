@@ -4,8 +4,8 @@ import { capitalize, Empty, HEAD_H, Label, LINE_H, Line, num, svgUri, T, type Wi
 
 /** Notes for everyone, set through the API. */
 export function Notes({ opts, rect, ctx }: WidgetProps<"notes">) {
-  const lineH = 36;
-  const perLine = Math.max(8, Math.floor((rect.w - 34) / (T.small * 0.5)));
+  const lineH = 38;
+  const perLine = Math.max(8, Math.floor(rect.w / (T.body * 0.54)));
   let room = Math.floor((rect.h - HEAD_H) / lineH);
   const shown: { text: string; lines: number }[] = [];
   for (const note of ctx.notes.slice(0, opts.max)) {
@@ -16,22 +16,13 @@ export function Notes({ opts, rect, ctx }: WidgetProps<"notes">) {
   }
   return (
     <div style={{ display: "flex", flexDirection: "column", width: rect.w, height: rect.h, overflow: "hidden" }}>
-      <Label text={opts.title ?? ctx.t.notes} ctx={ctx} />
+      <Label text={opts.title ?? ctx.t.notes} />
       {ctx.notes.length === 0 ? <Empty text={ctx.t.noNotes} /> : null}
       {shown.map((n) => (
-        <div style={{ display: "flex", alignItems: "flex-start", height: n.lines * lineH, overflow: "hidden" }}>
-          <div
-            style={{
-              width: 16,
-              height: 16,
-              marginTop: 9,
-              marginRight: 14,
-              flexShrink: 0,
-              backgroundColor: Color.yellow,
-              border: `3px solid ${Color.black}`,
-            }}
-          />
-          <div style={{ flexGrow: 1, width: 0, fontSize: T.small + 2, fontWeight: 400, lineHeight: `${lineH}px` }}>{n.text}</div>
+        <div
+          style={{ display: "flex", alignItems: "flex-start", height: n.lines * lineH, marginBottom: LINE_H - lineH, overflow: "hidden" }}
+        >
+          <div style={{ flexGrow: 1, width: 0, fontSize: T.body, fontWeight: 400, lineHeight: `${lineH}px` }}>{n.text}</div>
         </div>
       ))}
     </div>
@@ -44,7 +35,7 @@ export function List({ opts, rect, ctx }: WidgetProps<"list">) {
   const list = ctx.state.lists[opts.list];
   const title = opts.title ?? list?.title ?? (opts.list === "shopping" ? t.shopping : capitalize(opts.list.replace(/-/g, " ")));
   const items = list?.items ?? [];
-  const lineH = 40;
+  const lineH = LINE_H;
   const cols = rect.w >= 520 ? 2 : 1;
   const rows = Math.max(1, Math.floor((rect.h - HEAD_H) / lineH));
   const room = rows * cols;
@@ -54,7 +45,7 @@ export function List({ opts, rect, ctx }: WidgetProps<"list">) {
   const columns = Array.from({ length: cols }, (_, c) => cells.slice(c * rows, (c + 1) * rows));
   return (
     <div style={{ display: "flex", flexDirection: "column", width: rect.w, height: rect.h, overflow: "hidden" }}>
-      <Label text={title} ctx={ctx} />
+      <Label text={title} />
       {items.length === 0 ? <Empty text={t.emptyList} /> : null}
       <div style={{ display: "flex" }}>
         {columns.map((col, c) => (
@@ -62,11 +53,9 @@ export function List({ opts, rect, ctx }: WidgetProps<"list">) {
             {col.map((cell) => (
               <div style={{ display: "flex", alignItems: "center", height: lineH }}>
                 {cell.more ? null : (
-                  <div
-                    style={{ width: 20, height: 20, marginRight: 14, flexShrink: 0, border: `3px solid ${Color.black}`, borderRadius: 4 }}
-                  />
+                  <div style={{ width: 22, height: 22, marginRight: 16, flexShrink: 0, border: `2px solid ${Color.black}` }} />
                 )}
-                <Line text={cell.text} size={T.small + 2} weight={cell.more ? 500 : 400} />
+                <Line text={cell.text} size={T.body} weight={cell.more ? 500 : 400} />
               </div>
             ))}
           </div>
@@ -85,12 +74,12 @@ export function Meals({ opts, rect, ctx }: WidgetProps<"meals">) {
   const any = days.some((d) => ctx.state.meals[d]);
   return (
     <div style={{ display: "flex", flexDirection: "column", width: rect.w, height: rect.h, overflow: "hidden" }}>
-      <Label text={opts.title ?? t.meals} ctx={ctx} />
+      <Label text={opts.title ?? t.meals} />
       {any ? null : <Empty text={t.noMeals} />}
       {any
         ? days.map((d) => (
             <div style={{ display: "flex", alignItems: "center", height: LINE_H }}>
-              <div style={{ width: 70, flexShrink: 0, fontSize: T.time, fontWeight: 600, color: d === today ? ctx.accent : Color.black }}>
+              <div style={{ width: 84, flexShrink: 0, fontSize: T.body, fontWeight: 600 }}>
                 {capitalize(fmt.format(new Date(`${d}T12:00:00Z`)).replace(/\./g, ""))}
               </div>
               <Line text={ctx.state.meals[d] ?? "–"} />
@@ -114,7 +103,7 @@ export function Countdown({ opts, rect, ctx }: WidgetProps<"countdown">) {
     <div style={{ display: "flex", flexDirection: "column", width: rect.w, height: rect.h, overflow: "hidden", justifyContent: "center" }}>
       <div style={{ display: "flex", alignItems: "center", height: big }}>
         {days(first.date) > 0 ? (
-          <div style={{ fontSize: big, fontWeight: 400, lineHeight: 1, letterSpacing: -3, color: ctx.accent, marginRight: 20 }}>
+          <div style={{ fontSize: big, fontWeight: 500, lineHeight: 1, letterSpacing: -big * 0.05, color: ctx.accent, marginRight: 20 }}>
             {String(days(first.date))}
           </div>
         ) : null}
@@ -123,7 +112,7 @@ export function Countdown({ opts, rect, ctx }: WidgetProps<"countdown">) {
             {days(first.date) > 0 ? t.daysUntil(days(first.date)) : capitalize(rel.format(0, "day"))}
           </div>
           <div style={{ display: "flex" }}>
-            <Line text={first.title} size={38} weight={600} />
+            <Line text={first.title} weight={600} />
           </div>
         </div>
       </div>
@@ -137,7 +126,7 @@ export function Countdown({ opts, rect, ctx }: WidgetProps<"countdown">) {
   );
 }
 
-/** Today's spot price per hour: the cheapest quarter of the day in green, the dearest in red. */
+/** Today's spot price per hour: the cheapest quarter of the day in green. */
 export function Electricity({ opts, rect, ctx }: WidgetProps<"electricity">) {
   const { t, config } = ctx;
   // Yesterday's prices (a stale fallback) are not today's: show nothing then.
@@ -146,7 +135,7 @@ export function Electricity({ opts, rect, ctx }: WidgetProps<"electricity">) {
   if (!data) {
     return (
       <div style={{ display: "flex", flexDirection: "column", width: rect.w, height: rect.h }}>
-        <Label text={title} ctx={ctx} />
+        <Label text={title} />
         <Empty text={config.electricityArea ? t.noPrices : "ELECTRICITY_AREA"} />
       </div>
     );
@@ -156,14 +145,13 @@ export function Electricity({ opts, rect, ctx }: WidgetProps<"electricity">) {
   const chartH = Math.max(30, rect.h - HEAD_H - axisH);
   const sorted = [...data.hours].sort((a, b) => a - b);
   const cheap = sorted[5];
-  const dear = sorted[18];
   const max = Math.max(1, sorted[23]);
   const slot = w / 24;
   const barW = Math.max(4, Math.round(slot * 0.66));
   const bars = data.hours
     .map((p, i) => {
       const bh = Math.max(4, Math.round((Math.max(0, p) / max) * chartH));
-      const fill = p <= cheap ? Color.green : p >= dear ? Color.red : Color.black;
+      const fill = p <= cheap ? Color.green : Color.black;
       return `<rect x="${Math.round(slot * i + (slot - barW) / 2)}" y="${chartH - bh}" width="${barW}" height="${bh}" fill="${fill}"/>`;
     })
     .join("");
@@ -171,15 +159,15 @@ export function Electricity({ opts, rect, ctx }: WidgetProps<"electricity">) {
   return (
     <div style={{ display: "flex", flexDirection: "column", width: w, height: rect.h, overflow: "hidden" }}>
       <div style={{ display: "flex", justifyContent: "space-between", height: HEAD_H }}>
-        <Label text={`${title} ${data.area}`} ctx={ctx} />
+        <Label text={`${title} ${data.area}`} />
         <div
-          style={{ fontSize: T.label, fontWeight: 400, whiteSpace: "nowrap" }}
+          style={{ fontSize: T.small, fontWeight: 400, whiteSpace: "nowrap" }}
         >{`${num(sorted[0], config.locale, 0)}–${num(sorted[23], config.locale, 0)} öre/kWh`}</div>
       </div>
       <img alt="" src={svgUri(svg)} width={w} height={chartH} />
       <div style={{ display: "flex", height: axisH, alignItems: "flex-end" }}>
         {[0, 6, 12, 18].map((hour) => (
-          <div style={{ width: slot * 6, fontSize: 20, fontWeight: 400, lineHeight: 1 }}>{String(hour).padStart(2, "0")}</div>
+          <div style={{ width: slot * 6, fontSize: 22, fontWeight: 400, lineHeight: 1 }}>{String(hour).padStart(2, "0")}</div>
         ))}
       </div>
     </div>

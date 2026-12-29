@@ -40,20 +40,24 @@ export const widgets = {
   }),
   weather: widget(
     "weather",
-    "Current weather in type: icon, temperature, today's high and low, wind and the rain summary. For layouts without the scene.",
+    "Current weather in type. In a box under 320 pixels high: the temperature large and the rain summary under it, to stand next to the date. In a higher one also an icon, today's high and low, and wind.",
     {
-      align: z.enum(["left", "center"]).default("center").describe("Where the block sits in its box."),
+      align: z.enum(["left", "center", "right"]).default("center").describe("Where the block sits in its box."),
     },
   ),
-  hours: widget("hours", "The next 12 hours: a temperature curve with one precipitation bar per hour.", {
-    icons: z.boolean().default(false).describe("Add a weather icon every two hours."),
-  }),
+  hours: widget(
+    "hours",
+    "The next 12 hours as a band, blue while the sun is up and black while it is down: temperature every two hours and a bar for each hour with rain or snow. Best as a full-width row with bleed.",
+    {
+      icons: z.boolean().default(true).describe("Show the weather as an icon above each temperature."),
+    },
+  ),
   forecast: widget("forecast", "The coming days: weekday, icon, high and low.", {
     days: z.number().int().min(2).max(7).default(4).describe("How many days, starting tomorrow."),
   }),
   people: widget(
     "people",
-    "One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are highlighted.",
+    "One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are in bold.",
     {},
   ),
   upcoming: widget("upcoming", "The days after tomorrow, one line each.", {
@@ -124,8 +128,8 @@ export const Row = z
 
 export const Theme = z
   .object({
-    font: z.enum(["Jost", "Inter"]).default("Jost").describe("Jost is geometric, in the Futura tradition. Inter is neutral."),
-    accent: accent.default("red").describe("Colour for today, red days and other emphasis."),
+    font: z.enum(["Jost", "Inter"]).default("Inter").describe("Jost is geometric, in the Futura tradition. Inter is neutral."),
+    accent: accent.default("red").describe("Colour for emphasis, such as the countdown."),
   })
   .strict();
 

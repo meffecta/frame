@@ -1,4 +1,4 @@
-import { Color } from "../device/spec";
+import { Color, type ColorName } from "../device/spec";
 
 /**
  * Flat weather icons drawn only in panel colours (black outlines, yellow sun,
@@ -66,7 +66,8 @@ function fog(): string {
     .join("");
 }
 
-export function weatherIconSvg(symbol: string | undefined): string {
+/** `on`: the colour the icon stands on. On anything but white it is drawn in white. */
+export function weatherIconSvg(symbol: string | undefined, on: ColorName = "white"): string {
   const code = symbol ?? "cloudy";
   const night = code.endsWith("_night") || code.endsWith("_polartwilight");
   const base = code.replace(/_(day|night|polartwilight)$/, "");
@@ -90,9 +91,13 @@ export function weatherIconSvg(symbol: string | undefined): string {
     // precipitation (with or without showers/thunder)
     svg = (showers ? body(32, 24, 15) : "") + cloud(-16) + precip + (thunder ? bolt() : "");
   }
+  if (on !== "white") {
+    svg = svg.replaceAll(Color.white, "paper").replaceAll(Color.black, Color.white).replaceAll(Color.blue, Color.white);
+    svg = svg.replaceAll("paper", Color[on]);
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${svg}</svg>`;
 }
 
-export function weatherIconUri(symbol: string | undefined): string {
-  return `data:image/svg+xml;utf8,${encodeURIComponent(weatherIconSvg(symbol))}`;
+export function weatherIconUri(symbol: string | undefined, on?: ColorName): string {
+  return `data:image/svg+xml;utf8,${encodeURIComponent(weatherIconSvg(symbol, on))}`;
 }

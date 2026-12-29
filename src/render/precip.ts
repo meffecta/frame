@@ -12,6 +12,9 @@ export interface PrecipSummary {
   /** The kind on its own ("Regn") and the rest ("15–18 · 2,3 mm"), when wet. */
   kind?: string;
   detail?: string;
+  /** The two halves of the detail: "15–18" and "2,3 mm". */
+  when?: string;
+  amount?: string;
 }
 
 /** One line answering "will it rain in the coming hours, when, and how much?" */
@@ -32,6 +35,8 @@ export function precipSummary(hours: WeatherPoint[], tz: string, locale: string,
   const kind = count("sleet") > 0 ? t.sleet : count("snow") > count("rain") ? t.snow : t.rain;
 
   const mm = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(Math.max(WET_MM, Math.round(total * 10) / 10));
-  const detail = `${from}–${to} · ${mm} mm`;
-  return { wet: true, text: `${kind} ${detail}`, kind, detail };
+  const when = `${from}–${to}`;
+  const amount = `${mm} mm`;
+  const detail = `${when} · ${amount}`;
+  return { wet: true, text: `${kind} ${detail}`, kind, detail, when, amount };
 }

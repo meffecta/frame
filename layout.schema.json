@@ -16,14 +16,14 @@
       "type": "object",
       "properties": {
         "font": {
-          "default": "Jost",
+          "default": "Inter",
           "description": "Jost is geometric, in the Futura tradition. Inter is neutral.",
           "type": "string",
           "enum": ["Jost", "Inter"]
         },
         "accent": {
           "default": "red",
-          "description": "Colour for today, red days and other emphasis.",
+          "description": "Colour for emphasis, such as the countdown.",
           "type": "string",
           "enum": ["black", "red", "blue", "green", "yellow"]
         }
@@ -173,12 +173,12 @@
                       "default": "center",
                       "description": "Where the block sits in its box.",
                       "type": "string",
-                      "enum": ["left", "center"]
+                      "enum": ["left", "center", "right"]
                     }
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "Current weather in type: icon, temperature, today's high and low, wind and the rain summary. For layouts without the scene."
+                  "description": "Current weather in type. In a box under 320 pixels high: the temperature large and the rain summary under it, to stand next to the date. In a higher one also an icon, today's high and low, and wind."
                 },
                 {
                   "type": "object",
@@ -195,14 +195,14 @@
                       "maximum": 12
                     },
                     "icons": {
-                      "default": false,
-                      "description": "Add a weather icon every two hours.",
+                      "default": true,
+                      "description": "Show the weather as an icon above each temperature.",
                       "type": "boolean"
                     }
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "The next 12 hours: a temperature curve with one precipitation bar per hour."
+                  "description": "The next 12 hours as a band, blue while the sun is up and black while it is down: temperature every two hours and a bar for each hour with rain or snow. Best as a full-width row with bleed."
                 },
                 {
                   "type": "object",
@@ -247,7 +247,7 @@
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are highlighted."
+                  "description": "One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are in bold."
                 },
                 {
                   "type": "object",

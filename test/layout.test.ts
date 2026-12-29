@@ -94,10 +94,28 @@ describe("every widget", () => {
   });
 });
 
+describe("the hours band", () => {
+  const layout = { margin: 0, gap: 0, rows: [{ height: 1600, bleed: true, widgets: [{ type: "hours", icons: false }] }] };
+  /** The colour of the band along its top edge, from left to right, repeats removed. */
+  const skyAt = async (now: string) => {
+    const r = await renderDashboard({ config, now: new Date(now), store: new MemoryStore(), fetch: fixtureFetch, assets }, { layout });
+    return [...r.codes.slice(0, WIDTH)].filter((c, i, all) => c !== all[i - 1]);
+  };
+
+  it("is blue by day and black by night, and changes once at sunset", async () => {
+    expect(await skyAt("2026-12-09T10:20:00Z")).toEqual([Code.blue, Code.black]);
+    expect(await skyAt("2026-12-09T16:20:00Z")).toEqual([Code.black]);
+  });
+
+  it("turns blue again at tomorrow's sunrise", async () => {
+    expect(await skyAt("2026-12-10T00:20:00Z")).toEqual([Code.black, Code.blue]);
+  });
+});
+
 describe("parseLayout and place", () => {
   it("fills in defaults", () => {
     const { layout } = parseLayout({ rows: [{ height: "fill", widgets: [{ type: "people" }] }] });
-    expect(layout).toMatchObject({ margin: 56, gap: 28, theme: { font: "Jost", accent: "red" } });
+    expect(layout).toMatchObject({ margin: 56, gap: 28, theme: { font: "Inter", accent: "red" } });
     expect(layout!.rows[0]).toMatchObject({ bleed: false, rule: false, widgets: [{ type: "people", span: 1 }] });
   });
 
