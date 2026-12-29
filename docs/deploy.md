@@ -113,7 +113,7 @@ In the [offline firmware web UI](https://paperlesspaper.github.io/paperlesspaper
 | HTTP user | `frame` |
 | HTTP password | your `FRAME_PASSWORD` |
 
-The first image appears within a minute. After that, the frame wakes at your `WAKE_TIMES` (default 06:00, 12:00 and 17:00). Pressing its button fetches immediately.
+The first image appears within a minute. After that, the frame wakes at your `WAKE_TIMES` (default 06:00, 12:00 and 17:00). Press its button once to update sooner: Bluetooth is on for 30 seconds, then it fetches the image, and a new one is on the wall after about a minute and a half.
 
 ## Changing what the frame shows
 
@@ -137,7 +137,7 @@ The frame keeps what it has been told. Removing a setting leaves the frame as it
 **A new password.** Until you finish, both passwords work.
 
 1. Set `FRAME_NEW_PASSWORD` and upload.
-2. Wait for the next wake, or press the frame's button twice. `/status` then shows `"password": "new"` under the frame's `device`.
+2. Wait for the next wake, or press the frame's button once and wait a minute. `/status` then shows `"password": "new"` under the frame's `device`.
 3. Put the new password in `FRAME_PASSWORD`, remove the `FRAME_NEW_PASSWORD` line and upload.
 4. `pnpm cf secret delete FRAME_NEW_PASSWORD`
 
@@ -170,4 +170,15 @@ git pull && pnpm install && pnpm check && pnpm deploy
 | `503 API_TOKEN is not set` on `/api` or `/mcp` | add `API_TOKEN` (16+ characters) to `.dev.vars` and upload the secrets again |
 | an agent's note doesn't appear | the frame shows it at its next wake. `/preview.png` shows the image that is waiting |
 | frame shows an old image | `/status` → `render.renderedAt` under the frame; `curl -X POST -u frame:PASSWORD …/refresh` forces a render |
+| `/preview.png` is right, but the frame keeps its old image | Check the batteries first: `batteryMv` in `/status`, under the frame's `device`. Below 4000 they are empty or missing, and without USB power the frame goes straight back to sleep. Then [force a redraw](#forcing-a-redraw) |
 | events land in "Alla" instead of a person | the title must contain the person's name as a word, or the calendar must be named after the person (see [integrations.md](integrations.md#people)) |
+
+### Forcing a redraw
+
+The frame skips an image it believes it is already showing, and it doesn't notice if the panel failed to draw it. Pressing the button twice makes it download and draw again:
+
+1. Press the button once and wait for the LED to light up, about a second. A second press before that isn't counted.
+2. Press once more, within three seconds of the first.
+3. Leave it alone for a minute. The panel flickers for about half of that.
+
+Don't press five times in a row: that erases the frame's settings, including the Wi-Fi.
