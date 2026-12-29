@@ -10,6 +10,7 @@ import { list } from "./list";
 import { meals } from "./meals";
 import { notes } from "./notes";
 import { people } from "./people";
+import { quote } from "./quote";
 import { space } from "./space";
 import { sun } from "./sun";
 import { text } from "./text";
@@ -35,6 +36,7 @@ export const widgets: readonly Widget[] = [
   meals,
   countdown,
   electricity,
+  quote,
   text,
   space,
 ];

@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@fontsource/bitter':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/inter':
         specifier: ^5.3.1
         version: 5.3.1
@@ -345,6 +348,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource/bitter@5.3.1':
+    resolution: {integrity: sha512-1W3jWjjZ/fELGhwpdgWOfjqe58svSqs+H8uLsXplknoYbJgEsixlgLgQ0d7kcBnBJtZhEYKoiuzboTs4tcMn8w==}
 
   '@fontsource/inter@5.3.1':
     resolution: {integrity: sha512-RaUCOltVCcHt10SO6RK5+93r+TfQkvgqZNetztdxEfEwb/+nLNGrDryDKg3giaDv5w5b9jL3WGFh4PIBUHhRHw==}
@@ -1884,6 +1890,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource/bitter@5.3.1': {}
 
   '@fontsource/inter@5.3.1': {}
 

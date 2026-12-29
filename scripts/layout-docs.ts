@@ -22,6 +22,7 @@ interface Prop {
   minimum?: number;
   maximum?: number;
   maxLength?: number;
+  format?: string;
 }
 
 function typeOf(p: Prop): string {
@@ -31,6 +32,7 @@ function typeOf(p: Prop): string {
   if (p.type === "integer" || p.type === "number") {
     return p.minimum !== undefined && p.maximum !== undefined ? `number, ${p.minimum}–${p.maximum}` : "number";
   }
+  if (p.format === "date") return 'date, like `"2026-12-24"`';
   if (p.type === "string") return p.maxLength ? `text, up to ${p.maxLength} characters` : "text";
   if (p.type === "boolean") return "`true` `false`";
   return p.type ?? "";

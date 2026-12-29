@@ -27,9 +27,16 @@ Where the data on the board comes from. Each source is one file in [`src/sources
 - These are spot prices: no VAT, grid fee or energy tax.
 - School lunch menus: we found no open feed for Swedish schools, so that is left to agents. `set_meals` takes any text per day.
 
+## Quote of the day: Zitat-Service
+
+- https://api.zitat-service.de, free, no key. A collection kept by its users, checked by its administrators, in German and English. The code is [open source](https://github.com/muhme/quote_api).
+- It gives a random quote, so one is fetched each day and kept. A few are tried until one is short, by someone known by name, and fit for a family's wall. The filter is a list of words in `src/sources/quote.ts`; it can't catch everything.
+- **Swedish** is a list in `src/sources/quotes-sv.ts`, since we found no feed: mostly proverbs from Ordspråksboken (1865), picked by hand from [Swedish Wikiquote](https://sv.wikiquote.org/wiki/Svenska_ordspråk) (CC BY-SA). Every one is shown before any comes back, after about five months.
+- `LOCALE` decides the language. It is English when that is neither Swedish nor German.
+
 ## From agents
 
-Notes, lists, the dinner plan and countdowns are not fetched from anywhere. Agents put them there through the API: see [agents.md](agents.md).
+Notes, lists and the dinner plan are not fetched from anywhere. Agents put them there through the API: see [agents.md](agents.md). A countdown has its date in the layout, or gets it from agents the same way.
 
 ## Calendars: iCalendar feeds
 

@@ -36,7 +36,10 @@ const cramped = {
     { height: 130, widgets: [{ type: "hours", icons: true }] },
     { height: "fill", widgets: [{ type: "people" }] },
     { height: 120, widgets: [{ type: "upcoming" }, { type: "notes" }, { type: "list" }] },
-    { height: 120, widgets: [{ type: "meals" }, { type: "electricity" }, { type: "text", text: long }, { type: "space" }] },
+    {
+      height: 120,
+      widgets: [{ type: "meals" }, { type: "electricity" }, { type: "text", text: long }, { type: "quote" }, { type: "space" }],
+    },
   ],
 };
 

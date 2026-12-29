@@ -1,4 +1,5 @@
 import { align, capitalize, defineWidget, FACTS_H, Facts, Label, temp, tight } from "../kit";
+import { DEGREE_ROOM } from "../render/fonts";
 import { condition } from "../render/i18n";
 import { weatherIconUri } from "../render/icons";
 import { precipSummary } from "../render/precip";
@@ -31,10 +32,13 @@ export const weather = defineWidget({
       const room = rect.h - FACTS_H;
       const text = temp(weather.now.temp);
       const size = Math.min(room * 1.12, rect.w / (text.length * 0.56));
+      const edge = options.align === "right" ? -size * DEGREE_ROOM[ctx.font] : 0;
       return (
         <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, alignItems: align }}>
           <div style={{ display: "flex", height: room, alignItems: "flex-end" }}>
-            <div style={{ fontSize: size, fontWeight: 500, lineHeight: 0.9, letterSpacing: tight(size, 0.045, ctx) }}>{text}</div>
+            <div style={{ fontSize: size, fontWeight: 500, lineHeight: 0.9, letterSpacing: tight(size, 0.045, ctx), marginRight: edge }}>
+              {text}
+            </div>
           </div>
           <Facts facts={[said, ...(rain.wet ? falling : range)]} width={rect.w} />
         </div>

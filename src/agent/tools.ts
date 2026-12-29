@@ -103,6 +103,12 @@ async function notInUse(board: Board, ctx: ToolContext): Promise<string | undefi
   return `This layout is for ${describe(board)}. In use now: ${boards.map(describe).join(" and ")}.`;
 }
 
+/** A countdown with a date of its own in the layout shows that one and no other. */
+const countdownShown = (widgets: AnyWidget[]) =>
+  widgets.some((w) => w.type === "countdown" && !w.date)
+    ? undefined
+    : 'Saved, but not drawn: the current layout has no "countdown" widget, or only one with a date of its own. See get_layout.';
+
 /** Apply a change, redraw, and say when the frame will show it and whether the layout shows it at all. */
 async function change(ctx: ToolContext, op: Op, warn?: (widgets: AnyWidget[]) => string | undefined | Promise<string | undefined>) {
   const { result } = await ctx.state.apply(op, today(ctx));
@@ -243,7 +249,7 @@ export const tools: readonly Tool[] = [
     description: "Count down the days to a dated occasion (a holiday, a birthday, a trip). Setting the same title again moves its date.",
     input: z.object({ title: z.string().min(1).max(LIMITS.title), date }).strict(),
     readOnly: false,
-    run: (input, ctx) => change(ctx, { op: "set_countdown", title: input.title, date: input.date }, needs("countdown", "countdowns are")),
+    run: (input, ctx) => change(ctx, { op: "set_countdown", title: input.title, date: input.date }, countdownShown),
   }),
   tool({
     name: "remove_countdown",

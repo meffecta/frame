@@ -124,6 +124,16 @@ describe("tools", () => {
     expect((await state.get()).layouts).toEqual({});
   });
 
+  it("says that a countdown is not drawn where the board counts down to a date of its own", async () => {
+    const { ctx } = world();
+    const rows = (own: object) => ({ rows: [{ height: "fill", widgets: [{ type: "countdown", ...own }] }] });
+    const add = () => callTool("set_countdown", { title: "Sportlov", date: "2027-03-01" }, ctx);
+    expect(await callTool("set_layout", { layout: rows({ date: "2026-12-24" }) }, ctx)).toMatchObject({ ok: true });
+    expect(await add()).toMatchObject({ result: { frame: { warning: expect.stringMatching(/not drawn/) } } });
+    expect(await callTool("set_layout", { layout: rows({}) }, ctx)).toMatchObject({ ok: true });
+    expect(await add()).not.toHaveProperty("result.frame.warning");
+  });
+
   it("keeps a layout for each frame, and looks at all that are in use before it says something is not drawn", async () => {
     const { ctx } = world();
     ctx.boards = async () => [

@@ -150,7 +150,7 @@ describe("large type", () => {
 
   it.each(
     FONTS.flatMap((font) =>
-      [2, 14, -17].flatMap((degrees) => [[font, degrees, "low", 256] as const, [font, degrees, "high", 420] as const]),
+      [2, 7, 14, -17].flatMap((degrees) => [[font, degrees, "low", 256] as const, [font, degrees, "high", 420] as const]),
     ),
   )("is whole at the right edge: %s, %i°, in a %s box", async (font, degrees, _, height) => {
     const layout = {
@@ -171,6 +171,41 @@ describe("large type", () => {
     // A round letter that is cut leaves a long straight edge, a whole one touches the last column with a few pixels at most.
     expect(ink(width - MARGIN - 1)).toBeLessThan(6);
     expect(ink(width - MARGIN)).toBe(0);
+  });
+});
+
+describe("a countdown", () => {
+  const agents = { ...emptyState(), countdowns: [{ id: "x", title: "Sportlov", date: "2026-12-12" }] };
+  // The text is drawn as outlines, so boards are compared instead of read.
+  const svg = async (options: object, countdowns = false) => {
+    const layout = { rows: [{ height: 190, widgets: [{ type: "countdown", ...options }] }] };
+    const r = await renderDashboard(world({ state: new MemoryStateStore(countdowns ? agents : emptyState()) }), { layout });
+    expect(r.layoutProblems).toEqual([]);
+    return r.svg;
+  };
+
+  it("counts to the date in its options, and then to no other", async () => {
+    const own = await svg({ title: "Julafton", date: "2026-12-24" });
+    expect(own).not.toBe(await svg({}));
+    expect(own).not.toBe(await svg({ title: "Julafton", date: "2026-12-25" }));
+    expect(await svg({ title: "Julafton", date: "2026-12-24" }, true)).toBe(own);
+    // Agents' countdown looks just the same as one of its own.
+    expect(await svg({}, true)).toBe(await svg({ title: "Sportlov", date: "2026-12-12" }));
+  });
+
+  it("writes the date out when the occasion has no name", async () => {
+    expect(await svg({ date: "2026-12-24" })).toBe(await svg({ title: "torsdag 24 december", date: "2026-12-24" }));
+  });
+
+  it("shows the day itself, and nothing once it has passed", async () => {
+    const nothing = await svg({});
+    expect(await svg({ title: "Idag", date: "2026-12-09" })).not.toBe(nothing);
+    expect(await svg({ title: "Igår", date: "2026-12-08" }, true)).toBe(nothing);
+  });
+
+  it("takes only real dates", () => {
+    const { problems } = parseLayout({ rows: [{ height: 190, widgets: [{ type: "countdown", date: "2026-02-30" }] }] });
+    expect(problems).toHaveLength(1);
   });
 });
 

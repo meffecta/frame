@@ -74,8 +74,10 @@ Each of these is a widget you place in the editor or in [`layout.json`](layout.j
 | `dayline` | the same 12 hours as a thin line, with the temperature every two hours | MET Norway |
 | `weather`, `forecast` | the temperature now, large; the coming days | MET Norway (yr.no) |
 | `people`, `upcoming` | each person's today and tomorrow; the days after | your iCal calendars |
-| `notes`, `list`, `meals`, `countdown` | reminders, shopping list, dinner plan, days left to an occasion | your agents, through the API |
+| `notes`, `list`, `meals` | reminders, shopping list, dinner plan | your agents, through the API |
+| `countdown` | days left to an occasion | the layout file, or your agents |
 | `electricity` | today's spot price per hour, cheap hours in green | [Elpriset just nu.se](https://www.elprisetjustnu.se) |
+| `quote` | a new quote every day, in German, Swedish or English after `LOCALE` | [Zitat-Service](https://www.zitat-service.de), and a list of our own in Swedish |
 | `text` | a fixed line | the layout file |
 | `space` | nothing, so that the photo shows | |
 

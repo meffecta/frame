@@ -103,7 +103,7 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
 - **Node tests don't run the Durable Object.** After touching `src/worker/` or `src/index.ts`, try it in `pnpm dev`.
 - **MCP**: `src/agent/mcp.ts` answers both the 2025-11-25 handshake and the stateless 2026-07-28 revision. `test/mcp-client.test.ts` runs the official client library against it in-process (2025-11-25); the stateless revision has unit tests only, and Grok is untried. Don't claim a client works that hasn't been tried; `docs/agents.md` lists what has.
 - **satori is pinned to 0.32.0.** Newer versions compile harfbuzz wasm at runtime, which Workers forbid (vercel/satori#931). After any satori/resvg bump, verify in `pnpm dev` with `/preview.png?fresh=1`; Node tests won't catch it.
-- Wasm and fonts (Jost and Inter, 300–700) are static module imports in `src/worker/assets.ts` (wrangler `rules`), but read from disk in `scripts/node-assets.ts`. Keep the two in sync.
+- Wasm and fonts (Inter, Jost and Bitter, 300–700) are static module imports in `src/worker/assets.ts` (wrangler `rules`), but read from disk in `scripts/node-assets.ts`. Keep the two in sync.
 - ical.js registers `VTIMEZONE`s globally per isolate. That's fine for one household.
 - BSD `sed` has no `\b`. Prefer `perl -pi` or an editor for renames. A missed rename of `escape` once fell through silently to the global `escape()`.
 - met.no blocks requests without an identifying User-Agent (`MET_USER_AGENT`), and its terms require honouring `Expires`. Don't hammer it from tests; use the fixture.

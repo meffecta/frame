@@ -6,8 +6,11 @@ import { almanac } from "../src/sources/almanac";
 import { buildAgenda, calendar } from "../src/sources/calendar";
 import { collect } from "../src/sources/collect";
 import { electricity } from "../src/sources/electricity";
+import { quote, swedish } from "../src/sources/quote";
+import { PROVERBS, QUOTES } from "../src/sources/quotes-sv";
 import { type MetResponse, summarize, weather } from "../src/sources/weather";
 import { MemoryStore } from "../src/store";
+import { addDays } from "../src/time";
 
 const config = parseConfig(FIXTURE_CONFIG);
 const tz = config.timezone;
@@ -170,5 +173,60 @@ describe("collect", () => {
     expect(r.get("calendar")!.status).toEqual({ state: "off", reason: "set CALENDARS" });
     const anonymous = { ...bare, config: parseConfig({ ...FIXTURE_CONFIG, MET_USER_AGENT: " " }) };
     expect((await collect([weather()], anonymous)).get("weather")!.status).toEqual({ state: "off", reason: "set MET_USER_AGENT" });
+  });
+});
+
+describe("quote of the day", () => {
+  const answer = (quote: string, authorName = "Seneca", authorId = 7) => Response.json({ quote, authorName, authorId });
+
+  const speaking = (LOCALE: string) => parseConfig({ ...FIXTURE_CONFIG, LOCALE });
+  const english = speaking("en-GB");
+
+  it("comes in the board's language, and in English when there is none in it", async () => {
+    expect(await load(quote())).toMatchObject({ language: "sv" });
+    expect(await load(quote(), { config: speaking("de-DE") })).toMatchObject({ language: "de", author: "Dante Alighieri" });
+    expect(await load(quote(), { config: speaking("nb-NO") })).toMatchObject({ language: "en" });
+  });
+
+  it("is fetched once a day", async () => {
+    let calls = 0;
+    const over = { store: new MemoryStore(), fetch: (async () => answer(`Quote ${++calls}.`)) as typeof fetch };
+    const at = (time: string) => load(quote(), { config: english, ...over, now: new Date(time) });
+    expect((await at("2026-12-09T08:00:00Z")).text).toBe("Quote 1.");
+    expect((await at("2026-12-09T20:00:00Z")).text).toBe("Quote 1.");
+    expect((await at("2026-12-09T23:30:00Z")).text).toBe("Quote 2."); // past midnight in Stockholm
+  });
+
+  it("passes over what is long, by nobody in particular, not in the typefaces or not for children", async () => {
+    const answers = [
+      answer("We are fucking going."),
+      answer("So ein Scheiß."),
+      answer("x".repeat(200)),
+      answer("A saying.", "Unknown", 0),
+      answer("Short.", "Stanisław Lec"),
+      answer(' "Good\n one." '),
+    ];
+    const got = await load(quote(), { config: english, fetch: (async () => answers.shift()!) as typeof fetch });
+    expect(got.text).toBe("Good one.");
+  });
+
+  it("has nothing against words that only look bad", async () => {
+    for (const text of ["Class is a passing thing.", "The assassin passed.", "Dickens wrote it."]) {
+      expect((await load(quote(), { config: english, fetch: (async () => answer(text)) as typeof fetch })).text).toBe(text);
+    }
+  });
+
+  it("gives up after a few tries", async () => {
+    let calls = 0;
+    const never = (async () => answer("x".repeat(200 + calls++))) as typeof fetch;
+    await expect(load(quote(), { config: english, fetch: never })).rejects.toThrow("no short quote");
+    expect(calls).toBeLessThan(10);
+  });
+
+  it("goes through every Swedish one before any comes back", () => {
+    const n = PROVERBS.length + QUOTES.length;
+    const days = Array.from({ length: n }, (_, i) => swedish(addDays("2026-12-09", i)).text);
+    expect(new Set(days).size).toBe(n);
+    for (const text of days) expect(text.length).toBeLessThanOrEqual(160);
   });
 });

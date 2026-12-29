@@ -29,9 +29,9 @@
       "properties": {
         "font": {
           "default": "Inter",
-          "description": "Inter is neutral. Jost is geometric, in the Futura tradition.",
+          "description": "Inter is neutral. Jost is geometric, in the Futura tradition. Bitter has sturdy serifs.",
           "type": "string",
-          "enum": ["Inter", "Jost"]
+          "enum": ["Inter", "Jost", "Bitter"]
         },
         "accent": {
           "default": "red",
@@ -522,9 +522,22 @@
                       "type": "string",
                       "const": "countdown"
                     },
+                    "title": {
+                      "description": "What happens that day. Without it, the date is written out.",
+                      "title": "Occasion",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "date": {
+                      "description": "The day to count down to.",
+                      "title": "Date",
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
                     "max": {
                       "default": 1,
-                      "description": "How many countdowns: the nearest one large, the rest as lines under it.",
+                      "description": "How many of those set through the API, when no date is chosen: the nearest one large, the rest as lines under it.",
                       "title": "At most",
                       "type": "integer",
                       "minimum": 1,
@@ -551,7 +564,7 @@
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "Days left to the next dated occasion set through the API."
+                  "description": "Days left to a date you choose. Without a date: to the next occasions set through the API."
                 },
                 {
                   "type": "object",
@@ -588,6 +601,43 @@
                   "required": ["type"],
                   "additionalProperties": false,
                   "description": "Today's electricity spot price per hour, with the cheapest hours in green. Needs ELECTRICITY_AREA."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "quote"
+                    },
+                    "align": {
+                      "default": "left",
+                      "description": "Where the text sits in its box.",
+                      "title": "Alignment",
+                      "type": "string",
+                      "enum": ["left", "center", "right"]
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "A quote and who said it, a new one every day, as large as the box allows. Follows LOCALE: German, Swedish (mostly proverbs), or else English."
                 },
                 {
                   "type": "object",

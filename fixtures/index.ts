@@ -44,6 +44,9 @@ export const fixtureFetch: typeof fetch = async (input) => {
   if (url.hostname === "www.elprisetjustnu.se" && url.pathname.endsWith("/2026/12-09_SE3.json")) {
     return new Response(fixtureFile("electricity-2026-12-09.json"), { headers: { "Content-Type": "application/json" } });
   }
+  if (url.hostname === "api.zitat-service.de") {
+    return Response.json(JSON.parse(fixtureFile("quote.json"))[url.searchParams.get("language") ?? "de"]);
+  }
   if (url.hostname === "fixture.invalid") {
     try {
       return new Response(fixtureFile(url.pathname.slice(1)), { headers: { "Content-Type": "text/calendar" } });

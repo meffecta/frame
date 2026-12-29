@@ -32,7 +32,10 @@ export const Row = z
 
 export const Theme = z
   .object({
-    font: z.enum(FONTS).default("Inter").describe("Inter is neutral. Jost is geometric, in the Futura tradition."),
+    font: z
+      .enum(FONTS)
+      .default("Inter")
+      .describe("Inter is neutral. Jost is geometric, in the Futura tradition. Bitter has sturdy serifs."),
     accent: colour.default("red").describe("Colour for emphasis, such as the countdown."),
   })
   .strict();

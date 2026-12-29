@@ -16,6 +16,7 @@ export interface Prop {
   minLength?: number;
   maxLength?: number;
   pattern?: string;
+  format?: string;
 }
 export interface WidgetSchema {
   description: string;

@@ -235,13 +235,13 @@ Data: from agents, through the API.
 
 ### `countdown`
 
-Days left to the next dated occasion set through the API.
-
-Data: from agents, through the API.
+Days left to a date you choose. Without a date: to the next occasions set through the API.
 
 | option | values | default | |
 |---|---|---|---|
-| `max` | number, 1–4 | `1` | How many countdowns: the nearest one large, the rest as lines under it. |
+| `title` | text, up to 40 characters |  | What happens that day. Without it, the date is written out. |
+| `date` | date, like `"2026-12-24"` |  | The day to count down to. |
+| `max` | number, 1–4 | `1` | How many of those set through the API, when no date is chosen: the nearest one large, the rest as lines under it. |
 
 ### `electricity`
 
@@ -252,6 +252,16 @@ Data: electricity (set `ELECTRICITY_AREA`).
 | option | values | default | |
 |---|---|---|---|
 | `title` | text, up to 40 characters |  | Heading. Defaults to 'Elpris' / 'Electricity'. |
+
+### `quote`
+
+A quote and who said it, a new one every day, as large as the box allows. Follows LOCALE: German, Swedish (mostly proverbs), or else English.
+
+Data: quote of the day.
+
+| option | values | default | |
+|---|---|---|---|
+| `align` | `"left"` `"center"` `"right"` | `"left"` | Where the text sits in its box. |
 
 ### `text`
 

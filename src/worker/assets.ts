@@ -1,3 +1,8 @@
+import bitter300 from "@fontsource/bitter/files/bitter-latin-300-normal.woff";
+import bitter400 from "@fontsource/bitter/files/bitter-latin-400-normal.woff";
+import bitter500 from "@fontsource/bitter/files/bitter-latin-500-normal.woff";
+import bitter600 from "@fontsource/bitter/files/bitter-latin-600-normal.woff";
+import bitter700 from "@fontsource/bitter/files/bitter-latin-700-normal.woff";
 import inter300 from "@fontsource/inter/files/inter-latin-300-normal.woff";
 import inter400 from "@fontsource/inter/files/inter-latin-400-normal.woff";
 import inter500 from "@fontsource/inter/files/inter-latin-500-normal.woff";
@@ -30,5 +35,10 @@ export const workerAssets: RenderAssets = {
     { name: "Inter", weight: 500, data: inter500 },
     { name: "Inter", weight: 600, data: inter600 },
     { name: "Inter", weight: 700, data: inter700 },
+    { name: "Bitter", weight: 300, data: bitter300 },
+    { name: "Bitter", weight: 400, data: bitter400 },
+    { name: "Bitter", weight: 500, data: bitter500 },
+    { name: "Bitter", weight: 600, data: bitter600 },
+    { name: "Bitter", weight: 700, data: bitter700 },
   ],
 };

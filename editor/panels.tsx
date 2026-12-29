@@ -173,6 +173,21 @@ function Option({ name, prop, value, onChange }: { name: string; prop: Prop; val
       />
     );
   }
+  if (prop.format === "date") {
+    return (
+      <Field label={label} help={prop.description}>
+        {(id) => (
+          <input
+            id={id}
+            type="date"
+            max="9999-12-31"
+            value={String(value ?? "")}
+            onInput={(e) => onChange(e.currentTarget.value || undefined)}
+          />
+        )}
+      </Field>
+    );
+  }
   return (
     <Field label={label} help={prop.description}>
       {(id) => (
