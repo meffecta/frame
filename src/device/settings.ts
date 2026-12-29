@@ -19,6 +19,9 @@ export interface RawFrameSettings {
   AUTO_ROTATION?: string;
 }
 
+/** The login opens the family's calendar and photos to anyone who has the address, so it may not be easy to guess. */
+export const MIN_PASSWORD_LENGTH = 12;
+
 /** A frame that is given a wrong address can only be reached over Bluetooth, so what is not valid is left out. */
 export function parseFrameSettings(raw: RawFrameSettings, problems: string[]): FrameSettings {
   const settings: FrameSettings = {};
@@ -34,6 +37,7 @@ export function parseFrameSettings(raw: RawFrameSettings, problems: string[]): F
   const password = raw.FRAME_NEW_PASSWORD;
   if (password) {
     if (password.length > MAX_SETTING_LENGTH) problems.push(`FRAME_NEW_PASSWORD is longer than ${MAX_SETTING_LENGTH} characters`);
+    else if (password.length < MIN_PASSWORD_LENGTH) problems.push(`FRAME_NEW_PASSWORD is shorter than ${MIN_PASSWORD_LENGTH} characters`);
     else settings.httpAuthPassword = password;
   }
 

@@ -6,7 +6,7 @@ import { Code } from "../src/device/spec";
 import { keysOf, refresh, renderDashboard } from "../src/pipeline";
 import { MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
-import { checkAuth, passwordUsed } from "../src/worker/auth";
+import { checkAuth, checkHttps, passwordUsed } from "../src/worker/auth";
 
 const assets = loadNodeAssets();
 const config = parseConfig(FIXTURE_CONFIG);
@@ -71,33 +71,56 @@ describe("refresh", () => {
 
 describe("checkAuth", () => {
   const req = (auth?: string) => new Request("https://x/frame.bmp", { headers: auth ? { Authorization: auth } : {} });
-  const withAuth = parseConfig({ FRAME_USER: "frame", FRAME_PASSWORD: "s3cret" });
+  const withAuth = parseConfig({ FRAME_USER: "frame", FRAME_PASSWORD: "s3cret-enough" });
 
   it("refuses to serve anything when no password is configured", () => {
     expect(checkAuth(req(), parseConfig({}))?.status).toBe(503);
+  });
+  it("takes no password shorter than 12 characters", () => {
+    const at = (password: string) => {
+      const short = parseConfig({ TIMEZONE: "UTC", FRAME_PASSWORD: password });
+      return [checkAuth(req(`Basic ${btoa(`frame:${password}`)}`), short)?.status, short.problems.length];
+    };
+    expect(at("elevenchars")).toEqual([503, 1]);
+    expect(at("twelve-chars")).toEqual([undefined, 0]);
   });
   it("challenges missing or wrong credentials", () => {
     expect(checkAuth(req(), withAuth)?.status).toBe(401);
     expect(checkAuth(req(`Basic ${btoa("frame:nope")}`), withAuth)?.status).toBe(401);
   });
   it("accepts the right credentials", () => {
-    expect(checkAuth(req(`Basic ${btoa("frame:s3cret")}`), withAuth)).toBeUndefined();
+    expect(checkAuth(req(`Basic ${btoa("frame:s3cret-enough")}`), withAuth)).toBeUndefined();
   });
 
   it("accepts the old and the new password while the frame is changing over, and tells them apart", () => {
-    const both = parseConfig({ FRAME_USER: "frame", FRAME_PASSWORD: "s3cret", FRAME_NEW_PASSWORD: "n3w" });
-    const old = req(`Basic ${btoa("frame:s3cret")}`);
-    const changed = req(`Basic ${btoa("frame:n3w")}`);
+    const both = parseConfig({ FRAME_USER: "frame", FRAME_PASSWORD: "s3cret-enough", FRAME_NEW_PASSWORD: "n3w-and-long" });
+    const old = req(`Basic ${btoa("frame:s3cret-enough")}`);
+    const changed = req(`Basic ${btoa("frame:n3w-and-long")}`);
     expect(checkAuth(old, both)).toBeUndefined();
     expect(checkAuth(changed, both)).toBeUndefined();
     expect(passwordUsed(old, both)).toBe("current");
     expect(passwordUsed(changed, both)).toBe("new");
-    expect(checkAuth(req(`Basic ${btoa("other:n3w")}`), both)?.status).toBe(401);
+    expect(checkAuth(req(`Basic ${btoa("other:n3w-and-long")}`), both)?.status).toBe(401);
     expect(checkAuth(changed, withAuth)?.status).toBe(401);
   });
 
   it("stays shut when only the new password is set", () => {
-    const onlyNew = parseConfig({ FRAME_NEW_PASSWORD: "n3w" });
-    expect(checkAuth(req(`Basic ${btoa("frame:n3w")}`), onlyNew)?.status).toBe(503);
+    const onlyNew = parseConfig({ FRAME_NEW_PASSWORD: "n3w-and-long" });
+    expect(checkAuth(req(`Basic ${btoa("frame:n3w-and-long")}`), onlyNew)?.status).toBe(503);
+  });
+});
+
+describe("checkHttps", () => {
+  const at = (url: string, method = "GET") => checkHttps(new Request(url, { method }));
+
+  it("sends http to https before anyone is asked for a password", () => {
+    const r = at("http://frame.example.workers.dev/preview.png?frame=7")!;
+    expect([r.status, r.headers.get("Location")]).toEqual([301, "https://frame.example.workers.dev/preview.png?frame=7"]);
+    expect(at("http://frame.example.workers.dev/api/tools/add_note", "POST")?.status).toBe(403);
+  });
+  it("leaves https and the developer's own computer alone", () => {
+    for (const url of ["https://frame.example/", "http://localhost:8787/", "http://127.0.0.1:8787/", "http://[::1]:8787/"]) {
+      expect(at(url), url).toBeUndefined();
+    }
   });
 });

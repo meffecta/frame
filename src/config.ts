@@ -1,5 +1,5 @@
 import { parseHHMM } from "./device/schedule";
-import { type FrameSettings, parseFrameSettings, type RawFrameSettings } from "./device/settings";
+import { type FrameSettings, MIN_PASSWORD_LENGTH, parseFrameSettings, type RawFrameSettings } from "./device/settings";
 import type { ColorName } from "./device/spec";
 import { COLOR_NAMES } from "./device/spec";
 
@@ -95,7 +95,7 @@ export function parseConfig(raw: RawConfig | (RawConfig & Record<string, string>
     const url = parts.at(-1) ?? "";
     const name = parts.length >= 2 ? parts[0] : `Calendar ${i + 1}`;
     const color = (parts.length >= 3 ? parts[1] : "black") as ColorName;
-    if (!/^https?:\/\//.test(url)) {
+    if (!/^https?:\/\//.test(url) || !URL.canParse(url)) {
       problems.push(`CALENDARS entry ${i + 1} has no http(s) URL`);
       continue;
     }
@@ -122,8 +122,11 @@ export function parseConfig(raw: RawConfig | (RawConfig & Record<string, string>
   }
 
   const frameSettings = parseFrameSettings(raw, problems);
+  if (raw.FRAME_PASSWORD && raw.FRAME_PASSWORD.length < MIN_PASSWORD_LENGTH) {
+    problems.push(`FRAME_PASSWORD is shorter than ${MIN_PASSWORD_LENGTH} characters`);
+  }
   const auth =
-    raw.FRAME_PASSWORD && raw.FRAME_PASSWORD.length > 0
+    raw.FRAME_PASSWORD && raw.FRAME_PASSWORD.length >= MIN_PASSWORD_LENGTH
       ? { user: raw.FRAME_USER?.trim() || "frame", password: raw.FRAME_PASSWORD, newPassword: frameSettings.httpAuthPassword }
       : undefined;
 

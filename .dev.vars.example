@@ -34,7 +34,8 @@ PEOPLE=Alva|red; Noah|blue; Sam|green; Maja|yellow
 CALENDARS=
 CALENDAR_DAYS=7
 
-# Basic auth the frame uses for its image URL (also for /preview.png in a browser).
+# Basic auth the frame uses for its image URL (also for /preview.png and /editor in a browser).
+# At least 12 characters, e.g. `openssl rand -base64 18`: it is all that keeps others out.
 FRAME_USER=frame
 FRAME_PASSWORD=
 

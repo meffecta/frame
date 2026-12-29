@@ -3,7 +3,7 @@ import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch, fixtureFile } from "../fixtu
 import { parseConfig } from "../src/config";
 import type { SourceRequest } from "../src/kit/source";
 import { almanac } from "../src/sources/almanac";
-import { buildAgenda, calendar } from "../src/sources/calendar";
+import { buildAgenda, calendar, expandIcs } from "../src/sources/calendar";
 import { collect } from "../src/sources/collect";
 import { electricity } from "../src/sources/electricity";
 import { quote, swedish } from "../src/sources/quote";
@@ -90,6 +90,75 @@ describe("calendar", () => {
     const r = await load(calendar(), { config: broken });
     expect(r.events.length).toBeGreaterThan(0);
     expect(r.warnings).toEqual(["Borta: HTTP 404"]);
+  });
+
+  it("never says the address of a calendar, whatever goes wrong", async () => {
+    const secret = "https://calendar.example/private-SECRET/basic.ics";
+    const failing =
+      (what: () => Response): typeof fetch =>
+      async (...a) =>
+        String(a[0]) === secret ? what() : fixtureFetch(...a);
+    const both = parseConfig({ ...FIXTURE_CONFIG, CALENDARS: `${FIXTURE_CONFIG.CALENDARS}; Hemlig|green|${secret}` });
+    const refused = failing(() => {
+      throw new TypeError(`Failed to parse URL from ${secret}`);
+    });
+    expect((await load(calendar(), { config: both, fetch: refused })).warnings).toEqual(["Hemlig: no answer"]);
+    const page = failing(() => new Response(`<html>${secret}</html>`));
+    expect((await load(calendar(), { config: both, fetch: page })).warnings).toEqual(["Hemlig: not a calendar"]);
+    const { calendars, problems } = parseConfig({
+      TIMEZONE: "UTC",
+      CALENDARS: "Hemlig|green|https://calendar.example:99999/private-SECRET",
+    });
+    expect(calendars).toEqual([]);
+    expect(problems.join()).not.toMatch(/SECRET/);
+  });
+});
+
+describe("a calendar that somebody else has written in", () => {
+  const event = (uid: string, ...lines: string[]) =>
+    ["BEGIN:VEVENT", `UID:${uid}`, "DURATION:PT1H", `SUMMARY:${uid}`, ...lines, "END:VEVENT"].join("\r\n");
+  const feed = (...events: string[]) => ["BEGIN:VCALENDAR", "VERSION:2.0", ...events, "END:VCALENDAR", ""].join("\r\n");
+  const from = Date.parse("2026-12-09T00:00:00Z");
+  const expand = (...events: string[]) =>
+    expandIcs(feed(...events), { name: "Familj", color: "black", url: "" }, from, from + 7 * 86_400_000, "Europe/Stockholm");
+  const GOOD = [event("Simskola", "DTSTART:20261209T160000Z"), event("Frukost", "DTSTART:20150101T060000Z", "RRULE:FREQ=DAILY")];
+  const titles = (events: { title: string }[]) => [...new Set(events.map((e) => e.title))].sort();
+
+  it.each([
+    "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30",
+    "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30;UNTIL=20270101T000000Z",
+    "FREQ=HOURLY;BYMONTH=2;BYMONTHDAY=30",
+    "FREQ=MINUTELY;BYMONTH=2;BYMONTHDAY=31",
+    "FREQ=SECONDLY;BYMONTH=4;BYMONTHDAY=31",
+    "FREQ=DAILY;BYMONTH=13",
+    "FREQ=WEEKLY;BYMONTHDAY=1",
+    "FREQ=MONTHLY;BYDAY=9MO",
+  ])("leaves out an event that repeats on impossible dates, and only that one: %s", (rule) => {
+    const r = expand(GOOD[0], event("Omöjlig", "DTSTART:20260101T080000Z", `RRULE:${rule}`), GOOD[1]);
+    expect(titles(r.events)).toEqual(["Frukost", "Simskola"]);
+    expect(r.events).toHaveLength(8);
+    expect(r.skipped).toBe(1);
+  });
+
+  it("leaves out an event without a date", () => {
+    expect(expand(event("Tom"), ...GOOD)).toMatchObject({ skipped: 1, events: { length: 8 } });
+  });
+
+  it("does not let one event fill the board", () => {
+    const { events } = expand(event("Jämt", "DTSTART:20261209T000000Z", "RRULE:FREQ=SECONDLY"), ...GOOD);
+    expect(events.filter((e) => e.title === "Jämt")).toHaveLength(100);
+    expect(titles(events)).toEqual(["Frukost", "Jämt", "Simskola"]);
+  });
+
+  it("gives up in time on a feed that is full of them", () => {
+    const many = Array.from({ length: 300 }, (_, i) =>
+      event(`x${i}`, "DTSTART:20260101T080000Z", "RRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30"),
+    );
+    const started = performance.now();
+    const { events, skipped } = expand(GOOD[1], ...many);
+    expect(events).toHaveLength(7);
+    expect(skipped).toBe(300);
+    expect(performance.now() - started).toBeLessThan(10_000);
   });
 });
 

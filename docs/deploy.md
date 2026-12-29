@@ -60,7 +60,7 @@ Fill in `.dev.vars`. Every setting is explained in the file. The minimum is:
 | `MET_USER_AGENT` | `familyframe/1.0 you@example.com`. met.no requires contact info |
 | `CALENDARS` | `Familj\|black\|https://calendar.google.com/calendar/ical/…/basic.ics` |
 | `PEOPLE` | `Alva\|red; Noah\|blue; Sam\|green; Maja\|yellow` |
-| `FRAME_PASSWORD` | a long random string: `openssl rand -base64 18` |
+| `FRAME_PASSWORD` | a long random string, at least 12 characters: `openssl rand -base64 18` |
 
 Optional: `API_TOKEN` (`openssl rand -hex 24`) lets your assistant bots update the frame, see [agents.md](agents.md). `ELECTRICITY_AREA` (`SE1`–`SE4`) feeds the electricity widget.
 
@@ -160,7 +160,7 @@ git pull && pnpm install && pnpm check && pnpm deploy
 
 | symptom | cause |
 |---|---|
-| `503 FRAME_PASSWORD is not set` | secrets not uploaded yet: `pnpm cf secret bulk .dev.vars` |
+| `503 FRAME_PASSWORD is not set, or shorter than 12 characters` | secrets not uploaded yet: `pnpm cf secret bulk .dev.vars`. Or the password is too short |
 | `401` on the frame | the HTTP user/password in the frame's settings doesn't match |
 | the frame ignores a changed setting | `/status` → `settingsLastRead` under the frame. `null` means the frame has no settings JSON URL, or it is on another server than the image |
 | footer "Kalender otillgänglig" | the calendar URL fails. Check it with `curl -I '<url>'`; a 404 means the calendar isn't public, so use the secret address |

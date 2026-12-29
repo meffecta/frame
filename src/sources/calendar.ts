@@ -41,29 +41,107 @@ export const calendar = defineSource({
 
     const results = await Promise.allSettled(
       config.calendars.map(async (cal) => {
-        const res = await fetch(cal.url, { headers: { Accept: "text/calendar" } });
+        // What fetch says about a failure can hold the address, which is a secret, and the message ends up on the wall.
+        const res = await fetch(cal.url, { headers: { Accept: "text/calendar" } }).catch(() => {
+          throw new Error(`${cal.name}: no answer`);
+        });
         if (!res.ok) throw new Error(`${cal.name}: HTTP ${res.status}`);
-        return expandIcs(await res.text(), cal, from, to, config.timezone);
+        return { name: cal.name, ...expandIcs(await res.text(), cal, from, to, config.timezone) };
       }),
     );
     const events: CalendarEvent[] = [];
     const warnings: string[] = [];
     for (const r of results) {
-      if (r.status === "fulfilled") events.push(...r.value);
-      else warnings.push(String((r.reason as Error)?.message ?? r.reason));
+      if (r.status === "rejected") {
+        warnings.push(String((r.reason as Error)?.message ?? r.reason));
+        continue;
+      }
+      for (const event of r.value.events) events.push(event);
+      if (r.value.skipped > 0) warnings.push(`${r.value.name}: left out ${r.value.skipped} unreadable`);
     }
-    if (warnings.length === results.length) throw new Error(warnings.join("; "));
+    if (results.every((r) => r.status === "rejected")) throw new Error(warnings.join("; "));
     events.sort(compareEvents(config.timezone));
     return { events, warnings };
   },
   warnings: (data) => data.warnings,
 });
 
-const MAX_OCCURRENCES_SCANNED = 20_000;
+/*
+ * Anyone who can get an event into a calendar writes part of a feed, so no
+ * event may take the others down with it, or keep the board busy for ever.
+ */
 
-/** Expand one .ics feed into concrete events overlapping [fromMs, toMs). */
-export function expandIcs(ics: string, cal: CalendarConfig, fromMs: number, toMs: number, tz: string): CalendarEvent[] {
-  const root = new ICAL.Component(ICAL.parse(ics));
+const MAX_OCCURRENCES_SCANNED = 20_000;
+/** Occurrences of one event on the board: a month of three a day. */
+const MAX_OCCURRENCES = 100;
+/** How far ical.js may look for the dates of one event, and of a whole feed. A daily event takes a few steps a day. */
+const STEPS_EVENT = 200_000;
+const STEPS_FEED = 2_000_000;
+
+/**
+ * ical.js looks for the next date of a repeating event until it finds one, and
+ * for "every day that is 30 February" that is for ever. Every step it takes
+ * goes through one of these methods, so they count. By steps and not by the
+ * clock, which stands still on Workers while code runs.
+ */
+let stepsLeft = 0;
+const iterator = ICAL.RecurIterator.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+for (const name of ["check_contracting_rules", "increment_generic", "increment_monthday", "increment_month", "increment_year"]) {
+  const step = iterator[name];
+  iterator[name] = function (...args) {
+    if (--stepsLeft < 0) throw new Error("repeats on dates that cannot be found");
+    return step.apply(this, args);
+  };
+}
+
+/** The feed without the events that ical.js cannot read, which otherwise refuses all of it. */
+function parse(ics: string, cal: CalendarConfig): { root: ICAL.Component; skipped: number } {
+  let skipped = 0;
+  const read = (text: string) => new ICAL.Component(ICAL.parse(text));
+  try {
+    return { root: read(ics), skipped };
+  } catch {}
+  const readable = ics.replace(/^BEGIN:VEVENT[ \t]*\r?\n[\s\S]*?^END:VEVENT[ \t]*(\r?\n|$)/gim, (event) => {
+    try {
+      read(`BEGIN:VCALENDAR\r\n${event}\r\nEND:VCALENDAR`);
+      return event;
+    } catch {
+      skipped++;
+      return "";
+    }
+  });
+  try {
+    return { root: read(readable), skipped };
+  } catch {
+    throw new Error(`${cal.name}: not a calendar`); // ical.js would quote the line it stopped at
+  }
+}
+
+/** Expand one .ics feed into concrete events overlapping [fromMs, toMs), and count the events that could not be read. */
+export function expandIcs(
+  ics: string,
+  cal: CalendarConfig,
+  fromMs: number,
+  toMs: number,
+  tz: string,
+): { events: CalendarEvent[]; skipped: number } {
+  const parsed = parse(ics, cal);
+  const { root } = parsed;
+  let { skipped } = parsed;
+  let feedLeft = STEPS_FEED;
+  /** Everything about one event, or nothing of it. */
+  const attempt = (read: () => void) => {
+    const before = out.length;
+    const allowed = Math.min(STEPS_EVENT, feedLeft);
+    stepsLeft = allowed;
+    try {
+      read();
+    } catch {
+      out.length = before;
+      skipped++;
+    }
+    feedLeft -= allowed - Math.max(0, stepsLeft);
+  };
   for (const vtz of root.getAllSubcomponents("vtimezone")) {
     const tzid = vtz.getFirstPropertyValue("tzid");
     if (typeof tzid === "string" && !ICAL.TimezoneService.has(tzid)) ICAL.TimezoneService.register(vtz);
@@ -89,30 +167,36 @@ export function expandIcs(ics: string, cal: CalendarConfig, fromMs: number, toMs
   };
 
   for (const [uid, master] of masters) {
-    const event = new ICAL.Event(master, { exceptions: exceptions.get(uid) ?? [] });
+    const moved = exceptions.get(uid) ?? [];
     exceptions.delete(uid);
-    if (!event.isRecurring()) {
-      emit(event, event.startDate, event.endDate);
-      continue;
-    }
-    const it = event.iterator();
-    for (let n = 0; n < MAX_OCCURRENCES_SCANNED; n++) {
-      const next = it.next();
-      if (!next) break;
-      const details = event.getOccurrenceDetails(next);
-      // An exception can move an occurrence; stop on the series' own time, not the moved one.
-      if (instant(next, tz) >= toMs && instant(details.startDate, tz) >= toMs) break;
-      emit(details.item, details.startDate, details.endDate);
-    }
+    attempt(() => {
+      const event = new ICAL.Event(master, { exceptions: moved });
+      if (!event.isRecurring()) {
+        emit(event, event.startDate, event.endDate);
+        return;
+      }
+      const first = out.length;
+      const it = event.iterator();
+      for (let n = 0; n < MAX_OCCURRENCES_SCANNED && out.length - first < MAX_OCCURRENCES; n++) {
+        const next = it.next();
+        if (!next) break;
+        const details = event.getOccurrenceDetails(next);
+        // An exception can move an occurrence; stop on the series' own time, not the moved one.
+        if (instant(next, tz) >= toMs && instant(details.startDate, tz) >= toMs) break;
+        emit(details.item, details.startDate, details.endDate);
+      }
+    });
   }
   // Exceptions whose master is not in the feed: show them as standalone events.
   for (const list of exceptions.values()) {
     for (const ve of list) {
-      const e = new ICAL.Event(ve);
-      emit(e, e.startDate, e.endDate);
+      attempt(() => {
+        const e = new ICAL.Event(ve);
+        emit(e, e.startDate, e.endDate);
+      });
     }
   }
-  return out;
+  return { events: out, skipped };
 }
 
 function toEvent(item: ICAL.Event, start: ICAL.Time, end: ICAL.Time | null, cal: CalendarConfig, tz: string): CalendarEvent {

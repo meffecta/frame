@@ -5,3 +5,8 @@ minimumReleaseAgeExclude:
   - "@cloudflare/workers-utils@0.63.0"
   - miniflare@5.20261207.1
   - wrangler@4.172.1
+auditConfig:
+  ignoreGhsas:
+    # satori before 0.33.5 does not escape styles and <svg> elements. Text from outside is only ever drawn as
+    # outlines (test/renderer.test.ts), and the versions with the fix do not start on Workers: harfbuzzjs.
+    - GHSA-wx4j-mvgx-mqwp

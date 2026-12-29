@@ -88,7 +88,8 @@ async function answer({ source, params, key }: SourceRequest, ctx: CollectContex
     await putJson(ctx.store, lastKey, { data, loadedAt } satisfies Kept, MAX_AGE_S);
     return { source, status: { state: "ok", loadedAt, ms: Date.now() - started }, data };
   } catch (e) {
-    const error = e instanceof Error ? e.message : String(e);
+    // Addresses can hold a key, and this is shown on /status and logged.
+    const error = (e instanceof Error ? e.message : String(e)).replace(/\b[a-z]+:\/\/[^\s"']+/gi, "(address)");
     console.error(`[source:${source.id}] ${error}`);
     const kept = await last(MAX_AGE_S * 1000);
     if (kept) return { source, status: { state: "stale", loadedAt: kept.loadedAt, error }, data: kept.data };

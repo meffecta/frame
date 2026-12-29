@@ -139,13 +139,13 @@ describe("parseFrameSettings", () => {
   it("uses the firmware's names and types", () => {
     const { settings, problems } = parse({
       FRAME_NEW_URL: "https://new.example/frame.bmp",
-      FRAME_NEW_PASSWORD: "n3w",
+      FRAME_NEW_PASSWORD: "n3w-and-long",
       MOTION_WAKEUP: "true",
       AUTO_ROTATION: "False",
     });
     expect(settings).toEqual({
       downloadUrl: "https://new.example/frame.bmp",
-      httpAuthPassword: "n3w",
+      httpAuthPassword: "n3w-and-long",
       motionWakeup: true,
       autoRotation: false,
     });
@@ -158,6 +158,12 @@ describe("parseFrameSettings", () => {
       expect(settings).toEqual({});
       expect(problems).toHaveLength(1);
     }
+  });
+
+  it("never hands out a password that the board would refuse", () => {
+    const { settings, problems } = parse({ FRAME_NEW_PASSWORD: "elevenchars" });
+    expect(settings).toEqual({});
+    expect(problems).toHaveLength(1);
   });
 
   it("says what is wrong without repeating the value: problems are drawn on the image", () => {

@@ -1,5 +1,5 @@
 import { parseConfig } from "./config";
-import { checkAuth, checkBearer } from "./worker/auth";
+import { checkAuth, checkBearer, checkHttps, ONLY_HTTPS } from "./worker/auth";
 import type { Env } from "./worker/frame-do";
 
 export { FrameObject } from "./worker/frame-do";
@@ -10,6 +10,8 @@ export { FrameObject } from "./worker/frame-do";
  */
 export default {
   async fetch(request, env): Promise<Response> {
+    const secure = checkHttps(request);
+    if (secure) return secure;
     const { pathname } = new URL(request.url);
     if (pathname === "/" && (request.method === "GET" || request.method === "HEAD")) {
       return new Response(
@@ -43,6 +45,7 @@ async function editorPage(request: Request, env: Env): Promise<Response> {
   const response = new Response(asset.body, asset);
   response.headers.set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; frame-ancestors 'none'");
   response.headers.set("X-Content-Type-Options", "nosniff");
+  for (const [name, value] of Object.entries(ONLY_HTTPS)) response.headers.set(name, value);
   return response;
 }
 

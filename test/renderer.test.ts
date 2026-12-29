@@ -49,6 +49,38 @@ function drawAsIs(svg: string): Uint8Array {
   return quantize(img.pixels, 1200 * 1600);
 }
 
+describe("text from outside", () => {
+  it("is drawn, and never becomes part of the SVG, in any widget", async () => {
+    const hostile = `</path></svg><script>EVIL</script>"'><image href="https://evil.example/x"/>`;
+    const state: BoardState = {
+      ...emptyState(),
+      notes: [
+        { id: "a", text: hostile },
+        { id: "b", text: hostile, person: "Alva" },
+      ],
+      lists: { shopping: { title: hostile, items: [hostile] } },
+      meals: { "2026-12-09": hostile },
+      countdowns: [{ id: "x", title: hostile, date: "2026-12-24" }],
+    };
+    const fetch: typeof globalThis.fetch = async (...a) => {
+      const res = await fixtureFetch(...a);
+      if (!String(a[0]).endsWith(".ics")) return res;
+      return new Response((await res.text()).replace(/^SUMMARY:.*$/gm, () => `SUMMARY:${hostile.replaceAll(";", "\\;")}`));
+    };
+    const rows = Object.keys(widgets)
+      .filter((type) => type !== "space")
+      .map((type) => ({ height: 88, widgets: [type === "text" ? { type, text: hostile.slice(0, 80) } : { type }] }));
+    const board = (r: typeof rows) => ({ margin: 0, gap: 0, rows: r });
+    const people = { ...config, people: config.people.map((p) => ({ ...p, name: p.name === "Maja" ? hostile : p.name })) };
+    for (const part of [rows.slice(0, 9), rows.slice(9), [{ height: 1400, widgets: [{ type: "people" }] }]]) {
+      const ctx = { config: people, now: FIXTURE_NOW, store: new MemoryStore(), fetch, assets, state: new MemoryStateStore(state) };
+      const { svg, layoutProblems } = await renderDashboard(ctx, { layout: board(part) });
+      expect(layoutProblems).toEqual([]);
+      expect(svg).not.toMatch(/EVIL|evil\.example|<script|<text/);
+    }
+  });
+});
+
 describe("dropMasks", () => {
   it("is tried on every widget below", () => {
     const used = new Set(cramped.rows.flatMap((r) => r.widgets.map((w) => w.type)));

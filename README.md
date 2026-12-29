@@ -60,7 +60,7 @@ The comments in `.dev.vars.example` explain every setting. The important ones:
 | `CALENDARS` | `Name\|colour\|https://…ics`, separated by `;`. Use Google's secret iCal address |
 | `PEOPLE` | `Alva\|red; Noah\|blue`, one row per person. Events are matched by calendar name or by the name in the title |
 | `WAKE_TIMES` | when the frame refreshes, e.g. `06:00,12:00,17:00` |
-| `FRAME_PASSWORD` | Basic auth for the image URL |
+| `FRAME_PASSWORD` | the login for the frame and the editor, at least 12 characters |
 | `API_TOKEN` | optional: bearer token that lets agents update the frame ([docs/agents.md](docs/agents.md)) |
 | `ELECTRICITY_AREA` | optional: `SE1`–`SE4`, for the electricity price widget |
 

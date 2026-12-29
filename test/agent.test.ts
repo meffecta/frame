@@ -310,10 +310,10 @@ describe("checkBearer", () => {
   });
 
   it("accepts only the token, never the frame's Basic password", () => {
-    const withBoth = parseConfig({ ...FIXTURE_CONFIG, API_TOKEN: "0123456789abcdef0123", FRAME_PASSWORD: "framepass" });
+    const withBoth = parseConfig({ ...FIXTURE_CONFIG, API_TOKEN: "0123456789abcdef0123", FRAME_PASSWORD: "frame-password" });
     expect(checkBearer(req(), withBoth)?.status).toBe(401);
-    expect(checkBearer(req(`Basic ${btoa("frame:framepass")}`), withBoth)?.status).toBe(401);
-    expect(checkBearer(req("Bearer framepass"), withBoth)?.status).toBe(401);
+    expect(checkBearer(req(`Basic ${btoa("frame:frame-password")}`), withBoth)?.status).toBe(401);
+    expect(checkBearer(req("Bearer frame-password"), withBoth)?.status).toBe(401);
     expect(checkBearer(req("Bearer 0123456789abcdef0123"), withBoth)).toBeUndefined();
   });
 });

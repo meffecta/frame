@@ -1,4 +1,5 @@
 import type { Config } from "../config";
+import { MIN_PASSWORD_LENGTH } from "../device/settings";
 
 /**
  * HTTP Basic auth. The offline firmware supports it natively (httpAuthUser /
@@ -8,10 +9,29 @@ import type { Config } from "../config";
  */
 export function checkAuth(request: Request, config: Config): Response | undefined {
   if (!config.auth) {
-    return new Response("FRAME_PASSWORD is not set; refusing to serve calendar data without auth.\n", { status: 503 });
+    return new Response(
+      `FRAME_PASSWORD is not set, or shorter than ${MIN_PASSWORD_LENGTH} characters; refusing to serve calendar data.\n`,
+      { status: 503 },
+    );
   }
   if (passwordUsed(request, config)) return undefined;
-  return new Response("Unauthorized\n", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="frame", charset="UTF-8"' } });
+  return new Response("Unauthorized\n", {
+    status: 401,
+    headers: { "WWW-Authenticate": 'Basic realm="frame", charset="UTF-8"', ...ONLY_HTTPS },
+  });
+}
+
+/** Tells a browser never to use http:// for this address again. */
+export const ONLY_HTTPS = { "Strict-Transport-Security": "max-age=31536000" };
+
+/** Over http:// the login can be read on the way, so nobody is asked for one there. Not on the computer it is developed on. */
+export function checkHttps(request: Request): Response | undefined {
+  const url = new URL(request.url);
+  if (url.protocol !== "http:" || /^(localhost|[\d.]+|\[.*\])$|\.local$/.test(url.hostname)) return undefined;
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("Use https\n", { status: 403 });
+  url.protocol = "https:";
+  // The firmware sends its login along on this redirect and no other (docs/device.md).
+  return new Response(null, { status: 301, headers: { Location: url.href } });
 }
 
 /** Which of the passwords a request carries. There are two while FRAME_NEW_PASSWORD is set. */

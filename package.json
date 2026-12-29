@@ -44,7 +44,7 @@
   "cloudflare": {
     "bindings": {
       "FRAME_PASSWORD": {
-        "description": "**Required.** The password your frame and your browser use. Make up a long random one, e.g. `openssl rand -base64 18`."
+        "description": "**Required.** The password your frame and your browser use. At least 12 characters. Make up a long random one, e.g. `openssl rand -base64 18`."
       },
       "FRAME_USER": {
         "description": "The user name that goes with it."
