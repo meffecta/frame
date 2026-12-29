@@ -1,5 +1,6 @@
 import { Color, type ColorName } from "../device/spec";
 import type { RenderContext } from "../render/context";
+import { TIGHTENING } from "../render/fonts";
 import { weatherIconUri } from "../render/icons";
 import type { WeatherDay } from "../sources/weather";
 
@@ -14,6 +15,11 @@ export const HEAD_H = 50;
 export const LINE_H = 46;
 /** Room for "18:00" and the space after it. Times share one column wherever they stand. */
 export const TIME_W = 88;
+
+/** Letter spacing for large type: closer by this share of its size, as far as the typeface allows. */
+export function tight(size: number, by: number, ctx: RenderContext): number {
+  return -size * by * TIGHTENING[ctx.font];
+}
 
 /** Section heading. */
 export function Label({ text, color, height = HEAD_H }: { text: string; color?: string; height?: number }) {

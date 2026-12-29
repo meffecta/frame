@@ -101,13 +101,14 @@ export const people = defineWidget({
           <div style={{ display: "flex", width: dayCol, marginRight: gap }}>
             <Label text={capitalize(rel.format(0, "day"))} />
           </div>
-          <div style={{ display: "flex", width: dayCol, justifyContent: "space-between" }}>
-            <div style={{ display: "flex" }}>
-              <Label text={capitalize(rel.format(1, "day"))} />
-              <div style={{ fontSize: T.small, fontWeight: 400, marginLeft: 12, whiteSpace: "nowrap" }}>{date}</div>
+          <div style={{ display: "flex", width: dayCol, justifyContent: "space-between", alignItems: "center", alignSelf: "flex-start" }}>
+            <div style={{ display: "flex", fontSize: T.small, whiteSpace: "nowrap" }}>
+              <div style={{ fontWeight: 600 }}>{capitalize(rel.format(1, "day"))}</div>
+              <div style={{ fontWeight: 400, marginLeft: 12 }}>{date}</div>
             </div>
             {tomorrowW && dayCol >= 420 ? (
-              <div style={{ display: "flex", height: 40, marginTop: -5 }}>
+              // The icon is higher than the line: it reaches out above and below, so that the text alone sets the height.
+              <div style={{ display: "flex", height: 40, marginTop: -10, marginBottom: -10 }}>
                 <MiniWeather day={tomorrowW} />
               </div>
             ) : null}

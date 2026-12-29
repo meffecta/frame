@@ -1,4 +1,4 @@
-import { capitalize, defineWidget, Empty, Line, T, z } from "../kit";
+import { capitalize, defineWidget, Empty, Line, T, tight, z } from "../kit";
 
 /** Days left to the next occasion, as one large number. */
 export const countdown = defineWidget({
@@ -38,7 +38,16 @@ export const countdown = defineWidget({
       >
         <div style={{ display: "flex", alignItems: "center", height: big }}>
           {days(first.date) > 0 ? (
-            <div style={{ fontSize: big, fontWeight: 500, lineHeight: 1, letterSpacing: -big * 0.05, color: ctx.accent, marginRight: 20 }}>
+            <div
+              style={{
+                fontSize: big,
+                fontWeight: 500,
+                lineHeight: 1,
+                letterSpacing: tight(big, 0.05, ctx),
+                color: ctx.accent,
+                marginRight: 20,
+              }}
+            >
               {String(days(first.date))}
             </div>
           ) : null}

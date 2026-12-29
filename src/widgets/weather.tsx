@@ -1,4 +1,4 @@
-import { align, capitalize, defineWidget, FACTS_H, Facts, Label, temp } from "../kit";
+import { align, capitalize, defineWidget, FACTS_H, Facts, Label, temp, tight } from "../kit";
 import { condition } from "../render/i18n";
 import { weatherIconUri } from "../render/icons";
 import { precipSummary } from "../render/precip";
@@ -34,7 +34,7 @@ export const weather = defineWidget({
       return (
         <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, alignItems: align }}>
           <div style={{ display: "flex", height: room, alignItems: "flex-end" }}>
-            <div style={{ fontSize: size, fontWeight: 500, lineHeight: 0.9, letterSpacing: -size * 0.045 }}>{text}</div>
+            <div style={{ fontSize: size, fontWeight: 500, lineHeight: 0.9, letterSpacing: tight(size, 0.045, ctx) }}>{text}</div>
           </div>
           <Facts facts={[said, ...(rain.wet ? falling : range)]} width={rect.w} />
         </div>
@@ -45,7 +45,9 @@ export const weather = defineWidget({
         {config.location?.name ? <Label text={config.location.name} height={40} /> : null}
         <div style={{ display: "flex", alignItems: "center", height: 200 }}>
           <img alt="" src={weatherIconUri(weather.now.symbol)} width={150} height={150} />
-          <div style={{ fontSize: 200, fontWeight: 500, lineHeight: 1, letterSpacing: -9, marginLeft: 24 }}>{temp(weather.now.temp)}</div>
+          <div style={{ fontSize: 200, fontWeight: 500, lineHeight: 1, letterSpacing: tight(200, 0.045, ctx), marginLeft: 24 }}>
+            {temp(weather.now.temp)}
+          </div>
         </div>
         <Facts facts={[said, ...range, `${Math.round(weather.now.windSpeed)} m/s`]} width={rect.w} />
         <Facts facts={rain.wet ? falling.map(capitalize) : [rain.text]} width={rect.w} quiet />

@@ -10,6 +10,7 @@ import { GROUPS, type Widget } from "../src/kit/widget";
 import { place } from "../src/layout/engine";
 import { parseLayout } from "../src/layout/schema";
 import { type PipelineContext, renderDashboard } from "../src/pipeline";
+import { FONTS } from "../src/render/fonts";
 import { type BoardState, emptyState, MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
 import { allSources, fresh, widgets } from "../src/widgets/index";
@@ -133,5 +134,57 @@ describe("a note for one person", () => {
       const r = await svg(...types);
       expect(r.with, types.join()).not.toBe(r.without);
     }
+  });
+});
+
+describe("large type", () => {
+  /** The same weather everywhere, at this temperature. */
+  const at =
+    (degrees: number): typeof fetch =>
+    async (input, init) => {
+      const res = await fixtureFetch(input, init);
+      if (!String(input instanceof Request ? input.url : input).includes("api.met.no")) return res;
+      return new Response((await res.text()).replace(/"air_temperature":-?[\d.]+/g, `"air_temperature":${degrees}`), res);
+    };
+  const MARGIN = 40;
+
+  it.each(
+    FONTS.flatMap((font) =>
+      [2, 14, -17].flatMap((degrees) => [[font, degrees, "low", 256] as const, [font, degrees, "high", 420] as const]),
+    ),
+  )("is whole at the right edge: %s, %i°, in a %s box", async (font, degrees, _, height) => {
+    const layout = {
+      margin: MARGIN,
+      theme: { font },
+      rows: [
+        { height, widgets: [{ type: "weather", align: "right" }] },
+        { height: "fill", widgets: [{ type: "space" }] },
+      ],
+    };
+    const { codes, width, layoutProblems } = await renderDashboard(world({ fetch: at(degrees) }), { layout });
+    expect(layoutProblems).toEqual([]);
+    const ink = (x: number) => {
+      let n = 0;
+      for (let y = MARGIN; y < MARGIN + height; y++) if (codes[y * width + x] !== Code.white) n++;
+      return n;
+    };
+    // A round letter that is cut leaves a long straight edge, a whole one touches the last column with a few pixels at most.
+    expect(ink(width - MARGIN - 1)).toBeLessThan(6);
+    expect(ink(width - MARGIN)).toBe(0);
+  });
+});
+
+describe("everyone's day", () => {
+  it.each(FONTS)("has tomorrow's temperatures on the same line as the date, in %s", async (font) => {
+    const layout = { margin: 64, theme: { font }, rows: [{ height: "fill", widgets: [{ type: "people" }] }] };
+    const { codes, width } = await renderDashboard(world(), { layout });
+    /** The lowest row with ink above the first rule, between two columns. */
+    const foot = (from: number, to: number) => {
+      for (let y = 64 + 38; y > 64; y--) for (let x = from; x < to; x++) if (codes[y * width + x] === Code.black) return y;
+      return 0;
+    };
+    const date = foot(825, 940); // "tors 10 dec"
+    expect(date).toBeGreaterThan(64);
+    expect(Math.abs(foot(1100, 1136) - date)).toBeLessThanOrEqual(1); // "−4°"
   });
 });

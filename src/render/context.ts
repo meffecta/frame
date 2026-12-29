@@ -4,6 +4,7 @@ import { Color, sizeOf } from "../device/spec";
 import type { Layout } from "../layout/schema";
 import { type BoardState, prune } from "../state/state";
 import { addDays, localDateKey } from "../time";
+import type { FontName } from "./fonts";
 import { type Strings, strings } from "./i18n";
 
 /** What every widget knows without asking for it. Data from outside comes from sources instead (src/kit/source.ts). */
@@ -22,7 +23,7 @@ export interface RenderContext {
   /** Size of the board as it is read. */
   width: number;
   height: number;
-  font: string;
+  font: FontName;
   /** Theme accent as a panel colour. */
   accent: string;
 }

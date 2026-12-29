@@ -130,7 +130,7 @@ Then:
 - An element with more than one child needs `display: "flex"`.
 - A style value must never be `undefined`. Leave the property out.
 - Use the colours in `Color`. The panel has six and nothing in between.
-- Use the sizes in `T`, and `Label`, `Line` and `Empty` from the kit, so that the board looks like one thing. [Designing for the panel](layout.md#designing-for-the-panel) says why it looks the way it does.
+- Use the sizes in `T`, and `Label`, `Line` and `Empty` from the kit, so that the board looks like one thing. For large type, `tight` gives the letter spacing: typefaces differ in how close they can go before the last character is cut. [Designing for the panel](layout.md#designing-for-the-panel) says why it looks the way it does.
 - Draw shapes as SVG on whole pixels with `shape-rendering="crispEdges"`. A soft edge between two colours turns into specks.
 - **The same data must give the same picture.** Every change makes the frame download and flash. Don't show the time, and use `ctx.window` (from this wake to the next) for what follows the time of day.
 - Say something when there is nothing to show: `<Empty text={t.none} />`.

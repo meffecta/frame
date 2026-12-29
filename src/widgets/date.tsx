@@ -1,4 +1,4 @@
-import { align, Color, capitalize, defineWidget, FACTS_H, Facts, isoWeek, T } from "../kit";
+import { align, Color, capitalize, defineWidget, FACTS_H, Facts, isoWeek, T, tight } from "../kit";
 import { almanac } from "../sources/almanac";
 
 /** Weekday and date, with the almanac line beneath: week, name day, holiday. */
@@ -41,7 +41,13 @@ export const date = defineWidget({
         <div style={{ display: "flex", flexDirection: "column", alignItems: align, color: red ? Color.red : Color.black }}>
           {lines.map((line, i) => (
             <div
-              style={{ fontSize: size, fontWeight: i === 0 ? 600 : 400, lineHeight: 1, letterSpacing: -size * 0.035, whiteSpace: "nowrap" }}
+              style={{
+                fontSize: size,
+                fontWeight: i === 0 ? 600 : 400,
+                lineHeight: 1,
+                letterSpacing: tight(size, 0.035, ctx),
+                whiteSpace: "nowrap",
+              }}
             >
               {line}
             </div>
