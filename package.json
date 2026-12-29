@@ -6,15 +6,15 @@
   "scripts": {
     "dev": "wrangler dev --test-scheduled",
     "deploy": "scripts/wrangler.sh deploy",
+    "editor": "node scripts/build-editor.mjs",
     "render": "tsx scripts/render.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json && tsc -p tsconfig.editor.json",
     "lint": "biome check .",
     "format": "biome check --write .",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "cf": "scripts/wrangler.sh",
-    "schema": "tsx scripts/schema.ts",
-    "scenes": "tsx scripts/scenes.ts"
+    "schema": "tsx scripts/schema.ts && biome format --write layout.schema.json"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",
@@ -29,6 +29,8 @@
     "@cloudflare/workers-types": "^5.20261207.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.11",
+    "esbuild": "0.28.2",
+    "preact": "^11.3.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",

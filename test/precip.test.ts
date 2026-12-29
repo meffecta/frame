@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { strings } from "../src/render/i18n";
 import { precipSummary } from "../src/render/precip";
-import type { WeatherPoint } from "../src/sources/yr";
+import type { WeatherPoint } from "../src/sources/weather";
 
 const sv = strings("sv-SE");
 const tz = "Europe/Stockholm";

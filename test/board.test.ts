@@ -3,7 +3,8 @@ import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
 import { parseConfig } from "../src/config";
 import { assign, EVERYONE, lanesFor } from "../src/people";
 import { allocateRows, buildBoard } from "../src/render/board";
-import { type CalendarEvent, calendarSource } from "../src/sources/calendar";
+import { type CalendarData, type CalendarEvent, calendar } from "../src/sources/calendar";
+import { collect } from "../src/sources/collect";
 import { MemoryStore } from "../src/store";
 
 const config = parseConfig(FIXTURE_CONFIG);
@@ -54,7 +55,8 @@ describe("assign", () => {
 
 describe("buildBoard", () => {
   it("lays out today and tomorrow per person, and lists later days once", async () => {
-    const { events } = await calendarSource.load({ config, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch });
+    const answers = await collect([calendar()], { config, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch });
+    const { events } = answers.get("calendar")!.data as CalendarData;
     const board = buildBoard(events, config, FIXTURE_NOW, "Alla");
     const lane = (name: string) => board.lanes.find((l) => l.lane.name === name)!;
 

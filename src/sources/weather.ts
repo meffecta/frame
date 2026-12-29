@@ -1,6 +1,7 @@
+import { z } from "zod";
+import { defineSource, type SourceContext } from "../kit/source";
 import { getJson, putJson } from "../store";
 import { localDateKey, localParts } from "../time";
-import type { Source, SourceContext } from "./types";
 
 /**
  * Weather from MET Norway (the API behind yr.no), locationforecast 2.0 "compact".
@@ -40,41 +41,43 @@ interface CachedResponse {
 
 const BASE = "https://api.met.no/weatherapi/locationforecast/2.0/compact";
 
-export const yrSource: Source<WeatherData> = {
+const settings = {
+  MET_USER_AGENT: z.string().describe("Who is asking, with contact info, which met.no requires. E.g. `my-frame/1.0 you@example.com`."),
+};
+
+export const weather = defineSource({
   id: "weather",
-  disabledReason(config) {
-    if (!config.location) return "set LATITUDE and LONGITUDE";
-    if (!config.metUserAgent) return "set MET_USER_AGENT (met.no requires an identifying User-Agent with contact info)";
-    return undefined;
-  },
-  async load(ctx) {
+  name: { en: "Weather", sv: "Väder", nb: "Vær", de: "Wetter" },
+  settings,
+  requires: (config) => (config.location ? undefined : "set LATITUDE and LONGITUDE"),
+  async load(ctx): Promise<WeatherData> {
     const body = await fetchForecast(ctx);
     return summarize(JSON.parse(body) as MetResponse, ctx.now, ctx.config.timezone);
   },
-};
+});
 
-async function fetchForecast({ config, now, store, fetch }: SourceContext): Promise<string> {
+/** An unused forecast is forgotten after this long. */
+const KEEP_S = 7 * 86_400;
+
+async function fetchForecast({ config, now, store, fetch, settings }: SourceContext<{ MET_USER_AGENT: string }>): Promise<string> {
   const { lat, lon } = config.location!;
-  const cacheKey = `cache:yr:${lat},${lon}`;
+  const cacheKey = `${lat},${lon}`;
   const cached = await getJson<CachedResponse>(store, cacheKey);
   if (cached?.expires && cached.expires > now.getTime()) return cached.body;
 
-  const headers: Record<string, string> = { "User-Agent": config.metUserAgent! };
+  const headers: Record<string, string> = { "User-Agent": settings.MET_USER_AGENT };
   if (cached?.lastModified) headers["If-Modified-Since"] = cached.lastModified;
   const res = await fetch(`${BASE}?lat=${lat}&lon=${lon}`, { headers });
 
   const expires = Date.parse(res.headers.get("Expires") ?? "") || now.getTime() + 30 * 60_000;
   if (res.status === 304 && cached) {
-    await putJson(store, cacheKey, { ...cached, expires } satisfies CachedResponse);
+    await putJson(store, cacheKey, { ...cached, expires } satisfies CachedResponse, KEEP_S);
     return cached.body;
   }
   if (!res.ok) throw new Error(`met.no HTTP ${res.status}`);
   const body = await res.text();
-  await putJson(store, cacheKey, {
-    body,
-    lastModified: res.headers.get("Last-Modified") ?? undefined,
-    expires,
-  } satisfies CachedResponse);
+  const fresh: CachedResponse = { body, lastModified: res.headers.get("Last-Modified") ?? undefined, expires };
+  await putJson(store, cacheKey, fresh, KEEP_S);
   return body;
 }
 

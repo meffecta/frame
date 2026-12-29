@@ -16,6 +16,7 @@ function world() {
     config,
     now: FIXTURE_NOW,
     state,
+    orientation: async () => "portrait",
     refresh: async () => {
       calls.refresh++;
       return { changed: true, problems: [] };
@@ -96,7 +97,7 @@ describe("tools", () => {
     };
     expect(await callTool("set_layout", { layout: tall }, ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/too tall/) });
     expect(calls.tried).toEqual([]);
-    expect((await state.get()).layout).toBeUndefined();
+    expect((await state.get()).layouts).toEqual({});
 
     const good = { name: "Mine", rows: [{ height: "fill", widgets: [{ type: "people" }] }] };
     expect(await callTool("set_layout", { layout: good }, ctx)).toMatchObject({ ok: true });
@@ -106,12 +107,25 @@ describe("tools", () => {
     expect(await callTool("get_layout", {}, ctx)).toMatchObject({ ok: true, result: { custom: false } });
   });
 
+  it("keeps a layout for each way the frame can stand", async () => {
+    const { ctx, state } = world();
+    const rows = [{ height: "fill", widgets: [{ type: "people" }] }];
+    expect(await callTool("set_layout", { layout: { name: "Wide", orientation: "landscape", rows } }, ctx)).toMatchObject({ ok: true });
+    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ result: { custom: false, panel: { width: 1200, height: 1600 } } });
+    const wide = { result: { custom: true, layout: { name: "Wide" }, panel: { width: 1600, height: 1200 } } };
+    expect(await callTool("get_layout", { orientation: "landscape" }, ctx)).toMatchObject(wide);
+    ctx.orientation = async () => "landscape";
+    expect(await callTool("get_layout", {}, ctx)).toMatchObject(wide);
+    await callTool("reset_layout", {}, ctx);
+    expect((await state.get()).layouts).toEqual({});
+  });
+
   it("a layout that cannot be drawn is not stored", async () => {
     const { ctx, state } = world();
     ctx.tryLayout = async () => ["boom"];
     const r = await callTool("set_layout", { layout: { rows: [{ height: "fill", widgets: [{ type: "people" }] }] } }, ctx);
     expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/boom/) });
-    expect((await state.get()).layout).toBeUndefined();
+    expect((await state.get()).layouts).toEqual({});
   });
 });
 

@@ -1,8 +1,8 @@
 import ICAL from "ical.js";
 import type { CalendarConfig } from "../config";
 import type { ColorName } from "../device/spec";
-import { addDays, localDateKey, localParts, startOfLocalDay, zonedTimeToUtc } from "../time";
-import type { Source } from "./types";
+import { defineSource } from "../kit/source";
+import { addDays, localParts, startOfLocalDay, zonedTimeToUtc } from "../time";
 
 /**
  * Calendars from iCalendar (.ics) feeds. Works with Google Calendar's
@@ -30,12 +30,12 @@ export interface CalendarData {
   warnings: string[];
 }
 
-export const calendarSource: Source<CalendarData> = {
+export const calendar = defineSource({
   id: "calendar",
+  name: { en: "Calendar", sv: "Kalender", nb: "Kalender", de: "Kalender" },
   timeoutMs: 15_000,
-  disabledReason: (config) => (config.calendars.length === 0 ? "set CALENDARS" : undefined),
-  async load({ config, now, fetch }) {
-    const today = localDateKey(now, config.timezone);
+  requires: (config) => (config.calendars.length === 0 ? "set CALENDARS" : undefined),
+  async load({ config, today, fetch }): Promise<CalendarData> {
     const from = startOfLocalDay(today, config.timezone).getTime();
     const to = startOfLocalDay(addDays(today, config.calendarDays), config.timezone).getTime();
 
@@ -56,7 +56,8 @@ export const calendarSource: Source<CalendarData> = {
     events.sort(compareEvents(config.timezone));
     return { events, warnings };
   },
-};
+  warnings: (data) => data.warnings,
+});
 
 const MAX_OCCURRENCES_SCANNED = 20_000;
 

@@ -1,14 +1,15 @@
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import satori, { init as initSatori } from "satori/standalone";
 import { quantize } from "../device/quantize";
-import { HEIGHT, WIDTH } from "../device/spec";
+import type { Size } from "../device/spec";
+import type { FontName } from "./fonts";
+import { type Area, invert, quantizeOpen } from "./ground";
 
 /**
  * JSX → SVG (satori, flexbox layout via yoga wasm) → RGBA (resvg wasm) →
  * panel codes (quantize). Wasm modules and fonts are injected because the
  * Worker imports them as modules while Node scripts read them from disk.
  */
-export type FontName = "Jost" | "Inter";
 
 export interface RenderAssets {
   yogaWasm: WebAssembly.Module | BufferSource;
@@ -23,11 +24,11 @@ function init(assets: RenderAssets): Promise<void> {
   return ready;
 }
 
-export async function renderSvg(node: unknown, assets: RenderAssets): Promise<string> {
+export async function renderSvg(node: unknown, assets: RenderAssets, { width, height }: Size): Promise<string> {
   await init(assets);
   return satori(node as never, {
-    width: WIDTH,
-    height: HEIGHT,
+    width,
+    height,
     fonts: assets.fonts.map((f) => ({ name: f.name, data: f.data, weight: f.weight, style: "normal" as const })),
   });
 }
@@ -42,14 +43,28 @@ export function dropMasks(svg: string): string {
   return svg.replace(/ mask="url\([^)]*\)"/g, "");
 }
 
-/** Draw an SVG from `renderSvg` as one panel code per pixel (row-major, WIDTH x HEIGHT). */
-export async function rasterize(svg: string, assets: RenderAssets): Promise<Uint8Array> {
+/** What is behind the widgets, and whether there is a photo to leave room for. */
+export interface Ground {
+  size: Size;
+  areas: Area[];
+  photo: boolean;
+}
+
+/**
+ * Draw an SVG from `renderSvg` as one panel code per pixel (row-major,
+ * as it is read). With a photo behind, its pixels are OPEN (`fillOpen`).
+ */
+export async function rasterize(svg: string, assets: RenderAssets, { size, areas, photo }: Ground): Promise<Uint8Array> {
   await init(assets);
-  const resvg = new Resvg(dropMasks(svg), { fitTo: { mode: "original" }, background: "#ffffff" });
+  const resvg = new Resvg(dropMasks(svg), { fitTo: { mode: "original" }, ...(photo ? {} : { background: "#ffffff" }) });
   const img = resvg.render();
   try {
-    if (img.width !== WIDTH || img.height !== HEIGHT) throw new Error(`rendered ${img.width}x${img.height}, expected ${WIDTH}x${HEIGHT}`);
-    return quantize(img.pixels, WIDTH * HEIGHT);
+    const { width, height } = size;
+    if (img.width !== width || img.height !== height) throw new Error(`rendered ${img.width}x${img.height}, expected ${width}x${height}`);
+    if (photo) return quantizeOpen(img.pixels, areas, size);
+    const codes = quantize(img.pixels, width * height);
+    invert(codes, areas, size);
+    return codes;
   } finally {
     img.free();
     resvg.free();

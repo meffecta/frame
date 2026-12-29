@@ -1,37 +1,51 @@
 # The layout file
 
-What the frame shows, and where, is decided by one JSON file: [`layout.json`](../layout.json) in the repo root. Change it, look at the result with `pnpm render`, and deploy. Agents can also replace the layout on a running frame, without a deploy (see [agents.md](agents.md)).
+What the frame shows, and where, is decided by a layout: one JSON file. There are three ways to change it:
+
+- **In the browser**, at `/editor` on your Worker. No deploy, and nothing below is needed. **Copy as a file** gives you the JSON.
+- **In the repo**: [`layout.json`](../layout.json) for the frame standing upright and [`layout-landscape.json`](../layout-landscape.json) for the frame on its side. Look at the result with `pnpm render`, and deploy.
+- **By an agent**, through the API (see [agents.md](agents.md)).
+
+A layout saved in the editor or by an agent goes before the file in the repo, until it is reset with `reset_layout`.
 
 ```json
 {
   "$schema": "./layout.schema.json",
-  "name": "Today",
+  "name": "Family",
   "theme": { "font": "Inter", "accent": "red" },
   "margin": 64,
-  "gap": 40,
+  "gap": 64,
   "rows": [
     { "height": 256, "widgets": [{ "type": "date", "span": 3 }, { "type": "weather", "span": 2, "align": "right" }] },
-    { "height": 264, "bleed": true, "widgets": [{ "type": "hours" }] },
-    { "height": "fill", "widgets": [{ "type": "people" }] },
-    { "height": 192, "widgets": [{ "type": "upcoming", "span": 7, "weather": false }, { "type": "notes", "span": 5 }] }
+    { "height": 130, "bleed": true, "widgets": [{ "type": "dayline" }] },
+    { "height": "fill", "widgets": [{ "type": "people" }] }
   ]
 }
 ```
 
-That is the bundled layout. Three more are in [`layouts/`](../layouts): `kitchen.json` (dinner plan, shopping list, electricity price), `minimal.json` (the weather in the middle, the coming days) and `poster.json` (the weather as a landscape).
+That is the standard board, Family. The examples in [`layouts/`](../layouts) are other places to begin. The editor has them all under **Start from**:
 
-| `layout.json` | `layouts/kitchen.json` | `layouts/minimal.json` | `layouts/poster.json` |
+| file | |
+|---|---|
+| `today.json`, `today-landscape.json` | the next 12 hours as a band of day and night, everyone's day, the coming days and notes |
+| `kitchen.json` | dinner plan, shopping list, countdown and electricity price |
+| `minimal.json` | the weather in the middle, the coming days and everyone's day |
+| `photo.json`, `photo-landscape.json` | room for a photo of your own |
+
+| `layout.json` | `layouts/today.json` | `layouts/kitchen.json` | `layouts/minimal.json` |
 |---|---|---|---|
-| ![](preview.png) | ![](layout-kitchen.png) | ![](layout-minimal.png) | ![](layout-poster.png) |
+| ![](preview.png) | ![](layout-today.png) | ![](layout-kitchen.png) | ![](layout-minimal.png) |
 
 ## How a layout is read
 
-The panel is 1200 × 1600 pixels, portrait. A layout is a stack of **rows**, top to bottom. Each row holds one or more **widgets** side by side.
+The board is 1200 × 1600 pixels when the frame stands upright and 1600 × 1200 when it is on its side. A layout is a stack of **rows**, top to bottom. Each row holds one or more **widgets** side by side.
 
 | field | values | default | |
 |---|---|---|---|
 | `name` | text | | A label for people. Not drawn. |
-| `theme.font` | `"Inter"` `"Jost"` | `"Inter"` | Jost is geometric, in the Futura tradition. Inter is neutral. |
+| `orientation` | `"portrait"` `"landscape"` | `"portrait"` | Which way up the frame stands when this layout is shown. |
+| `background` | the id of a photo | | Set by the editor. See [A photo behind it](#a-photo-behind-it). |
+| `theme.font` | `"Inter"` `"Jost"` | `"Inter"` | Inter is neutral. Jost is geometric, in the Futura tradition. |
 | `theme.accent` | `"red"` `"blue"` `"green"` `"yellow"` `"black"` | `"red"` | Colour for emphasis, such as the countdown. |
 | `margin` | 0–160 | `56` | Space at the sides and bottom, and above the first row. |
 | `gap` | 0–120 | `28` | Space between rows, and between widgets in a row. |
@@ -42,67 +56,87 @@ Each row:
 | field | values | default | |
 |---|---|---|---|
 | `height` | pixels (20–1600), or `"fill"` | required | `"fill"` rows share what is left over. Use one. |
-| `bleed` | `true` `false` | `false` | Run edge to edge, ignoring the side margins (and the top margin on the first row). Made for `hours` and `scene`. |
+| `bleed` | `true` `false` | `false` | Run edge to edge, ignoring the side margins (and the top margin on the first row). Made for `hours` and `space`. |
 | `rule` | `true` `false` | `false` | Draw a thin line above the row. |
 | `widgets` | 1–6 widgets | required | |
 
 Each widget has a `type`, an optional `span`, and its own options (below). `span` is the widget's share of the row's width: with spans 3 and 2, the row is split 60/40.
 
-The heights must add up: margins + gaps + fixed rows may not exceed 1600. If they do, or if something else is wrong, the problem is written at the bottom of the image and on `/status`, and `pnpm render --layout` prints it.
+The heights must add up: margins + gaps + fixed rows may not exceed 1600, or 1200 in a landscape layout. If they do, or if something else is wrong, the problem is written at the bottom of the image and on `/status`, and `pnpm render --layout` prints it.
+
+### Upright or on its side
+
+The frame says how it stands each time it fetches its image, and is given the layout for that. The two are separate: changing one leaves the other as it was. When the frame has been turned, the new image is there the next time it wakes, or right away if you press its button twice. With `AUTO_ROTATION=false` it always gets the upright one.
+
+![layout-landscape.json](layout-landscape.png)
+
+### Black or white, box or no box
+
+Every widget that is text on paper has two more options, so they are not repeated in the reference below:
+
+| option | values | default | |
+|---|---|---|---|
+| `ink` | `"black"` `"white"` | `"black"` | Colour of the text. White text stands on a black box. |
+| `box` | `true` `false` | `true` | Only matters on a photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline. |
+
+### A photo behind it
+
+Choose the photo in the editor. The browser crops it and turns it into dots of the panel's six colours, and only then is it sent to your Worker, together with a smaller copy of the photo so that you can change the crop later. Nothing is sent anywhere else.
+
+The photo shows in the margins, between the boxes, behind widgets with `"box": false`, and wherever there is a `space` widget. A photo belongs to one orientation, since it is cropped for it. The Worker keeps the photos in use and a few more, and `background` is the id of one of them, so a layout with a photo cannot be moved to another deployment.
 
 ## Trying a layout
 
 ```sh
 pnpm render                                  # layout.json with example data → out/preview.png
 pnpm render --layout layouts/kitchen.json    # another file
-pnpm render --now 2026-12-09T19:30:00Z       # another time of day (the band turns black)
+pnpm render --layout layout-landscape.json    # the frame on its side
+pnpm render --now 2026-12-09T19:30:00Z       # another time of day
 pnpm render --state none                     # nothing from agents: every widget's empty state
 pnpm render --live                           # your own calendars and weather, from .dev.vars
 ```
 
 Editors that understand JSON Schema (VS Code does) complete widget names and options as you type, because of the `$schema` line.
 
-To use one of the example layouts, copy it over `layout.json` (and change its `$schema` to `./layout.schema.json`), then `pnpm deploy`.
+To use one of the example layouts, choose it in the editor. Or copy it over `layout.json` (and change its `$schema` to `./layout.schema.json`), then `pnpm deploy`.
 
 ## Widgets
 
 <!-- widgets:start (generated by `pnpm schema`, do not edit by hand) -->
 
-### `scene`
-
-The weather drawn as a flat-colour landscape: blue sky by day, black by night, the sun on its real arc or the moon in its real phase, clouds, rain or snow. Best as a full-width row with bleed.
-
-| option | values | default | |
-|---|---|---|---|
-| `temperature` | `true` `false` | `true` | Show the current temperature and the 12-hour rain summary on the sky. |
-
 ### `date`
 
 Weekday and date, week number and name day. Red on Sundays and public holidays, as in a Swedish almanac.
+
+Data: almanac (only with `LOCALE=sv-SE`).
 
 | option | values | default | |
 |---|---|---|---|
 | `align` | `"left"` `"center"` | `"left"` | Where the text sits in its box. |
 
-### `sun`
-
-Sunrise, sunset and hours of daylight, with the change since yesterday.
-
-| option | values | default | |
-|---|---|---|---|
-| `align` | `"left"` `"right"` `"center"` | `"right"` | Right suits a sun widget next to the date. |
-
 ### `weather`
 
 Current weather in type. In a box under 320 pixels high: the temperature large and the rain summary under it, to stand next to the date. In a higher one also an icon, today's high and low, and wind.
+
+Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
 
 | option | values | default | |
 |---|---|---|---|
 | `align` | `"left"` `"center"` `"right"` | `"center"` | Where the block sits in its box. |
 
+### `dayline`
+
+The next 12 hours as a thin line, blue while the sun is up and black while it is down, with a temperature every two hours. Best as a full-width row with bleed.
+
+Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
+
+No options.
+
 ### `hours`
 
 The next 12 hours as a band, blue while the sun is up and black while it is down: temperature every two hours and a bar for each hour with rain or snow. Best as a full-width row with bleed.
+
+Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
 
 | option | values | default | |
 |---|---|---|---|
@@ -112,19 +146,35 @@ The next 12 hours as a band, blue while the sun is up and black while it is down
 
 The coming days: weekday, icon, high and low.
 
+Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`), almanac (only with `LOCALE=sv-SE`).
+
 | option | values | default | |
 |---|---|---|---|
 | `days` | number, 2–7 | `4` | How many days, starting tomorrow. |
 
+### `sun`
+
+Sunrise, sunset and hours of daylight, with the change since yesterday.
+
+Setup: set `LATITUDE` and `LONGITUDE`.
+
+| option | values | default | |
+|---|---|---|---|
+| `align` | `"left"` `"right"` `"center"` | `"right"` | Where the text sits in its box. |
+
 ### `people`
 
 One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are in bold.
+
+Data: calendar (set `CALENDARS`), weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`). Setup: set `PEOPLE` or `CALENDARS`.
 
 No options.
 
 ### `upcoming`
 
 The days after tomorrow, one line each.
+
+Data: calendar (set `CALENDARS`), almanac (only with `LOCALE=sv-SE`), weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
 
 | option | values | default | |
 |---|---|---|---|
@@ -135,6 +185,8 @@ The days after tomorrow, one line each.
 
 Notes for everyone, set by agents through the API (notes for one person appear in that person's row instead).
 
+Data: from agents, through the API.
+
 | option | values | default | |
 |---|---|---|---|
 | `title` | text, up to 40 characters |  | Heading. Defaults to 'Kom ihåg' / 'Remember'. |
@@ -143,6 +195,8 @@ Notes for everyone, set by agents through the API (notes for one person appear i
 ### `list`
 
 A named list kept by agents through the API, for example the shopping list.
+
+Data: from agents, through the API.
 
 | option | values | default | |
 |---|---|---|---|
@@ -153,6 +207,8 @@ A named list kept by agents through the API, for example the shopping list.
 
 The dinner plan for the coming days, set by agents through the API.
 
+Data: from agents, through the API.
+
 | option | values | default | |
 |---|---|---|---|
 | `title` | text, up to 40 characters |  | Heading. Defaults to 'Middag' / 'Dinner'. |
@@ -162,6 +218,8 @@ The dinner plan for the coming days, set by agents through the API.
 
 Days left to the next dated occasion set through the API.
 
+Data: from agents, through the API.
+
 | option | values | default | |
 |---|---|---|---|
 | `max` | number, 1–4 | `1` | How many countdowns: the nearest one large, the rest as lines under it. |
@@ -169,6 +227,8 @@ Days left to the next dated occasion set through the API.
 ### `electricity`
 
 Today's electricity spot price per hour, with the cheapest hours in green. Needs ELECTRICITY_AREA.
+
+Data: electricity (set `ELECTRICITY_AREA`).
 
 | option | values | default | |
 |---|---|---|---|
@@ -184,18 +244,25 @@ A fixed line of text.
 | `size` | number, 20–200 | `40` | Font size in pixels. |
 | `weight` | `400` `500` `600` `700` | `500` | 400 is regular, 700 bold. |
 | `align` | `"left"` `"center"` `"right"` | `"left"` | Where the text sits in its box. |
-| `color` | `"black"` `"red"` `"blue"` `"green"` `"yellow"` | `"black"` | One of the panel's colours. |
+| `color` | `"red"` `"blue"` `"green"` `"yellow"` `"black"` | `"black"` | Paints the text. Black follows the text colour. |
+
+### `space`
+
+Nothing. Leaves room, which is where a background photo shows.
+
+No options.
 
 <!-- widgets:end -->
 
 ## Designing for the panel
 
 - **Six colours, nothing in between.** Black, white, red, yellow, blue, green. There are no greys and no tints, so a layout works through size, weight and space, not through shading.
-- **Let one thing be loud.** In the bundled layout it is the band with the next 12 hours. Everything else is black type on white.
+- **Let one thing be loud.** On the standard board it is the date and the temperature. In `layouts/today.json` it is the wide band with the next 12 hours. The rest is quiet black type on white.
 - **Colour means something.** A dot says whose it is, red says Sunday or public holiday, blue and black say day and night. Nothing is coloured for decoration.
-- **Few sizes.** Body text, small text and one display size (`T` in `src/render/widgets/ui.tsx`). Weight does the rest: bold for headings, names and reminders.
+- **No illustrations.** The weather is type and small icons.
+- **Few sizes.** Body text, small text and one display size (`T` in [`src/kit/ui.tsx`](../src/kit/ui.tsx)). Weight does the rest: bold for headings, names and reminders.
 - **Read it from across the room.** Body text is 28 px, which is roughly 5 mm on the 13.3" panel. Don't go below 22 px.
-- **The frame changes a few times a day**, not every minute. Nothing on it shows the time, and `scene` is drawn for the hours until the next wake.
+- **The frame changes a few times a day**, not every minute. Nothing on it shows the time.
 - A row that is too short for its content cuts lines off at the bottom. Lists and the people rows say "+2 till" instead of squeezing.
 
 ## Another example
@@ -209,7 +276,7 @@ A weather-first layout with the coming days and a countdown:
   "margin": 72,
   "gap": 32,
   "rows": [
-    { "height": 420, "bleed": true, "widgets": [{ "type": "scene" }] },
+    { "height": 420, "widgets": [{ "type": "weather" }] },
     { "height": 108, "widgets": [{ "type": "date", "span": 3 }, { "type": "countdown", "span": 2 }] },
     { "height": 170, "widgets": [{ "type": "hours" }] },
     { "height": 190, "rule": true, "widgets": [{ "type": "forecast", "days": 6 }] },
@@ -220,7 +287,4 @@ A weather-first layout with the coming days and a countdown:
 
 ## Adding a widget
 
-1. Describe its options in `src/layout/schema.ts` (add it to `widgets` and to the `Widget` union).
-2. Write the component in `src/render/widgets/` and register it in `src/render/widgets/index.ts`. It gets its options, its pixel box and a `RenderContext` with all the data.
-3. Give it an empty state: it must draw something sensible when its data is missing.
-4. `pnpm schema` (updates `layout.schema.json` and the reference above), add it to the "every widget" test in `test/layout.test.ts`, then `pnpm render` and look.
+A widget is one file, and one line in a list: [extending.md](extending.md).

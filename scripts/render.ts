@@ -4,6 +4,7 @@
  *   pnpm render                              # offline: fixtures/ data, fixed clock
  *   pnpm render --now 2026-12-09T20:00:00Z
  *   pnpm render --layout layouts/minimal.json
+ *   pnpm render --layout layout-landscape.json   # the frame on its side
  *   pnpm render --state fixtures/agent.json  # notes, lists, meals (default offline); --state none for an empty board
  *   pnpm render --live                       # real sources, config from .dev.vars
  *
@@ -15,7 +16,6 @@ import { parseArgs } from "node:util";
 import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
 import { parseConfig, type RawConfig } from "../src/config";
 import { encodePreviewPng } from "../src/device/png";
-import { HEIGHT, WIDTH } from "../src/device/spec";
 import { parseLayout } from "../src/layout/schema";
 import { renderDashboard } from "../src/pipeline";
 import { type BoardState, emptyState, MemoryStateStore } from "../src/state/state";
@@ -73,8 +73,8 @@ const result = await renderDashboard(
 mkdirSync(values.out!, { recursive: true });
 const base = `${values.out}/${values.name}`;
 if (values.name === "preview") writeFileSync(`${values.out}/frame.bmp`, result.bmp);
-writeFileSync(`${base}.png`, await encodePreviewPng(result.codes, WIDTH, HEIGHT, "panel"));
-writeFileSync(`${base}-device.png`, await encodePreviewPng(result.codes, WIDTH, HEIGHT, "device"));
+writeFileSync(`${base}.png`, await encodePreviewPng(result.codes, result.width, result.height, "panel"));
+writeFileSync(`${base}-device.png`, await encodePreviewPng(result.codes, result.width, result.height, "device"));
 
 console.log(
   JSON.stringify(

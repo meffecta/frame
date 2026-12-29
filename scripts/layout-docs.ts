@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { widgets } from "../src/layout/schema";
+import { parseConfig } from "../src/config";
+import { COMMON_OPTIONS, type Widget } from "../src/kit/widget";
+import { fresh, widgets } from "../src/widgets/index";
 
 /**
  * The widget reference in docs/layout.md is written from the same zod
@@ -34,13 +36,35 @@ function typeOf(p: Prop): string {
   return p.type ?? "";
 }
 
+const nothingSet = parseConfig({ TIMEZONE: "UTC", LOCALE: "en-GB" });
+/** "set LATITUDE and LONGITUDE" with the names as code. */
+const asCode = (s: string) => s.replace(/\b[A-Z][A-Z_]{4,}\b(=[\w-]+)?/g, (name) => `\`${name}\``);
+
+/** What it shows comes from here, and that takes these settings. */
+function sourcesOf(widget: Widget): string[] {
+  const options = fresh(widget);
+  const requests = [...Object.values(widget.needs(options)), ...Object.values(widget.uses(options))];
+  const sources = requests.map(({ source }) => {
+    const settings = Object.keys(source.settings ?? {}).join(", ");
+    const setup = [source.requires?.(nothingSet), settings && `set ${settings}`].filter(Boolean).join("; ");
+    return `${source.name.en.toLowerCase()}${setup ? ` (${asCode(setup)})` : ""}`;
+  });
+  const own = widget.requires(nothingSet);
+  const facts = [
+    ...(sources.length > 0 ? [`Data: ${sources.join(", ")}.`] : []),
+    ...(widget.agents ? ["Data: from agents, through the API."] : []),
+    ...(own ? [`Setup: ${asCode(own)}.`] : []),
+  ];
+  return facts.length > 0 ? [facts.join(" "), ""] : [];
+}
+
 export function widgetReference(): string {
   const out: string[] = [];
-  for (const [name, schema] of Object.entries(widgets)) {
-    const json = z.toJSONSchema(schema, { io: "input" }) as { description?: string; properties: Record<string, Prop>; required?: string[] };
-    out.push(`### \`${name}\``, "", json.description ?? "", "");
+  for (const widget of widgets) {
+    const json = z.toJSONSchema(widget.schema, { io: "input" }) as { properties: Record<string, Prop>; required?: string[] };
+    out.push(`### \`${widget.type}\``, "", widget.description, "", ...sourcesOf(widget));
     const rows = Object.entries(json.properties)
-      .filter(([key]) => key !== "type" && key !== "span")
+      .filter(([key]) => !COMMON_OPTIONS.includes(key))
       .map(([key, p]) => {
         const fallback = p.default === undefined ? (json.required?.includes(key) ? "required" : "") : `\`${JSON.stringify(p.default)}\``;
         return `| \`${key}\` | ${typeOf(p)} | ${fallback} | ${p.description ?? ""} |`;

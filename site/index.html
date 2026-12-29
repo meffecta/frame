@@ -114,20 +114,20 @@
           <h2 id="layout-title">Move things around in one file</h2>
           <p class="sub">
             The board is a stack of rows, described in a small JSON file. Point at a row to see where it ends up, or start from one of the
-            other layouts.
+            other examples.
           </p>
           <fieldset class="pick" hidden>
             <legend class="hidden">Layout</legend>
-            <label><input type="radio" name="layout" value="today" checked /><span>Today</span></label>
+            <label><input type="radio" name="layout" value="family" checked /><span>Family</span></label>
+            <label><input type="radio" name="layout" value="today" /><span>Today</span></label>
             <label><input type="radio" name="layout" value="kitchen" /><span>Kitchen</span></label>
-            <label><input type="radio" name="layout" value="poster" /><span>Poster</span></label>
             <label><input type="radio" name="layout" value="minimal" /><span>Minimal</span></label>
           </fieldset>
           <div class="code" id="layout-code"></div>
           <p class="after"><a href="https://github.com/meffecta/frame/blob/main/docs/layout.md">How the layout file works</a></p>
         </div>
         <div class="board" id="layout-board">
-          <img src="boards/today-12.png" width="1200" height="1600" loading="lazy" alt="The board drawn with the Today layout." />
+          <img src="boards/family.png" width="1200" height="1600" loading="lazy" alt="The board drawn with the Family layout." />
           <div class="mark" hidden></div>
         </div>
       </section>
@@ -141,24 +141,19 @@
         <ul>
           <!-- widgets:start (written by scripts/site-images.ts, do not edit by hand) -->
           <li>
-            <h3>scene</h3>
-            <p>The weather drawn as a flat-colour landscape: blue sky by day, black by night, the sun on its real arc or the moon in its real phase, clouds, rain or snow. Best as a full-width row with bleed.</p>
-            <img src="widgets/scene.png" width="1136" height="440" loading="lazy" alt="The scene widget with example data." />
-          </li>
-          <li>
             <h3>date</h3>
             <p>Weekday and date, week number and name day. Red on Sundays and public holidays, as in a Swedish almanac.</p>
             <img src="widgets/date.png" width="1136" height="256" loading="lazy" alt="The date widget with example data." />
           </li>
           <li>
-            <h3>sun</h3>
-            <p>Sunrise, sunset and hours of daylight, with the change since yesterday.</p>
-            <img src="widgets/sun.png" width="1136" height="108" loading="lazy" alt="The sun widget with example data." />
-          </li>
-          <li>
             <h3>weather</h3>
             <p>Current weather in type. In a box under 320 pixels high: the temperature large and the rain summary under it, to stand next to the date. In a higher one also an icon, today's high and low, and wind.</p>
             <img src="widgets/weather.png" width="1136" height="256" loading="lazy" alt="The weather widget with example data." />
+          </li>
+          <li>
+            <h3>dayline</h3>
+            <p>The next 12 hours as a thin line, blue while the sun is up and black while it is down, with a temperature every two hours. Best as a full-width row with bleed.</p>
+            <img src="widgets/dayline.png" width="1136" height="130" loading="lazy" alt="The dayline widget with example data." />
           </li>
           <li>
             <h3>hours</h3>
@@ -169,6 +164,11 @@
             <h3>forecast</h3>
             <p>The coming days: weekday, icon, high and low.</p>
             <img src="widgets/forecast.png" width="1136" height="180" loading="lazy" alt="The forecast widget with example data." />
+          </li>
+          <li>
+            <h3>sun</h3>
+            <p>Sunrise, sunset and hours of daylight, with the change since yesterday.</p>
+            <img src="widgets/sun.png" width="1136" height="108" loading="lazy" alt="The sun widget with example data." />
           </li>
           <li>
             <h3>people</h3>

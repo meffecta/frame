@@ -35,6 +35,10 @@ export class DurableStore implements Store {
     this.kv.put<Entry>(`store:${key}`, { value, metadata: options?.metadata, expires });
   }
 
+  async delete(key: string) {
+    this.kv.delete(`store:${key}`);
+  }
+
   /** Delete cache entries that have expired. */
   sweep(): void {
     const now = Date.now();
@@ -48,11 +52,11 @@ export class DurableStateStore implements StateStore {
   constructor(private kv: SyncKvStorage) {}
 
   async get(): Promise<BoardState> {
-    return this.kv.get<BoardState>("state") ?? emptyState();
+    return { ...emptyState(), ...this.kv.get<BoardState>("state") };
   }
 
   async apply(op: Op, today: string) {
-    const r = applyOp(this.kv.get<BoardState>("state") ?? emptyState(), op, today);
+    const r = applyOp(await this.get(), op, today);
     this.kv.put("state", r.state);
     return r;
   }

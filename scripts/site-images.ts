@@ -109,20 +109,20 @@ async function draw(name: string, file: string, now: string) {
   console.log(`site/boards/${name}.png`);
 }
 
-// The three default wake times, 06:00, 12:00 and 17:00 local.
+// The three default wake times, 06:00, 12:00 and 17:00 local. The top of the page continues this board's band.
 for (const [time, utcHour] of [
   ["06", "05"],
   ["12", "11"],
   ["17", "16"],
 ]) {
-  await draw(`today-${time}`, "layout.json", `2026-12-10T${utcHour}:00:00Z`);
+  await draw(`today-${time}`, "layouts/today.json", `2026-12-10T${utcHour}:00:00Z`);
 }
 
 const layouts = [];
 for (const [id, file] of [
-  ["today", "layout.json"],
+  ["family", "layout.json"],
+  ["today", "layouts/today.json"],
   ["kitchen", "layouts/kitchen.json"],
-  ["poster", "layouts/poster.json"],
   ["minimal", "layouts/minimal.json"],
 ]) {
   if (id !== "today") await draw(id, file, "2026-12-10T11:00:00Z");
@@ -147,11 +147,11 @@ console.log("site/layouts.js");
 
 /** How a widget is shown in the list on the site, where the usual box and its default options don't do it justice. */
 const SAMPLES: Partial<Record<WidgetType, { height?: number; [option: string]: unknown }>> = {
-  scene: { height: 440 },
   date: { height: 256 },
   sun: { height: 108, align: "left" },
   weather: { height: 256, align: "left" },
   hours: { height: 264 },
+  dayline: { height: 130 },
   forecast: { height: 180, days: 5 },
   people: { height: 640 },
   countdown: { height: 130 },

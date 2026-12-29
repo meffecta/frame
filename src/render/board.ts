@@ -1,7 +1,9 @@
 import type { Config } from "../config";
 import { assign, EVERYONE, type Lane, lanesFor } from "../people";
-import { type AgendaItem, buildAgenda, type CalendarEvent } from "../sources/calendar";
+import { type AgendaItem, buildAgenda, type CalendarData, type CalendarEvent } from "../sources/calendar";
+import type { Note } from "../state/state";
 import { addDays, localDateKey } from "../time";
+import type { RenderContext } from "./context";
 
 /**
  * Calendar data shaped for the family board: one row per person with today
@@ -36,6 +38,47 @@ export interface Board {
   tomorrow: string;
   lanes: BoardLane[];
   upcoming: UpcomingDay[];
+}
+
+/**
+ * Who a note is shown to. A note for a person goes in that person's row, one
+ * for everyone in the notes widget, or in the shared row when the layout has
+ * no notes widget. Without a people widget they all go in the notes.
+ */
+function sortNotes(ctx: RenderContext): { personal: { lane: Lane; note: Note }[]; shared: Note[]; general: Note[] } {
+  const has = (type: string) => ctx.layout.rows.some((r) => r.widgets.some((w) => w.type === type));
+  const lanes = has("people") ? lanesFor(ctx.config, ctx.t.everyone) : [];
+  const personal: { lane: Lane; note: Note }[] = [];
+  const rest: Note[] = [];
+  for (const note of ctx.state.notes) {
+    const lane = note.person && lanes.find((l) => l.name.toLocaleLowerCase() === note.person!.toLocaleLowerCase());
+    if (lane) personal.push({ lane, note });
+    else rest.push(note.person ? { ...note, text: `${note.person}: ${note.text}` } : note);
+  }
+  return has("people") && !has("notes") ? { personal, shared: rest, general: [] } : { personal, shared: [], general: rest };
+}
+
+/** What the notes widget shows. */
+export function notesForAll(ctx: RenderContext): Note[] {
+  return sortNotes(ctx).general;
+}
+
+/** The family's days, with notes from agents put in. */
+export function familyBoard(ctx: RenderContext, calendar?: CalendarData): Board {
+  const board = buildBoard(calendar?.events ?? [], ctx.config, ctx.now, ctx.t.everyone);
+  const { personal, shared } = sortNotes(ctx);
+  const item = (note: Note): BoardItem => ({ title: note.text, reminder: true, continued: false });
+  const rowOf = (lane: Lane): BoardLane => {
+    let row = board.lanes.find((l) => l.lane.id === lane.id);
+    if (!row) {
+      row = { lane, today: [], tomorrow: [] };
+      board.lanes.push(row);
+    }
+    return row;
+  };
+  for (const { lane, note } of personal) rowOf(lane).today.unshift(item(note));
+  if (shared.length > 0) rowOf({ id: EVERYONE, name: ctx.t.everyone, color: "black" }).today.unshift(...shared.map(item));
+  return board;
 }
 
 export function buildBoard(events: CalendarEvent[], config: Config, now: Date, everyoneLabel: string): Board {

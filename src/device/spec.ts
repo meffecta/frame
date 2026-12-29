@@ -8,6 +8,18 @@
 export const WIDTH = 1200;
 export const HEIGHT = 1600;
 
+/** How the frame stands. The panel stays portrait: a landscape board is turned on its way out (orientation.ts). */
+export const ORIENTATIONS = ["portrait", "landscape"] as const;
+export type Orientation = (typeof ORIENTATIONS)[number];
+export interface Size {
+  width: number;
+  height: number;
+}
+/** The size of a board as it is read. */
+export function sizeOf(orientation: Orientation): Size {
+  return orientation === "landscape" ? { width: HEIGHT, height: WIDTH } : { width: WIDTH, height: HEIGHT };
+}
+
 /**
  * 4-bit pixel values the panel understands. These are written directly into
  * the BMP nibbles: a top-down 4-bit BMP of exactly WIDTH x HEIGHT is copied
@@ -22,6 +34,8 @@ export const Code = {
   yellow: 5,
   white: 6,
 } as const;
+/** The code the panel has no use for. In our own buffers: the background photo shows here. Never sent to the frame. */
+export const OPEN = 4;
 export type ColorName = keyof typeof Code;
 export type PanelCode = (typeof Code)[ColorName];
 

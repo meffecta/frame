@@ -1,6 +1,5 @@
-import { getJson, putJson } from "../store";
-import { addDays, localDateKey } from "../time";
-import type { Source, SourceContext } from "./types";
+import { defineSource, type SourceContext } from "../kit/source";
+import { addDays } from "../time";
 
 /**
  * The Swedish almanac: name days, public holidays ("red days") and flag days,
@@ -35,26 +34,23 @@ interface ApiDay {
 const BASE = "https://sholiday.faboul.se/dagar/v2.1";
 const DAYS_AHEAD = 14;
 
-export const almanacSource: Source<AlmanacData> = {
+export const almanac = defineSource({
   id: "almanac",
-  optional: true,
-  disabledReason: (config) => (config.locale.toLowerCase().startsWith("sv") ? undefined : "the almanac is Swedish (LOCALE=sv-SE)"),
-  async load(ctx) {
-    const today = localDateKey(ctx.now, ctx.config.timezone);
-    const wanted = Array.from({ length: DAYS_AHEAD }, (_, i) => addDays(today, i));
+  name: { en: "Almanac", sv: "Almanacka", nb: "Almanakk", de: "Kalender" },
+  quiet: true,
+  requires: (config) => (config.locale.toLowerCase().startsWith("sv") ? undefined : "only with LOCALE=sv-SE"),
+  async load(ctx): Promise<AlmanacData> {
+    const wanted = Array.from({ length: DAYS_AHEAD }, (_, i) => addDays(ctx.today, i));
     const months = [...new Set(wanted.map((d) => d.slice(0, 7)))];
-    const all = (await Promise.all(months.map((m) => month(ctx, m)))).flat();
+    const all = (await Promise.all(months.map((m) => ctx.remember(m, 40 * 86_400, () => month(ctx, m))))).flat();
     const days: Record<string, AlmanacDay> = {};
     for (const d of all) if (wanted.includes(d.date)) days[d.date] = d;
-    if (!days[today]) throw new Error("almanac has no entry for today");
+    if (!days[ctx.today]) throw new Error("almanac has no entry for today");
     return { days };
   },
-};
+});
 
-async function month({ store, fetch }: SourceContext, ym: string): Promise<AlmanacDay[]> {
-  const key = `cache:almanac:${ym}`;
-  const cached = await getJson<AlmanacDay[]>(store, key);
-  if (cached) return cached;
+async function month({ fetch }: Pick<SourceContext, "fetch">, ym: string): Promise<AlmanacDay[]> {
   const res = await fetch(`${BASE}/${ym.replace("-", "/")}`, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`almanac HTTP ${res.status}`);
   const body = (await res.json()) as { dagar?: ApiDay[] };
@@ -68,6 +64,5 @@ async function month({ store, fetch }: SourceContext, ym: string): Promise<Alman
     }),
   );
   if (days.length === 0) throw new Error("almanac returned no days");
-  await putJson(store, key, days, 40 * 86_400);
   return days;
 }

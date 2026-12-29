@@ -4,6 +4,6 @@
     "types": ["node"],
     "lib": ["ES2024", "DOM"]
   },
-  "include": ["scripts", "test", "fixtures", "src"],
+  "include": ["scripts", "test", "fixtures", "examples", "src"],
   "exclude": ["src/worker", "src/index.ts"]
 }

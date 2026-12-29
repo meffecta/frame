@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import type { FontName, RenderAssets } from "../src/render/renderer";
+import { FONTS, type FontName } from "../src/render/fonts";
+import type { RenderAssets } from "../src/render/renderer";
 
 /** The same wasm and fonts the Worker bundles (src/worker/assets.ts), read from node_modules. */
 export function loadNodeAssets(): RenderAssets {
@@ -14,17 +15,6 @@ export function loadNodeAssets(): RenderAssets {
   return {
     yogaWasm: read("satori/yoga.wasm"),
     resvgWasm: read("@resvg/resvg-wasm/index_bg.wasm"),
-    fonts: [
-      font("Jost", 300),
-      font("Jost", 400),
-      font("Jost", 500),
-      font("Jost", 600),
-      font("Jost", 700),
-      font("Inter", 300),
-      font("Inter", 400),
-      font("Inter", 500),
-      font("Inter", 600),
-      font("Inter", 700),
-    ],
+    fonts: FONTS.flatMap((name) => ([300, 400, 500, 600, 700] as const).map((weight) => font(name, weight))),
   };
 }

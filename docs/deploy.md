@@ -117,7 +117,9 @@ The first image appears within a minute. After that, the frame wakes at your `WA
 
 ## Changing what the frame shows
 
-Edit [`layout.json`](../layout.json) (the format is in [layout.md](layout.md)), check it with `pnpm render --live`, and run `pnpm deploy`. An agent with the `API_TOKEN` can also replace the layout on the running frame with `set_layout`; `reset_layout` goes back to the file.
+Open `https://frame.<you>.workers.dev/editor`, log in as the frame does, and arrange it there. No deploy is needed.
+
+Or edit [`layout.json`](../layout.json) and [`layout-landscape.json`](../layout-landscape.json) (the format is in [layout.md](layout.md)), check with `pnpm render --live`, and run `pnpm deploy`. What has been saved in the editor goes before the files. An agent with the `API_TOKEN` can also replace the layout on the running frame with `set_layout`; `reset_layout` goes back to the file.
 
 ## Changing the frame's own settings
 
@@ -128,7 +130,7 @@ Once the frame has the settings JSON URL, it reads `/settings.json` at every wak
 | `FRAME_NEW_PASSWORD` | logs in with this password from now on |
 | `FRAME_NEW_URL` | fetches its image from this address from now on |
 | `MOTION_WAKEUP` | `true`: also updates when it is moved |
-| `AUTO_ROTATION` | `false`: stops turning the image to match how the frame stands |
+| `AUTO_ROTATION` | `false`: the image is always upright, however the frame stands |
 
 The frame keeps what it has been told. Removing a setting leaves the frame as it is, so to undo one, set the opposite. Removing a line from `.dev.vars` doesn't remove the uploaded secret either; `pnpm cf secret delete <NAME>` does.
 

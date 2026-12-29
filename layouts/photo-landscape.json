@@ -1,0 +1,18 @@
+{
+  "$schema": "../layout.schema.json",
+  "name": "Photo",
+  "orientation": "landscape",
+  "margin": 56,
+  "gap": 32,
+  "rows": [
+    { "height": "fill", "bleed": true, "widgets": [{ "type": "space" }] },
+    {
+      "height": 200,
+      "widgets": [{ "type": "date", "span": 3 }, { "type": "weather", "span": 2, "align": "right" }]
+    },
+    {
+      "height": 240,
+      "widgets": [{ "type": "upcoming", "span": 3, "weather": false }, { "type": "notes", "span": 2 }]
+    }
+  ]
+}

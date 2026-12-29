@@ -3,18 +3,30 @@
 A family board for the [paperlesspaper OpenPaper L](https://paperlesspaper.de/en/openpaper-l), the 13.3" six-colour e-paper frame.
 
 - **Read from across the room.** The date and the temperature are large, and everything else is quiet black type on white.
-- **The next 12 hours in one band.** Blue while the sun is up and black while it is down, with temperature, weather and rain hour by hour.
-- **Everyone's day.** One row per family member with today and tomorrow, reminders in bold, and the coming days below.
-- **A layout file.** What is shown, and where, is one JSON file: [docs/layout.md](docs/layout.md).
+- **The day as one line.** The next 12 hours run through the board, blue while the sun is up and black while it is down, with the temperature along the way.
+- **Everyone's day.** One row per family member with today and tomorrow, and reminders in bold.
+- **Yours to arrange.** Start from one of the example boards or your own idea: pull widgets onto a picture of the frame in the browser, with a photo of your own behind them. Underneath it is one JSON file: [docs/layout.md](docs/layout.md).
+- **Upright or on its side.** The frame says how it stands, and gets a board laid out for that.
 - **Agents can write on it.** Your assistant bots add notes, keep the shopping list, set the dinner plan or swap the layout over plain HTTP or MCP: [docs/agents.md](docs/agents.md).
 
 It runs on Cloudflare's **Free plan**, as a single Worker. The frame wakes a few times a day, fetches a ready-made image and goes back to sleep.
 
-| morning | evening | `layouts/kitchen.json` | `layouts/poster.json` |
+| morning | evening | `layouts/today.json` | `layouts/kitchen.json` |
 |---|---|---|---|
-| ![](docs/preview.png) | ![](docs/preview-evening.png) | ![](docs/layout-kitchen.png) | ![](docs/layout-poster.png) |
+| ![](docs/preview.png) | ![](docs/preview-evening.png) | ![](docs/layout-today.png) | ![](docs/layout-kitchen.png) |
 
 The images above are drawn from the example data in `fixtures/`.
+
+## Arrange it
+
+Open `https://frame.<you>.workers.dev/editor` and log in as the frame does.
+
+![The editor: widgets to add on the left, the frame in the middle, settings for the chosen widget on the right](docs/editor.png)
+
+- **Pull** a widget onto the frame, move it, or pull the lines between widgets. The picture is drawn by the same code as the real one, with today's data.
+- **Choose a photo** for the background. It is turned into the panel's six colours in your browser, where you can also move, fade and zoom it.
+- **Upright** and **On its side** are two layouts. The frame gets the one for how it stands.
+- **Save to frame**, and it is there the next time the frame wakes.
 
 ## What you need
 
@@ -46,19 +58,22 @@ The comments in `.dev.vars.example` explain every setting. The important ones:
 
 ## What it can show
 
-Each of these is a widget you place in [`layout.json`](layout.json). The full reference is [docs/layout.md](docs/layout.md).
+Each of these is a widget you place in the editor or in [`layout.json`](layout.json). The full reference is [docs/layout.md](docs/layout.md).
 
 | widget | shows | data from |
 |---|---|---|
-| `scene` | the weather as a landscape, with temperature and rain outlook | MET Norway (yr.no), sun and moon computed locally |
 | `date` | weekday, date, week, name day, public holidays in red | Svenska Dagar (Swedish locale) |
 | `sun` | sunrise, sunset, daylight and how it changed since yesterday | computed locally |
 | `hours` | the next 12 hours as a band of day and night: weather, temperature and rain, with sunrise and sunset | MET Norway |
-| `weather`, `forecast` | the temperature now, large; the coming days | MET Norway |
+| `dayline` | the same 12 hours as a thin line, with the temperature every two hours | MET Norway |
+| `weather`, `forecast` | the temperature now, large; the coming days | MET Norway (yr.no) |
 | `people`, `upcoming` | each person's today and tomorrow; the days after | your iCal calendars |
 | `notes`, `list`, `meals`, `countdown` | reminders, shopping list, dinner plan, days left to an occasion | your agents, through the API |
 | `electricity` | today's spot price per hour, cheap hours in green | [Elpriset just nu.se](https://www.elprisetjustnu.se) |
 | `text` | a fixed line | the layout file |
+| `space` | nothing, so that the photo shows | |
+
+Missing something? A widget is one file, and so is a data source: [docs/extending.md](docs/extending.md).
 
 ## Deploy
 
@@ -86,6 +101,7 @@ For the frame and for you, with Basic auth (`FRAME_USER` / `FRAME_PASSWORD`):
 |---|---|
 | `GET /frame.bmp` | what the frame fetches: 4-bit BMP, `ETag`, `X-OpenPaper-Sleep-Seconds` |
 | `GET /settings.json` | what the frame should change about itself: password, address, rotation ([how](docs/deploy.md#changing-the-frames-own-settings)) |
+| `GET /editor` | arrange what the frame shows |
 | `GET /preview.png` | `?fresh=1` re-renders; `?style=device` shows pure palette colours |
 | `GET /status` | JSON |
 | `POST /refresh` | re-render now |
@@ -102,17 +118,18 @@ For agents, with `Authorization: Bearer <API_TOKEN>`:
 
 ```sh
 pnpm render      # offline fixtures, fixed clock → out/preview.png
+pnpm render --layout layout-landscape.json   # the frame on its side
 pnpm render --layout layouts/kitchen.json --now 2026-12-09T19:30:00Z
-pnpm scenes      # the weather scene in ten kinds of weather → out/scenes.png
 pnpm schema      # regenerate layout.schema.json and the widget reference
 pnpm check       # typecheck + biome + tests
 ```
 
 - [docs/deploy.md](docs/deploy.md): getting it running on Cloudflare
 - [docs/layout.md](docs/layout.md): the layout file and every widget
+- [docs/extending.md](docs/extending.md): adding a widget or a data source
 - [docs/agents.md](docs/agents.md): the API and MCP server for assistant bots
 - [docs/architecture.md](docs/architecture.md): how it fits together, and why
-- [docs/integrations.md](docs/integrations.md): weather, calendars, people, and adding a new source
+- [docs/integrations.md](docs/integrations.md): where the data comes from: weather, calendars, people, prices
 - [docs/device.md](docs/device.md): the frame's image format and HTTP contract, from the firmware source
 
 ## License

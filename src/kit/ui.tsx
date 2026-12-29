@@ -1,18 +1,7 @@
-import { Color, type ColorName } from "../../device/spec";
-import type { Rect } from "../../layout/engine";
-import type { AnyWidget, WidgetOptions, WidgetType } from "../../layout/schema";
-import type { WeatherDay } from "../../sources/yr";
-import type { RenderContext } from "../context";
-import { weatherIconUri } from "../icons";
-
-/** What every widget gets: its options from the layout file, its box, and the data. */
-export interface WidgetProps<T extends WidgetType = WidgetType> {
-  opts: WidgetOptions<T>;
-  rect: Rect;
-  ctx: RenderContext;
-}
-export type WidgetRenderer<T extends WidgetType> = (props: WidgetProps<T>) => unknown;
-export type { AnyWidget };
+import { Color, type ColorName } from "../device/spec";
+import type { RenderContext } from "../render/context";
+import { weatherIconUri } from "../render/icons";
+import type { WeatherDay } from "../sources/weather";
 
 /** Type scale: these sizes and no others in between. Nothing below 22 px survives one-bit rendering well. */
 export const T = {
@@ -54,6 +43,16 @@ export function Facts({ facts, width, quiet }: { facts: string[]; width: number;
 /** One quiet line for a widget with nothing to show. */
 export function Empty({ text }: { text: string }) {
   return <div style={{ display: "flex", fontSize: T.small, fontWeight: 400, height: LINE_H, alignItems: "center" }}>{text}</div>;
+}
+
+/** What a box says when there is nothing to draw: what it is about, and why it is empty. */
+export function Blank({ title, text }: { title: string; text: string }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, backgroundColor: Color.white }}>
+      <Label text={title} />
+      <Empty text={text} />
+    </div>
+  );
 }
 
 /** A single line that ends in an ellipsis instead of wrapping. Needs a flex row parent. */

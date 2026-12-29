@@ -1,0 +1,13 @@
+{
+  "$schema": "../layout.schema.json",
+  "name": "Today",
+  "theme": { "font": "Inter", "accent": "red" },
+  "margin": 64,
+  "gap": 40,
+  "rows": [
+    { "height": 256, "widgets": [{ "type": "date", "span": 3 }, { "type": "weather", "span": 2, "align": "right" }] },
+    { "height": 264, "bleed": true, "widgets": [{ "type": "hours" }] },
+    { "height": "fill", "widgets": [{ "type": "people" }] },
+    { "height": 192, "widgets": [{ "type": "upcoming", "span": 7, "weather": false }, { "type": "notes", "span": 5 }] }
+  ]
+}

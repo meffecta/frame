@@ -3,7 +3,10 @@ import { type FrameSettings, parseFrameSettings, type RawFrameSettings } from ".
 import type { ColorName } from "./device/spec";
 import { COLOR_NAMES } from "./device/spec";
 
-/** Raw string settings, as Worker vars/secrets or a .dev.vars file provide them. */
+/**
+ * Raw string settings, as Worker vars/secrets or a .dev.vars file provide them.
+ * These are the household's; a data source declares its own (src/sources/).
+ */
 export interface RawConfig extends RawFrameSettings {
   TIMEZONE?: string;
   LOCALE?: string;
@@ -11,7 +14,6 @@ export interface RawConfig extends RawFrameSettings {
   LONGITUDE?: string;
   LOCATION_NAME?: string;
   WAKE_TIMES?: string;
-  MET_USER_AGENT?: string;
   CALENDARS?: string;
   CALENDAR_DAYS?: string;
   PEOPLE?: string;
@@ -19,7 +21,6 @@ export interface RawConfig extends RawFrameSettings {
   FRAME_USER?: string;
   FRAME_PASSWORD?: string;
   API_TOKEN?: string;
-  ELECTRICITY_AREA?: string;
 }
 
 export interface CalendarConfig {
@@ -38,7 +39,6 @@ export interface Config {
   locale: string;
   location?: { lat: number; lon: number; name?: string };
   wakeTimes: string[];
-  metUserAgent?: string;
   calendars: CalendarConfig[];
   calendarDays: number;
   /** Family members, each shown as a row. Empty: one row per calendar instead. */
@@ -50,13 +50,13 @@ export interface Config {
   frameSettings: FrameSettings;
   /** Bearer token for /api and /mcp. Agents cannot change anything without it. */
   apiToken?: string;
-  /** Nordic bidding zone for spot prices, e.g. SE3. */
-  electricityArea?: string;
+  /** Every setting as it was given, for the sources to read their own from. Holds secrets: never write it out. */
+  env: Readonly<Record<string, string | undefined>>;
   /** Human-readable configuration problems; shown on /status and the image footer. */
   problems: string[];
 }
 
-export function parseConfig(raw: RawConfig): Config {
+export function parseConfig(raw: RawConfig | (RawConfig & Record<string, string>)): Config {
   const problems: string[] = [];
 
   const timezone = raw.TIMEZONE?.trim() || "UTC";
@@ -130,15 +130,11 @@ export function parseConfig(raw: RawConfig): Config {
   const apiToken = raw.API_TOKEN?.trim() || undefined;
   if (apiToken && apiToken.length < 16) problems.push("API_TOKEN is shorter than 16 characters");
 
-  const electricityArea = raw.ELECTRICITY_AREA?.trim().toUpperCase() || undefined;
-  if (electricityArea && !/^SE[1-4]$/.test(electricityArea)) problems.push("ELECTRICITY_AREA must be SE1, SE2, SE3 or SE4");
-
   return {
     timezone,
     locale,
     location,
     wakeTimes,
-    metUserAgent: raw.MET_USER_AGENT?.trim() || undefined,
     calendars,
     calendarDays: clampInt(raw.CALENDAR_DAYS, 7, 2, 31),
     people,
@@ -146,7 +142,7 @@ export function parseConfig(raw: RawConfig): Config {
     auth,
     frameSettings,
     apiToken: apiToken && apiToken.length >= 16 ? apiToken : undefined,
-    electricityArea: electricityArea && /^SE[1-4]$/.test(electricityArea) ? electricityArea : undefined,
+    env: raw as Config["env"],
     problems,
   };
 }

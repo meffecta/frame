@@ -102,9 +102,9 @@ npx @modelcontextprotocol/inspector --cli https://frame.<you>.workers.dev/mcp \
 | `set_meals` | `meals: [{date, text}]` | Other dates are kept. An empty `text` clears a date. |
 | `set_countdown` | `title`, `date` | The same title again moves the date. |
 | `remove_countdown` | `id` | |
-| `get_layout` | | The current layout and the JSON Schema for writing one. |
-| `set_layout` | `layout` | Validated and test-rendered first. If anything is wrong, nothing changes and the answer says why. |
-| `reset_layout` | | Back to the bundled `layout.json`. |
+| `get_layout` | `orientation`? | The layout for how the frame stands now, or for the orientation you name, and the JSON Schema for writing one. |
+| `set_layout` | `layout` | Its `orientation` says which way up it is for; the other layout is left alone. Validated and test-rendered first. If anything is wrong, nothing changes and the answer says why. |
+| `reset_layout` | `orientation`? | Back to the bundled layout. |
 | `refresh` | | Fetch weather and calendars again and redraw now. |
 
 Things worth telling your agent (the MCP server and `GET /api` say the same in their instructions):

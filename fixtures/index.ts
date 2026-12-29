@@ -13,7 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 /** 09:20 local on Wednesday 2026-12-09, just after yr-compact.json was issued. */
 export const FIXTURE_NOW = new Date("2026-12-09T08:20:00Z");
 
-export const FIXTURE_CONFIG: RawConfig = {
+export const FIXTURE_CONFIG: RawConfig & Record<string, string> = {
   TIMEZONE: "Europe/Stockholm",
   LOCALE: "sv-SE",
   LATITUDE: "59.9139",

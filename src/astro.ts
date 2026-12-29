@@ -57,11 +57,3 @@ export function sunDay(dayStart: Date, dayEnd: Date, lat: number, lon: number): 
   }
   return { sunrise, sunset, daylightMinutes: Math.round(up / 60_000), maxAltitude };
 }
-
-/** Moon phase: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter. */
-export function moonPhase(date: Date): number {
-  const SYNODIC = 29.530588853;
-  const newMoon = Date.UTC(2000, 0, 6, 18, 14); // a known new moon
-  const phase = ((date.getTime() - newMoon) / DAY_MS / SYNODIC) % 1;
-  return phase < 0 ? phase + 1 : phase;
-}

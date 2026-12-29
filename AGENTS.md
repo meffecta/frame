@@ -1,6 +1,6 @@
 # frame: agent guide
 
-A Cloudflare Worker that renders a 1200×1600 six-colour family board for the OpenPaper L e-paper frame (offline firmware) and serves it as a 4-bit BMP. What is drawn comes from `layout.json`; agents change notes, lists and the layout through `/api` and `/mcp`. TypeScript, pnpm, Biome, Vitest. Read `README.md` for what it is, `docs/architecture.md` before structural changes, `docs/layout.md` before touching the layout format or a widget, `docs/agents.md` before touching `src/agent/` or `src/state/`, and `docs/device.md` before touching `src/device/`.
+A Cloudflare Worker that renders a 1200×1600 six-colour family board for the OpenPaper L e-paper frame (offline firmware) and serves it as a 4-bit BMP. What is drawn comes from a layout (`layout.json`, or `layout-landscape.json` when the frame is on its side); people change it at `/editor`, and agents change notes, lists and the layout through `/api` and `/mcp`. TypeScript, pnpm, Biome, Vitest. Read `README.md` for what it is, `docs/architecture.md` before structural changes, `docs/extending.md` before adding or changing a widget or a source, `docs/layout.md` before touching the layout format, `docs/agents.md` before touching `src/agent/` or `src/state/`, and `docs/device.md` before touching `src/device/`.
 
 ## Commands
 
@@ -8,12 +8,13 @@ A Cloudflare Worker that renders a 1200×1600 six-colour family board for the Op
 pnpm render                 # offline: fixtures + fixed clock → out/preview.png (+ frame.bmp, preview-device.png)
 pnpm render --now 2026-12-09T19:30:00Z --battery 4300   # other times (this one is night), low-battery footer
 pnpm render --layout layouts/kitchen.json --name kitchen   # another layout → out/kitchen.png
+pnpm render --layout layout-landscape.json   # the frame on its side
 pnpm render --state none    # nothing from agents: every widget's empty state (default: fixtures/agent.json)
 pnpm render --live          # real sources using .dev.vars (needs the user's settings)
-pnpm scenes                 # the weather scene in ten kinds of weather → out/scenes.png
 pnpm schema                 # regenerate layout.schema.json + the widget reference in docs/layout.md
-pnpm check                  # typecheck (worker + node) + biome + vitest — run before calling anything done
+pnpm check                  # typecheck (worker + node + editor) + biome + vitest — run before calling anything done
 pnpm format                 # biome --write
+pnpm editor                 # build the editor page into dist/site (wrangler does it by itself)
 pnpm dev                    # wrangler dev on :8787, /__scheduled triggers the cron
 pnpm exec wrangler deploy --dry-run --outdir /tmp/x   # bundle check without deploying
 ```
@@ -22,17 +23,16 @@ pnpm exec wrangler deploy --dry-run --outdir /tmp/x   # bundle check without dep
 
 Where things are:
 
-- `layout.json` (and `layouts/*.json`): which widgets, in which rows, at what heights. Format: `src/layout/schema.ts`.
-- `src/render/widgets/`: one component per widget. Each gets `{ opts, rect, ctx }`: its options from the layout, its pixel box, and a `RenderContext` (`src/render/context.ts`) with all data.
-- `src/render/widgets/ui.tsx`: the shared pieces and the type scale (`T`). Use those sizes; don't add one for a single widget.
-- `src/render/scene.ts`: the weather landscape of `layouts/poster.json`, as an SVG string.
-- `src/render/dashboard.tsx`: puts every widget in its box.
+- `layout.json`, `layout-landscape.json`: the standard board, one for each way the frame stands. `layouts/*.json`: examples, offered under "Start from" in the editor (listed in `src/editor/http.ts`). Which widgets, in which rows, at what heights. Format: `src/layout/schema.ts`.
+- `src/widgets/`: one file per widget, made with `defineWidget`. `render` gets `{ options, data, rect, ctx, t }`: its options, what its sources loaded, its pixel box, the `RenderContext` (`src/render/context.ts`) and its words.
+- `src/kit/ui.tsx`: the shared pieces and the type scale (`T`). Use those sizes; don't add one for a single widget.
+- `src/render/dashboard.tsx`: puts every widget in its box. `src/render/ground.ts`: the boxes behind them and the photo.
+- `editor/`: the page at `/editor` (Preact, plain CSS). It knows no widget by name; what it shows comes from `EditorState` (`src/editor/http.ts`).
 
-The loop: edit → `pnpm render` → **Read `out/preview.png`** and look at it. For the scene, `pnpm scenes` and Read `out/scenes.png`. Check:
+The loop: edit → `pnpm render` → **Read `out/preview.png`** and look at it. Check:
 
 - text that runs off the right edge (satori doesn't clip unless `overflow: hidden`)
 - headings that wrap
-- white text over white shapes in the scene (clouds, fog, snow)
 - empty space
 
 Try other clocks with `--now` (evening, Sunday), the other layouts with `--layout`, and `--state none`. Fixture data is fictional (Alva, Noah, Sam, Maja); the user's real family names live only in their `.dev.vars`.
@@ -51,9 +51,13 @@ Satori rules that bite:
 
 Colours: only `Color.*` from `src/device/spec.ts`. Anything else gets snapped to the nearest of black/white/red/yellow/blue/green. Yellow needs black text; everything else takes white. The preview uses approximate panel colours; `preview-device.png` shows pure codes.
 
+**No illustrations.** The owner wants it clean: type, thin lines, small weather icons and empty space. No landscapes, houses or other pictures.
+
+**Our own design.** Screens from other products, paperlesspaper's included, show a taste at most. Never rebuild their composition, headings, icons or type.
+
 Colour carries meaning and is never decoration: a dot says whose, red a Sunday or public holiday, blue and black day and night.
 
-**Where two colours meet, draw on whole pixels.** An anti-aliased edge between two pigments has no panel colour to become and turns into specks. Shapes go in an SVG with `shape-rendering="crispEdges"` and integer coordinates (see `scene.ts`, the charts). White or black text over one flat colour is fine; coloured text on a coloured field turns to specks. Judge edges from a 1:1 crop of `out/preview-device.png`, not from the scaled preview.
+**Where two colours meet, draw on whole pixels.** An anti-aliased edge between two pigments has no panel colour to become and turns into specks. Shapes go in an SVG with `shape-rendering="crispEdges"` and integer coordinates (see `hours.tsx`, `electricity.tsx`). White or black text over one flat colour is fine; coloured text on a coloured field turns to specks. Judge edges from a 1:1 crop of `out/preview-device.png`, not from the scaled preview.
 
 ## Invariants (tests cover most; don't break them)
 
@@ -61,20 +65,25 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
   - 4-bit, top-down (negative height), exactly 1200×1600, uncompressed.
   - Nibbles are panel codes 0,1,2,3,5,6 (never 4), high nibble = left pixel.
   - Anything else makes the firmware dither or reject it.
+  - Always portrait. A landscape board is turned by `toPanel` (`src/device/orientation.ts`); the firmware only does half turns.
+  - The ETag differs for a frame that has been turned over (`etagFor`), or it would skip drawing and hang upside down.
 - `/settings.json` changes the physical frame, and a mistake there can only be undone over Bluetooth:
   - Leave out whatever doesn't validate. Never send `chargerMode` (charging ordinary batteries is dangerous).
   - Both passwords must work while `FRAME_NEW_PASSWORD` is set.
   - It can hold a password: `/status`, logs and `problems` (drawn on the image) name settings, never their values.
-- Rendering must be deterministic for the same data. The ETag is the BMP hash, and a changed ETag costs the frame a download and a visible refresh. Don't put a clock or "updated at" on the image. Anything that follows the time of day (the scene's sun, day or night) must use `ctx.window` (the wake window), never `ctx.now`'s minute: a test renders a minute apart and expects the same ETag.
+- Rendering must be deterministic for the same data. The ETag is the BMP hash, and a changed ETag costs the frame a download and a visible refresh. Don't put a clock or "updated at" on the image. Anything that follows the time of day must use `ctx.window` (the wake window), never `ctx.now`'s minute: a test renders a minute apart and expects the same ETag.
+- No widget is known by name outside its own file, `src/widgets/index.ts` and the layout files. The schema, the docs, the editor and the tests are derived from the list.
 - Every widget draws something sensible with no data (source down, nothing configured, nothing from agents).
 - Agent state changes only through `applyOp` (`src/state/state.ts`, pure). Tools validate with zod and never throw for bad input; they return an error the agent can act on.
 - `/api` and `/mcp` take only the bearer `API_TOKEN`; the frame's Basic credentials must not open them. Log tool names, never arguments.
-- `set_layout` must validate, check the fit and test-render before storing. A stored layout that no longer validates falls back to `layout.json`.
+- `set_layout` must validate, check the fit and test-render before storing. The editor saves through it too. A stored layout that no longer validates falls back to the bundled one.
+- `/editor` takes the frame's Basic login, and browsers send that along with requests from other sites. So `src/index.ts` refuses anything but `GET` and `HEAD` with a foreign `Origin`.
+- Code 4 (`OPEN`) marks where the photo shows. It must be gone (`fillOpen`) before the BMP is made.
 - It must run on Cloudflare's Free plan. `src/index.ts` gets 10 ms of CPU there, so it only checks credentials; all work goes in `src/worker/frame-do.ts`. No KV, no `limits` in `wrangler.jsonc`, nothing that needs Workers Paid.
-- `refresh()` skips drawing when the SVG is the same as last time. Whatever affects the picture must be in the SVG or in the code.
-- `X-OpenPaper-Sleep-Seconds` must stay within 60–86400. The frame's HTTP timeout is 10 s, so never make `/frame.bmp` wait on upstreams when a stored image exists.
+- `refresh()` skips drawing when the SVG and what is behind it are the same as last time. Whatever affects the picture must be in the SVG, in `behind` (`src/pipeline.ts`) or in the code.
+- `X-OpenPaper-Sleep-Seconds` must stay within 60–86400. The frame's HTTP timeout is 10 s, so never make `/frame.bmp` wait on upstreams when a stored image exists. The one exception is a frame that has been turned, which waits 7 s at most.
 - Time zones: Workers run in UTC. Every day boundary and every formatted time goes through `src/time.ts` with `config.timezone`. All-day events are date strings, not instants.
-- `src/` outside `src/worker/` and `src/index.ts` must stay runtime-neutral (Node + Workers). Inject `fetch`, `Store` and wasm assets; don't import them.
+- `src/` outside `src/worker/` and `src/index.ts` must stay runtime-neutral (Node + Workers). `editor/` imports from it, so what it uses must run in a browser too. Inject `fetch`, `Store` and wasm assets; don't import them.
 - Sources use `ctx.fetch`, never global `fetch`, so fixtures work.
 
 ## Privacy and secrets (this repo is meant to be public)
@@ -86,6 +95,8 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
 
 ## Gotchas
 
+- **Preact 11 does not add `px` to numbers in `style`.** Write strings. (Satori does add it.)
+- **Which way a landscape board is turned is untested on a real frame** (`UP` in `src/device/orientation.ts`).
 - **Node tests don't run the Durable Object.** After touching `src/worker/` or `src/index.ts`, try it in `pnpm dev`.
 - **MCP**: `src/agent/mcp.ts` answers both the 2025-11-25 handshake and the stateless 2026-07-28 revision. `test/mcp-client.test.ts` runs the official client library against it in-process (2025-11-25); the stateless revision has unit tests only, and Grok is untried. Don't claim a client works that hasn't been tried; `docs/agents.md` lists what has.
 - **satori is pinned to 0.32.0.** Newer versions compile harfbuzz wasm at runtime, which Workers forbid (vercel/satori#931). After any satori/resvg bump, verify in `pnpm dev` with `/preview.png?fresh=1`; Node tests won't catch it.
@@ -94,11 +105,8 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
 - BSD `sed` has no `\b`. Prefer `perl -pi` or an editor for renames. A missed rename of `escape` once fell through silently to the global `escape()`.
 - met.no blocks requests without an identifying User-Agent (`MET_USER_AGENT`), and its terms require honouring `Expires`. Don't hammer it from tests; use the fixture.
 
-## Adding an integration
+## Adding a widget, a source or an agent tool
 
-See `docs/integrations.md`. In short: write a `Source<T>` in `src/sources/`, register it in `src/sources/index.ts`, add a fixture, and draw it in a widget.
-
-## Adding a widget or an agent tool
-
-- Widget: options in `src/layout/schema.ts`, component in `src/render/widgets/`, register in `widgets/index.ts`, `pnpm schema`, add it to the "every widget" test. Steps in `docs/layout.md`.
+- Widget or source: `docs/extending.md`. In short: one file with `defineWidget` in `src/widgets/` and a line in `src/widgets/index.ts`; one file with `defineSource` in `src/sources/`, a fixture, and its settings in `.dev.vars.example` and `package.json`. Then `pnpm schema`.
+- The code in `docs/extending.md` is quoted from `examples/departures.tsx`; a test compares them.
 - Tool: add it to `tools` in `src/agent/tools.ts` (name, description written for an agent, zod input, `run`). It then appears in `/api`, the OpenAPI document and MCP by itself. New state needs an `Op` in `applyOp`, with tests, and a row in `docs/agents.md`.

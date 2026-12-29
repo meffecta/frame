@@ -1,57 +1,91 @@
-import { Color, HEIGHT, WIDTH } from "../device/spec";
-import { type Placed, place } from "../layout/engine";
-import type { WidgetType } from "../layout/schema";
+import { Color } from "../device/spec";
+import { Blank } from "../kit/ui";
+import { type Placed, type Placement, place } from "../layout/engine";
+import type { Answers } from "../sources/collect";
+import { widgetFor } from "../widgets/index";
 import type { RenderContext } from "./context";
-import { renderers } from "./widgets/index";
-import type { WidgetRenderer } from "./widgets/ui";
+import { drawWidget } from "./draw";
+import { type RenderAssets, renderSvg } from "./renderer";
+
+export interface Notice {
+  text: string;
+  color?: string;
+}
+
+interface Board {
+  ctx: RenderContext;
+  answers: Answers;
+  notices: Notice[];
+  /** There is a photo behind: leave out the white paper (see ground.ts). */
+  photo: boolean;
+  assets: RenderAssets;
+}
 
 /**
- * The whole 1200x1600 image: every widget of the layout in its own box, thin
- * rules between rows that ask for one, and problems in the bottom margin.
+ * The board as SVG. A widget that fails gets a message in its box and the
+ * rest is drawn as usual. `broken` says which ones, and how they failed.
+ */
+export async function drawBoard(board: Board): Promise<{ svg: string; broken: string[] }> {
+  const { ctx, assets } = board;
+  const placement = place(ctx.layout);
+  const broken = new Map<Placed, string>();
+  try {
+    return { svg: await renderSvg(<Dashboard {...board} placement={placement} broken={broken} />, assets, ctx), broken: [] };
+  } catch (e) {
+    // Satori draws everything in one go and does not say where it went wrong, so try them one by one.
+    for (const p of placement.placed) {
+      try {
+        await renderSvg(<Cell {...board} p={p} broken={broken} />, assets, ctx);
+      } catch (e) {
+        broken.set(p, e instanceof Error ? e.message : String(e));
+      }
+    }
+    if (broken.size === 0) throw e;
+  }
+  const list = [...broken].map(([{ widget }, message]) => `the ${widget.type} widget failed: ${message.split("\n")[0].slice(0, 200)}`);
+  for (const text of list) console.error(text);
+  const notices = [...board.notices, ...list.map((text) => ({ text }))];
+  return {
+    svg: await renderSvg(<Dashboard {...board} notices={notices} placement={placement} broken={broken} />, assets, ctx),
+    broken: list,
+  };
+}
+
+/**
+ * The whole image: every widget of the layout in its own box, thin rules
+ * between rows that ask for one, and problems in the bottom margin.
  *
  * Satori supports a flexbox subset of CSS: any element with more than one
  * child needs display:flex. Use only the colours in `Color`; anything else is
  * snapped to the nearest panel colour.
  */
-export function Dashboard({ ctx, notices }: { ctx: RenderContext; notices: { text: string; color?: string }[] }) {
-  const { layout } = ctx;
-  const { placed, rules } = place(layout);
+function Dashboard({ placement, broken, ...board }: Board & { placement: Placement; broken: Map<Placed, string> }) {
+  const { ctx, notices, photo } = board;
+  const { layout, width, height } = ctx;
   const footerH = 26;
-  const footerTop = HEIGHT - Math.max(footerH + 4, Math.round((layout.margin + footerH) / 2));
+  const footerTop = height - Math.max(footerH + 4, Math.round((layout.margin + footerH) / 2));
   return (
     <div
       style={{
         position: "relative",
         display: "flex",
-        width: WIDTH,
-        height: HEIGHT,
-        backgroundColor: Color.white,
+        width,
+        height,
+        ...(photo ? {} : { backgroundColor: Color.white }),
         color: Color.black,
         fontFamily: ctx.font,
       }}
     >
-      {placed.map((p) => (
-        <div
-          style={{
-            position: "absolute",
-            left: p.rect.x,
-            top: p.rect.y,
-            width: p.rect.w,
-            height: p.rect.h,
-            display: "flex",
-            overflow: "hidden",
-          }}
-        >
-          {draw(p, ctx)}
-        </div>
+      {placement.placed.map((p) => (
+        <Cell {...board} p={p} broken={broken} />
       ))}
-      {rules.map((y) => (
+      {placement.rules.map((y) => (
         <div
           style={{
             position: "absolute",
             left: layout.margin,
             top: y - 1,
-            width: WIDTH - 2 * layout.margin,
+            width: width - 2 * layout.margin,
             height: 2,
             backgroundColor: Color.black,
           }}
@@ -63,7 +97,7 @@ export function Dashboard({ ctx, notices }: { ctx: RenderContext; notices: { tex
             position: "absolute",
             left: layout.margin,
             top: footerTop,
-            width: WIDTH - 2 * layout.margin,
+            width: width - 2 * layout.margin,
             height: footerH,
             display: "flex",
             alignItems: "center",
@@ -83,7 +117,11 @@ export function Dashboard({ ctx, notices }: { ctx: RenderContext; notices: { tex
   );
 }
 
-function draw(p: Placed, ctx: RenderContext) {
-  const render = renderers[p.widget.type] as WidgetRenderer<WidgetType>;
-  return render({ opts: p.widget, rect: p.rect, ctx }) as never;
+function Cell({ p, ctx, answers, broken }: Board & { p: Placed; broken: Map<Placed, string> }) {
+  const { x, y, w, h } = p.rect;
+  return (
+    <div style={{ position: "absolute", left: x, top: y, width: w, height: h, display: "flex", overflow: "hidden" }}>
+      {broken.has(p) ? <Blank title={widgetFor(p.widget.type).name} text={ctx.t.broken} /> : (drawWidget(p, ctx, answers) as never)}
+    </div>
+  );
 }

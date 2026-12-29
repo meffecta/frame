@@ -1,3 +1,5 @@
+import type { Orientation } from "../device/spec";
+import type { CustomLayouts } from "../layout/default";
 import { addDays } from "../time";
 
 /**
@@ -34,8 +36,8 @@ export interface BoardState {
   /** Dinner per local date. */
   meals: Record<string, string>;
   countdowns: Countdown[];
-  /** A layout set through the API. Unset: the bundled layout.json. */
-  layout?: unknown;
+  /** Layouts set through the API or the editor, for either way the frame can stand. Unset: the bundled one. */
+  layouts: CustomLayouts;
 }
 
 export const LIMITS = {
@@ -51,7 +53,7 @@ export const LIMITS = {
 } as const;
 
 export function emptyState(): BoardState {
-  return { rev: 0, notes: [], lists: {}, meals: {}, countdowns: [] };
+  return { rev: 0, notes: [], lists: {}, meals: {}, countdowns: [], layouts: {} };
 }
 
 export type Op =
@@ -64,8 +66,8 @@ export type Op =
   | { op: "set_meals"; meals: { date: string; text: string }[] }
   | { op: "set_countdown"; title: string; date: string }
   | { op: "remove_countdown"; id: string }
-  | { op: "set_layout"; layout: unknown }
-  | { op: "reset_layout" };
+  | { op: "set_layout"; orientation: Orientation; layout: unknown }
+  | { op: "reset_layout"; orientation: Orientation };
 
 export class StateError extends Error {}
 
@@ -184,10 +186,10 @@ export function applyOp(input: BoardState, op: Op, today: string): { state: Boar
       break;
     }
     case "set_layout":
-      state.layout = op.layout;
+      state.layouts[op.orientation] = op.layout;
       break;
     case "reset_layout":
-      delete state.layout;
+      delete state.layouts[op.orientation];
       break;
   }
   state.rev = input.rev + 1;

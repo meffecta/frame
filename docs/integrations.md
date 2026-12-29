@@ -1,20 +1,6 @@
 # Integrations
 
-## Adding a source
-
-1. Create `src/sources/<name>.ts` that exports a `Source<T>` (`src/sources/types.ts`):
-   - `id`: a short key, which is also the `lastgood:<id>` key.
-   - `disabledReason(config)`: return a human-readable string when a setting is missing. It's shown in the footer and on `/status`.
-   - `load(ctx)`: fetch and normalise. Throw on failure. The pipeline handles the timeout (`timeoutMs`, default 10 s), and falls back to the last good result (marked stale, for up to 24 h).
-   - Use `ctx.fetch` rather than global `fetch`, so tests and `pnpm render` can serve fixtures.
-   - Use `ctx.store` for HTTP caching if the upstream wants it (see `yr.ts`).
-   - Set `optional: true` for extras, so nothing is written on the image when the source isn't set up.
-2. Register it in `src/sources/index.ts`. Its data then appears, typed, as `ctx.data.<key>` in every widget.
-3. Add any settings to `RawConfig`/`Config` in `src/config.ts` and to `.dev.vars.example`.
-4. Add a fixture under `fixtures/` and serve it from `fixtureFetch` in `fixtures/index.ts`.
-5. Draw it: either in an existing widget, or as a new one (see "Adding a widget" in [layout.md](layout.md)).
-6. Add a footer label in `buildNotices` (`src/pipeline.ts`) and the i18n strings.
-7. `pnpm render`, look at `out/preview.png`, then `pnpm check`.
+Where the data on the board comes from. Each source is one file in [`src/sources/`](../src/sources), and is only loaded when a widget on the board asks for it. To add one, see [extending.md](extending.md).
 
 ## Weather: MET Norway (yr.no)
 
@@ -24,19 +10,15 @@
 - We honour `Expires` (no refetch before it) and send `If-Modified-Since`.
 - Symbol codes (`partlycloudy_day`, `lightrainshowersandthunder` …) map to our own flat icons in `src/render/icons.ts`. The yr artwork uses gradients and doesn't suit the panel.
 
-## Sun and moon: computed locally
+## The sun: computed locally
 
-`src/astro.ts` works out sunrise, sunset, the sun's altitude and the moon's phase from `LATITUDE`/`LONGITUDE` and the date. No service is involved. Sunrise and sunset are within a few minutes of the almanac, which is tested for Stockholm at both solstices.
-
-The scene uses these for the **wake window**, the hours the image will be on the wall: night if less than 40% of the window is daylight, else day with the sun where it stands in the middle of the lit part.
-
-Snow on the ground is a guess, because met.no's compact forecast has no snow depth: it is drawn when it is snowing, or when it is −1° or colder in November to March (May to September south of the equator).
+`src/astro.ts` works out sunrise, sunset and the sun's altitude from `LATITUDE`/`LONGITUDE` and the date. No service is involved. Sunrise and sunset are within a few minutes of the almanac, which is tested for Stockholm at both solstices.
 
 ## Almanac: Svenska Dagar
 
 - https://sholiday.faboul.se, free, no key. Name days, public holidays ("röda dagar") and flag days.
 - Only fetched when `LOCALE` is Swedish. A month never changes, so each month is fetched once and kept.
-- Used by the `date` widget (name day, holiday name, red on red days), by `upcoming` and `forecast` (red dates), and by the scene (the flag is up on flag days).
+- Used by the `date` widget (name day, holiday name, red on red days) and by `upcoming` and `forecast` (red dates).
 
 ## Electricity price: Elpriset just nu.se
 

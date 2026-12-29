@@ -11,24 +11,35 @@
       "type": "string",
       "maxLength": 60
     },
+    "orientation": {
+      "default": "portrait",
+      "description": "How the frame stands when it shows this layout: portrait is 1200 x 1600 pixels, landscape 1600 x 1200.",
+      "type": "string",
+      "enum": ["portrait", "landscape"]
+    },
     "theme": {
       "default": {},
       "type": "object",
       "properties": {
         "font": {
           "default": "Inter",
-          "description": "Jost is geometric, in the Futura tradition. Inter is neutral.",
+          "description": "Inter is neutral. Jost is geometric, in the Futura tradition.",
           "type": "string",
-          "enum": ["Jost", "Inter"]
+          "enum": ["Inter", "Jost"]
         },
         "accent": {
           "default": "red",
           "description": "Colour for emphasis, such as the countdown.",
           "type": "string",
-          "enum": ["black", "red", "blue", "green", "yellow"]
+          "enum": ["red", "blue", "green", "yellow", "black"]
         }
       },
       "additionalProperties": false
+    },
+    "background": {
+      "description": "Id of a background photo uploaded in the editor. Leave it as it is, or remove it to take the photo away.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$"
     },
     "margin": {
       "default": 56,
@@ -86,44 +97,32 @@
                   "properties": {
                     "type": {
                       "type": "string",
-                      "const": "scene"
-                    },
-                    "span": {
-                      "default": 1,
-                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 12
-                    },
-                    "temperature": {
-                      "default": true,
-                      "description": "Show the current temperature and the 12-hour rain summary on the sky.",
-                      "type": "boolean"
-                    }
-                  },
-                  "required": ["type"],
-                  "additionalProperties": false,
-                  "description": "The weather drawn as a flat-colour landscape: blue sky by day, black by night, the sun on its real arc or the moon in its real phase, clouds, rain or snow. Best as a full-width row with bleed."
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string",
                       "const": "date"
-                    },
-                    "span": {
-                      "default": 1,
-                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 12
                     },
                     "align": {
                       "default": "left",
                       "description": "Where the text sits in its box.",
+                      "title": "Alignment",
                       "type": "string",
                       "enum": ["left", "center"]
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
                     }
                   },
                   "required": ["type"],
@@ -135,45 +134,32 @@
                   "properties": {
                     "type": {
                       "type": "string",
-                      "const": "sun"
-                    },
-                    "span": {
-                      "default": 1,
-                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 12
-                    },
-                    "align": {
-                      "default": "right",
-                      "description": "Right suits a sun widget next to the date.",
-                      "type": "string",
-                      "enum": ["left", "right", "center"]
-                    }
-                  },
-                  "required": ["type"],
-                  "additionalProperties": false,
-                  "description": "Sunrise, sunset and hours of daylight, with the change since yesterday."
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string",
                       "const": "weather"
-                    },
-                    "span": {
-                      "default": 1,
-                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 12
                     },
                     "align": {
                       "default": "center",
                       "description": "Where the block sits in its box.",
+                      "title": "Alignment",
                       "type": "string",
                       "enum": ["left", "center", "right"]
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
                     }
                   },
                   "required": ["type"],
@@ -185,7 +171,7 @@
                   "properties": {
                     "type": {
                       "type": "string",
-                      "const": "hours"
+                      "const": "dayline"
                     },
                     "span": {
                       "default": 1,
@@ -194,10 +180,41 @@
                       "minimum": 1,
                       "maximum": 12
                     },
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "The next 12 hours as a thin line, blue while the sun is up and black while it is down, with a temperature every two hours. Best as a full-width row with bleed."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "hours"
+                    },
                     "icons": {
                       "default": true,
                       "description": "Show the weather as an icon above each temperature.",
+                      "title": "Weather icons",
                       "type": "boolean"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
                     }
                   },
                   "required": ["type"],
@@ -211,6 +228,13 @@
                       "type": "string",
                       "const": "forecast"
                     },
+                    "days": {
+                      "default": 4,
+                      "description": "How many days, starting tomorrow.",
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 7
+                    },
                     "span": {
                       "default": 1,
                       "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
@@ -218,17 +242,58 @@
                       "minimum": 1,
                       "maximum": 12
                     },
-                    "days": {
-                      "default": 4,
-                      "description": "How many days, starting tomorrow.",
-                      "type": "integer",
-                      "minimum": 2,
-                      "maximum": 7
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
                     }
                   },
                   "required": ["type"],
                   "additionalProperties": false,
                   "description": "The coming days: weekday, icon, high and low."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "sun"
+                    },
+                    "align": {
+                      "default": "right",
+                      "description": "Where the text sits in its box.",
+                      "title": "Alignment",
+                      "type": "string",
+                      "enum": ["left", "right", "center"]
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "Sunrise, sunset and hours of daylight, with the change since yesterday."
                 },
                 {
                   "type": "object",
@@ -243,6 +308,17 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
                     }
                   },
                   "required": ["type"],
@@ -256,6 +332,17 @@
                       "type": "string",
                       "const": "upcoming"
                     },
+                    "title": {
+                      "description": "Heading. Defaults to 'Kommande' / 'Coming up'.",
+                      "title": "Heading",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "weather": {
+                      "default": true,
+                      "description": "Show each day's forecast next to the date.",
+                      "type": "boolean"
+                    },
                     "span": {
                       "default": 1,
                       "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
@@ -263,14 +350,15 @@
                       "minimum": 1,
                       "maximum": 12
                     },
-                    "title": {
-                      "description": "Heading. Defaults to 'Kommande' / 'Coming up'.",
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
                       "type": "string",
-                      "maxLength": 40
+                      "enum": ["black", "white"]
                     },
-                    "weather": {
+                    "box": {
                       "default": true,
-                      "description": "Show each day's forecast next to the date.",
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
                       "type": "boolean"
                     }
                   },
@@ -285,6 +373,20 @@
                       "type": "string",
                       "const": "notes"
                     },
+                    "title": {
+                      "description": "Heading. Defaults to 'Kom ihåg' / 'Remember'.",
+                      "title": "Heading",
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "max": {
+                      "default": 3,
+                      "description": "Most notes to show. Fewer are shown if the box is short.",
+                      "title": "At most",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8
+                    },
                     "span": {
                       "default": 1,
                       "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
@@ -292,17 +394,16 @@
                       "minimum": 1,
                       "maximum": 12
                     },
-                    "title": {
-                      "description": "Heading. Defaults to 'Kom ihåg' / 'Remember'.",
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
                       "type": "string",
-                      "maxLength": 40
+                      "enum": ["black", "white"]
                     },
-                    "max": {
-                      "default": 3,
-                      "description": "Most notes to show. Fewer are shown if the box is short.",
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 8
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
                     }
                   },
                   "required": ["type"],
@@ -316,6 +417,19 @@
                       "type": "string",
                       "const": "list"
                     },
+                    "list": {
+                      "default": "shopping",
+                      "description": "Which list to show.",
+                      "title": "Which list",
+                      "type": "string",
+                      "pattern": "^[a-z0-9-]{1,32}$"
+                    },
+                    "title": {
+                      "description": "Heading. Defaults to the list's own title.",
+                      "title": "Heading",
+                      "type": "string",
+                      "maxLength": 40
+                    },
                     "span": {
                       "default": 1,
                       "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
@@ -323,16 +437,16 @@
                       "minimum": 1,
                       "maximum": 12
                     },
-                    "list": {
-                      "default": "shopping",
-                      "description": "Which list to show.",
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
                       "type": "string",
-                      "pattern": "^[a-z0-9-]{1,32}$"
+                      "enum": ["black", "white"]
                     },
-                    "title": {
-                      "description": "Heading. Defaults to the list's own title.",
-                      "type": "string",
-                      "maxLength": 40
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
                     }
                   },
                   "required": ["type"],
@@ -346,15 +460,9 @@
                       "type": "string",
                       "const": "meals"
                     },
-                    "span": {
-                      "default": 1,
-                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 12
-                    },
                     "title": {
                       "description": "Heading. Defaults to 'Middag' / 'Dinner'.",
+                      "title": "Heading",
                       "type": "string",
                       "maxLength": 40
                     },
@@ -364,6 +472,24 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 7
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
                     }
                   },
                   "required": ["type"],
@@ -377,6 +503,14 @@
                       "type": "string",
                       "const": "countdown"
                     },
+                    "max": {
+                      "default": 1,
+                      "description": "How many countdowns: the nearest one large, the rest as lines under it.",
+                      "title": "At most",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
                     "span": {
                       "default": 1,
                       "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
@@ -384,12 +518,16 @@
                       "minimum": 1,
                       "maximum": 12
                     },
-                    "max": {
-                      "default": 1,
-                      "description": "How many countdowns: the nearest one large, the rest as lines under it.",
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 4
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
                     }
                   },
                   "required": ["type"],
@@ -403,6 +541,12 @@
                       "type": "string",
                       "const": "electricity"
                     },
+                    "title": {
+                      "description": "Heading. Defaults to 'Elpris' / 'Electricity'.",
+                      "title": "Heading",
+                      "type": "string",
+                      "maxLength": 40
+                    },
                     "span": {
                       "default": 1,
                       "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
@@ -410,10 +554,16 @@
                       "minimum": 1,
                       "maximum": 12
                     },
-                    "title": {
-                      "description": "Heading. Defaults to 'Elpris' / 'Electricity'.",
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
                       "type": "string",
-                      "maxLength": 40
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
                     }
                   },
                   "required": ["type"],
@@ -426,13 +576,6 @@
                     "type": {
                       "type": "string",
                       "const": "text"
-                    },
-                    "span": {
-                      "default": 1,
-                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 12
                     },
                     "text": {
                       "type": "string",
@@ -472,19 +615,58 @@
                     "align": {
                       "default": "left",
                       "description": "Where the text sits in its box.",
+                      "title": "Alignment",
                       "type": "string",
                       "enum": ["left", "center", "right"]
                     },
                     "color": {
                       "default": "black",
-                      "description": "One of the panel's colours.",
+                      "description": "Paints the text. Black follows the text colour.",
+                      "title": "Accent",
                       "type": "string",
-                      "enum": ["black", "red", "blue", "green", "yellow"]
+                      "enum": ["red", "blue", "green", "yellow", "black"]
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a solid box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
                     }
                   },
                   "required": ["type", "text"],
                   "additionalProperties": false,
                   "description": "A fixed line of text."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "space"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "Nothing. Leaves room, which is where a background photo shows."
                 }
               ]
             }

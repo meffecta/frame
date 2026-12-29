@@ -5,9 +5,9 @@ import { withWidgetReference } from "../scripts/layout-docs";
 import { loadNodeAssets } from "../scripts/node-assets";
 import { parseConfig } from "../src/config";
 import { Code, HEIGHT, WIDTH } from "../src/device/spec";
-import { DEFAULT_LAYOUT, resolveLayout } from "../src/layout/default";
+import { DEFAULT_LAYOUTS, resolveLayout } from "../src/layout/default";
 import { place } from "../src/layout/engine";
-import { layoutJsonSchema, parseLayout, widgets } from "../src/layout/schema";
+import { layoutJsonSchema, parseLayout } from "../src/layout/schema";
 import { renderDashboard } from "../src/pipeline";
 import { type BoardState, emptyState, MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
@@ -15,7 +15,7 @@ import { MemoryStore } from "../src/store";
 const assets = loadNodeAssets();
 const config = parseConfig(FIXTURE_CONFIG);
 const agent: BoardState = { ...emptyState(), ...JSON.parse(readFileSync("fixtures/agent.json", "utf8")) };
-const files = ["layout.json", ...readdirSync("layouts").map((f) => `layouts/${f}`)];
+const files = ["layout.json", "layout-landscape.json", ...readdirSync("layouts").map((f) => `layouts/${f}`)];
 const codes = Object.values(Code) as number[];
 
 describe("layout files", () => {
@@ -57,43 +57,6 @@ describe("layout files", () => {
   });
 });
 
-describe("every widget", () => {
-  const all = {
-    margin: 40,
-    gap: 16,
-    rows: [
-      { height: 300, bleed: true, widgets: [{ type: "scene" }] },
-      { height: 90, widgets: [{ type: "date" }, { type: "sun" }, { type: "countdown" }] },
-      { height: 300, widgets: [{ type: "weather" }, { type: "forecast" }] },
-      { height: 130, widgets: [{ type: "hours", icons: true }] },
-      { height: "fill", widgets: [{ type: "people" }] },
-      { height: 150, widgets: [{ type: "upcoming" }, { type: "notes" }, { type: "list" }] },
-      { height: 150, widgets: [{ type: "meals" }, { type: "electricity" }, { type: "text", text: "Hej" }] },
-    ],
-  };
-
-  it("is used in this test", () => {
-    const used = new Set(all.rows.flatMap((r) => r.widgets.map((w) => w.type)));
-    expect([...used].sort()).toEqual(Object.keys(widgets).sort());
-  });
-
-  it("draws with data", async () => {
-    const r = await renderDashboard(
-      { config, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch, assets, state: new MemoryStateStore(agent) },
-      { layout: all },
-    );
-    expect(r.layoutProblems).toEqual([]);
-  });
-
-  it("draws its empty state when every source is down and nothing is configured", async () => {
-    const down: typeof fetch = async () => new Response("down", { status: 503 });
-    for (const cfg of [config, parseConfig({ TIMEZONE: "Europe/Stockholm" })]) {
-      const r = await renderDashboard({ config: cfg, now: FIXTURE_NOW, store: new MemoryStore(), fetch: down, assets }, { layout: all });
-      expect(r.codes.length).toBe(WIDTH * HEIGHT);
-    }
-  });
-});
-
 describe("the hours band", () => {
   const layout = { margin: 0, gap: 0, rows: [{ height: 1600, bleed: true, widgets: [{ type: "hours", icons: false }] }] };
   /** The colour of the band along its top edge, from left to right, repeats removed. */
@@ -130,7 +93,7 @@ describe("parseLayout and place", () => {
       margin: 50,
       gap: 20,
       rows: [
-        { height: 400, bleed: true, widgets: [{ type: "scene" }] },
+        { height: 400, bleed: true, widgets: [{ type: "hours" }] },
         {
           height: "fill",
           rule: true,
@@ -161,10 +124,21 @@ describe("parseLayout and place", () => {
     expect(place(layout!).problems[0]).toMatch(/too tall/);
   });
 
+  it("uses the whole of a landscape board", () => {
+    const { layout } = parseLayout({ orientation: "landscape", margin: 50, rows: [{ height: "fill", widgets: [{ type: "people" }] }] });
+    expect(place(layout!).placed[0].rect).toEqual({ x: 50, y: 50, w: 1500, h: 1100 });
+  });
+
   it("falls back to the bundled layout when a stored one is broken", () => {
-    const r = resolveLayout({ rows: "nope" });
-    expect(r.layout).toBe(DEFAULT_LAYOUT);
+    const r = resolveLayout({ portrait: { rows: "nope" } }, "portrait");
+    expect(r.layout).toBe(DEFAULT_LAYOUTS.portrait);
     expect(r.custom).toBe(false);
     expect(r.problems.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the two ways the frame can stand apart", () => {
+    const custom = { landscape: { orientation: "landscape", name: "Mine", rows: [{ height: "fill", widgets: [{ type: "people" }] }] } };
+    expect(resolveLayout(custom, "landscape")).toMatchObject({ custom: true, layout: { name: "Mine" } });
+    expect(resolveLayout(custom, "portrait")).toEqual({ custom: false, layout: DEFAULT_LAYOUTS.portrait, problems: [] });
   });
 });

@@ -19,6 +19,7 @@ describe("MCP with the official client library", () => {
       config: parseConfig(FIXTURE_CONFIG),
       now: FIXTURE_NOW,
       state,
+      orientation: async () => "portrait",
       refresh: async () => ({ changed: true, problems: [] }),
       tryLayout: async () => [],
     };

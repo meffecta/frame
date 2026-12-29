@@ -92,3 +92,14 @@ export function isoWeek(key: string): number {
   const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
   return Math.ceil(((date.getTime() - yearStart) / 86_400_000 + 1) / 7);
 }
+
+/** Stop waiting after `ms`. What was waited for goes on by itself. */
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    p,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`no answer within ${ms / 1000} s`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}

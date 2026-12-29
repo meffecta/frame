@@ -1,4 +1,4 @@
-import type { WeatherPoint } from "../sources/yr";
+import type { WeatherPoint } from "../sources/weather";
 import { localParts } from "../time";
 import type { Strings } from "./i18n";
 

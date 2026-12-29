@@ -1,15 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch, fixtureFile } from "../fixtures/index";
 import { parseConfig } from "../src/config";
-import { almanacSource } from "../src/sources/almanac";
-import { buildAgenda, calendarSource } from "../src/sources/calendar";
-import { electricitySource } from "../src/sources/electricity";
-import { collect } from "../src/sources/index";
-import { type MetResponse, summarize } from "../src/sources/yr";
+import type { SourceRequest } from "../src/kit/source";
+import { almanac } from "../src/sources/almanac";
+import { buildAgenda, calendar } from "../src/sources/calendar";
+import { collect } from "../src/sources/collect";
+import { electricity } from "../src/sources/electricity";
+import { type MetResponse, summarize, weather } from "../src/sources/weather";
 import { MemoryStore } from "../src/store";
 
 const config = parseConfig(FIXTURE_CONFIG);
 const tz = config.timezone;
+/** Load one source as the board does. */
+async function load<T>(request: SourceRequest<T>, over: Partial<Parameters<typeof collect>[1]> = {}): Promise<T> {
+  const a = (await collect([request], { config, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch, ...over })).get(
+    request.key,
+  )!;
+  if (a.data === undefined) throw new Error(JSON.stringify(a.status));
+  return a.data as T;
+}
 
 describe("yr summarize", () => {
   const w = summarize(JSON.parse(fixtureFile("yr-compact.json")) as MetResponse, FIXTURE_NOW, tz);
@@ -35,12 +44,8 @@ describe("yr summarize", () => {
 });
 
 describe("calendar", () => {
-  async function load() {
-    return calendarSource.load({ config, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch });
-  }
-
   it("expands recurrences with overrides, EXDATEs and cancellations", async () => {
-    const { events } = await load();
+    const { events } = await load(calendar());
     const titles = events.map((e) => `${e.start.slice(0, 16)} ${e.title}`);
     // the overridden occurrence replaces the 17:30 instance (18:00 local = 17:00Z)
     expect(titles).toContain("2026-12-09T17:00 Simskola Alva (bassäng B)");
@@ -54,13 +59,13 @@ describe("calendar", () => {
   });
 
   it("reads floating times in the configured zone", async () => {
-    const { events } = await load();
+    const { events } = await load(calendar());
     const market = events.find((e) => e.title.startsWith("Julmarknad"))!;
     expect(market.start).toBe("2026-12-12T10:00:00.000Z"); // 11:00 Stockholm
   });
 
   it("builds a local-day agenda with all-day spans and midnight-crossing events", async () => {
-    const { events } = await load();
+    const { events } = await load(calendar());
     const agenda = buildAgenda(events, "2026-12-09", 7, tz);
     const day = (d: string) => agenda.find((a) => a.date === d)!.items;
 
@@ -79,7 +84,7 @@ describe("calendar", () => {
       ...FIXTURE_CONFIG,
       CALENDARS: `${FIXTURE_CONFIG.CALENDARS}; Borta|green|https://fixture.invalid/missing.ics`,
     });
-    const r = await calendarSource.load({ config: broken, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch });
+    const r = await load(calendar(), { config: broken });
     expect(r.events.length).toBeGreaterThan(0);
     expect(r.warnings).toEqual(["Borta: HTTP 404"]);
   });
@@ -93,54 +98,77 @@ describe("almanac", () => {
       fetches++;
       return fixtureFetch(...a);
     };
-    const a = await almanacSource.load({ config, now: FIXTURE_NOW, store, fetch: counting });
+    const a = await load(almanac(), { store, fetch: counting });
     expect(a.days["2026-12-09"]).toEqual({ date: "2026-12-09", names: ["Anna"], red: false });
     expect(a.days["2026-12-10"]).toMatchObject({ names: ["Malin", "Malena"], flagDay: "Nobeldagen" });
     expect(a.days["2026-12-13"].red).toBe(true);
-    await almanacSource.load({ config, now: FIXTURE_NOW, store, fetch: counting });
+    await load(almanac(), { store, fetch: counting });
     expect(fetches).toBe(1);
   });
 
   it("is only for Swedish frames, and says nothing elsewhere", () => {
-    expect(almanacSource.disabledReason(parseConfig({ LOCALE: "en-GB" }))).toBeTruthy();
-    expect(almanacSource.disabledReason(config)).toBeUndefined();
-    expect(almanacSource.optional).toBe(true);
+    expect(almanac.spec.requires?.(parseConfig({ LOCALE: "en-GB" }))).toBeTruthy();
+    expect(almanac.spec.requires?.(config)).toBeUndefined();
+    expect(almanac.spec.quiet).toBe(true);
   });
 });
 
 describe("electricity", () => {
   it("averages the quarter hours into 24 local hours in öre", async () => {
-    const e = await electricitySource.load({ config, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch });
+    const e = await load(electricity());
     expect(e).toMatchObject({ area: "SE3", date: "2026-12-09" });
     expect(e.hours).toHaveLength(24);
     const quarters = (JSON.parse(fixtureFile("electricity-2026-12-09.json")) as { SEK_per_kWh: number }[]).slice(0, 4);
     expect(e.hours[0]).toBeCloseTo((quarters.reduce((sum, q) => sum + q.SEK_per_kWh, 0) / 4) * 100, 1);
   });
 
-  it("needs a bidding zone", () => {
-    expect(electricitySource.disabledReason(parseConfig({}))).toMatch(/ELECTRICITY_AREA/);
-    expect(parseConfig({ ELECTRICITY_AREA: "se4" }).electricityArea).toBe("SE4");
-    expect(parseConfig({ ELECTRICITY_AREA: "NO1" }).problems.join()).toMatch(/ELECTRICITY_AREA/);
+  it("needs a bidding zone, in any case of letters", async () => {
+    const status = async (area?: string) => {
+      const c = parseConfig({ ...FIXTURE_CONFIG, ELECTRICITY_AREA: area ?? "" });
+      return (await collect([electricity()], { config: c, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch })).get(
+        "electricity",
+      )!.status;
+    };
+    expect(await status()).toEqual({ state: "off", reason: "set ELECTRICITY_AREA" });
+    expect(await status("NO1")).toEqual({ state: "off", reason: "ELECTRICITY_AREA is not valid" });
+    expect(await status("se3")).toMatchObject({ state: "ok" });
+  });
+
+  it("does not pass off yesterday's prices as today's", async () => {
+    const store = new MemoryStore();
+    await load(electricity(), { store });
+    const tomorrow = { store, now: new Date(FIXTURE_NOW.getTime() + 16 * 3_600_000) };
+    await expect(load(electricity(), tomorrow)).rejects.toThrow(/failed/);
   });
 });
 
 describe("collect", () => {
-  it("falls back to the last good result when a source fails", async () => {
+  it("falls back to the last good answer when a source fails", async () => {
     const store = new MemoryStore();
-    const ok = await collect({ config, now: FIXTURE_NOW, store, fetch: fixtureFetch });
-    expect(ok.status.weather.state).toBe("ok");
+    const all = [weather(), calendar()];
+    const ok = await collect(all, { config, now: FIXTURE_NOW, store, fetch: fixtureFetch });
+    expect(ok.get("weather")!.status.state).toBe("ok");
 
     const failing: typeof fetch = async () => new Response("down", { status: 503 });
     const later = new Date(FIXTURE_NOW.getTime() + 2 * 3_600_000); // past the cached Expires
-    const r = await collect({ config, now: later, store, fetch: failing });
-    expect(r.status.weather.state).toBe("stale");
-    expect(r.data.weather?.stale).toBe(true);
-    expect(r.status.calendar.state).toBe("stale");
+    const r = await collect(all, { config, now: later, store, fetch: failing });
+    expect(r.get("weather")).toMatchObject({
+      status: { state: "stale", loadedAt: FIXTURE_NOW.toISOString() },
+      data: ok.get("weather")!.data,
+    });
+    expect(r.get("calendar")!.status.state).toBe("stale");
+    const nextDay = new Date(FIXTURE_NOW.getTime() + 25 * 3_600_000);
+    expect((await collect(all, { config, now: nextDay, store, fetch: failing })).get("weather")).toMatchObject({
+      status: { state: "failed" },
+    });
   });
 
-  it("reports disabled sources with the missing setting", async () => {
-    const r = await collect({ config: parseConfig({ TIMEZONE: "UTC" }), now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch });
-    expect(r.status.weather).toMatchObject({ state: "disabled" });
-    expect(r.status.calendar).toMatchObject({ state: "disabled", reason: "set CALENDARS" });
+  it("says which setting is missing", async () => {
+    const bare = { config: parseConfig({ TIMEZONE: "UTC" }), now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch };
+    const r = await collect([weather(), calendar()], bare);
+    expect(r.get("weather")!.status).toEqual({ state: "off", reason: "set LATITUDE and LONGITUDE" });
+    expect(r.get("calendar")!.status).toEqual({ state: "off", reason: "set CALENDARS" });
+    const anonymous = { ...bare, config: parseConfig({ ...FIXTURE_CONFIG, MET_USER_AGENT: " " }) };
+    expect((await collect([weather()], anonymous)).get("weather")!.status).toEqual({ state: "off", reason: "set MET_USER_AGENT" });
   });
 });

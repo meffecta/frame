@@ -6,6 +6,7 @@ export interface Store {
   getText(key: string): Promise<string | null>;
   getBytes<M = unknown>(key: string): Promise<{ value: Uint8Array; metadata: M | null } | null>;
   put(key: string, value: string | Uint8Array, options?: { metadata?: unknown; expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
 }
 
 export async function getJson<T>(store: Store, key: string): Promise<T | null> {
@@ -40,5 +41,9 @@ export class MemoryStore implements Store {
 
   async put(key: string, value: string | Uint8Array, options?: { metadata?: unknown }) {
     this.data.set(key, { value, metadata: options?.metadata });
+  }
+
+  async delete(key: string) {
+    this.data.delete(key);
   }
 }

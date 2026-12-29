@@ -1,10 +1,11 @@
-import { COLOR_NAMES, Code, DEVICE_RGB, PANEL_RGB } from "./spec";
+import { COLOR_NAMES, Code, DEVICE_RGB, OPEN, PANEL_RGB } from "./spec";
 
 export type PreviewStyle = "panel" | "device";
 
 /**
  * Encode panel codes as an indexed PNG for previews in a browser.
  * "panel" approximates how the e-paper looks; "device" shows pure palette colours.
+ * OPEN pixels are transparent.
  */
 export async function encodePreviewPng(
   codes: Uint8Array,
@@ -39,6 +40,7 @@ export async function encodePreviewPng(
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", ihdr),
     chunk("PLTE", plte),
+    chunk("tRNS", new Uint8Array(16).fill(255).fill(0, OPEN, OPEN + 1)),
     chunk("IDAT", idat),
     chunk("IEND", new Uint8Array(0)),
   ]);

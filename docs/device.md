@@ -66,7 +66,7 @@ Anything else (24/32-bit BMP, other sizes, baseline JPEG) gets dithered on the d
 | `X-OpenPaper-Display` | `epd7` / `epd13` |
 | `X-OpenPaper-Wakeup` | `timer` / `button` / `motion` / `reset` |
 | `X-OpenPaper-WiFi-RSSI` | dBm |
-| `X-OpenPaper-Orientation` | `0`–`3` |
+| `X-OpenPaper-Orientation` | `0`–`3`, see [below](#which-way-up) |
 
 Below 4.0 V on 4×AA without USB, the frame skips updates.
 
@@ -90,6 +90,24 @@ Below 4.0 V on 4×AA without USB, the frame skips updates.
 - Keys that are missing or of the wrong type are ignored, and strings over 128 characters too. What was applied is stored on the frame, so it already holds for the image request of the same wake.
 - The Basic login is sent only if the file has the same protocol, host and port as `downloadUrl`. Its own address can only be changed over Bluetooth.
 - `ETag` and `304` work as for the image. Any other answer is ignored, and the image is fetched as usual.
+
+## Which way up
+
+With `autoRotation` on (the default), the frame reads its accelerometer at every wake and sends the side it stands on:
+
+| `X-OpenPaper-Orientation` | how it stands | what the firmware does with the picture |
+|---|---|---|
+| `1` | upright | nothing |
+| `3` | upright, turned over | half a turn |
+| `0` | on its long side | nothing |
+| `2` | on the other long side | half a turn |
+| not sent | the sensor gave no reading | nothing |
+
+- **The firmware never makes a quarter turn.** For `0` and `2` we draw a 1600×1200 board and turn it ourselves (`src/device/orientation.ts`), so the image that is sent is always 1200×1600.
+- Which of the two long sides is `0` can't be read from the source. `UP` in `orientation.ts` is our best guess and has not been checked on a frame. If a landscape board hangs upside down, change it.
+- `0` is also what a frame **lying flat** sends, because it is the value the firmware starts from. So a frame on a table gets the landscape board.
+- The firmware skips drawing when the ETag is the one it has, also when it has been turned over since. So the ETag for `2` and `3` ends in `-over`, although the image is the same.
+- With `autoRotation` off the side is still sent, but the firmware leaves the picture alone, and we always send the upright board.
 
 ## Frame settings to use
 

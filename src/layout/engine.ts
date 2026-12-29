@@ -1,4 +1,4 @@
-import { HEIGHT, WIDTH } from "../device/spec";
+import { sizeOf } from "../device/spec";
 import type { AnyWidget, Layout } from "./schema";
 
 export interface Rect {
@@ -20,8 +20,9 @@ export interface Placement {
   problems: string[];
 }
 
-/** Turn rows and spans into pixel rectangles on the panel. */
-export function place(layout: Layout, width = WIDTH, height = HEIGHT): Placement {
+/** Turn rows and spans into pixel rectangles on the board. */
+export function place(layout: Layout): Placement {
+  const { width, height } = sizeOf(layout.orientation);
   const { margin, gap, rows } = layout;
   const problems: string[] = [];
   const top = rows[0].bleed ? 0 : margin;

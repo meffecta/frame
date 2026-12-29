@@ -31,13 +31,13 @@ const cramped = {
   margin: 40,
   gap: 16,
   rows: [
-    { height: 300, bleed: true, widgets: [{ type: "scene" }] },
+    { height: 110, bleed: true, widgets: [{ type: "dayline" }] },
     { height: 90, widgets: [{ type: "date" }, { type: "sun" }, { type: "countdown" }] },
     { height: 220, widgets: [{ type: "weather" }, { type: "forecast" }] },
     { height: 130, widgets: [{ type: "hours", icons: true }] },
     { height: "fill", widgets: [{ type: "people" }] },
     { height: 120, widgets: [{ type: "upcoming" }, { type: "notes" }, { type: "list" }] },
-    { height: 120, widgets: [{ type: "meals" }, { type: "electricity" }, { type: "text", text: long }] },
+    { height: 120, widgets: [{ type: "meals" }, { type: "electricity" }, { type: "text", text: long }, { type: "space" }] },
   ],
 };
 
@@ -58,6 +58,8 @@ describe("dropMasks", () => {
     ["layout.json", json("layout.json"), agent, FIXTURE_NOW],
     ["layout.json, evening", json("layout.json"), agent, evening],
     ["layout.json, crowded", json("layout.json"), crowded, FIXTURE_NOW],
+    ["today", json("layouts/today.json"), agent, FIXTURE_NOW],
+    ["today, evening", json("layouts/today.json"), agent, evening],
     ["kitchen", json("layouts/kitchen.json"), agent, FIXTURE_NOW],
     ["kitchen, crowded", json("layouts/kitchen.json"), crowded, FIXTURE_NOW],
     ["minimal", json("layouts/minimal.json"), agent, FIXTURE_NOW],

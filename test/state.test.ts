@@ -87,10 +87,13 @@ describe("applyOp", () => {
     expect(run([{ op: "remove_countdown", id: "Julafton" }], s).countdowns.length).toBe(1);
   });
 
-  it("stores and resets a layout", () => {
-    const s = run([{ op: "set_layout", layout: { rows: [] } }]);
-    expect(s.layout).toEqual({ rows: [] });
-    expect(run([{ op: "reset_layout" }], s).layout).toBeUndefined();
+  it("stores and resets a layout for each way the frame can stand", () => {
+    const s = run([
+      { op: "set_layout", orientation: "portrait", layout: { rows: [] } },
+      { op: "set_layout", orientation: "landscape", layout: { rows: [1] } },
+    ]);
+    expect(s.layouts).toEqual({ portrait: { rows: [] }, landscape: { rows: [1] } });
+    expect(run([{ op: "reset_layout", orientation: "portrait" }], s).layouts).toEqual({ landscape: { rows: [1] } });
   });
 });
 

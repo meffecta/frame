@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Config } from "../config";
 import { sleepSecondsUntilNextWake } from "../device/schedule";
+import { type Orientation, sizeOf } from "../device/spec";
 import { resolveLayout } from "../layout/default";
 import { place } from "../layout/engine";
 import { type AnyWidget, layoutJsonSchema, parseLayout } from "../layout/schema";
@@ -17,6 +18,8 @@ export interface ToolContext {
   config: Config;
   now: Date;
   state: StateStore;
+  /** Which way up the frame stands now. */
+  orientation(): Promise<Orientation>;
   /** Render with the current state and store the image for the frame. */
   refresh(): Promise<{ changed: boolean; problems: string[] }>;
   /** Render a layout without storing anything. Returns what is wrong with it, if anything. */
@@ -47,6 +50,10 @@ const listName = z
   .describe('Which list. "shopping" is the one the bundled layouts show.');
 const items = z.array(z.string().min(1).max(LIMITS.itemText)).min(1).max(LIMITS.listItems);
 const none = z.object({}).strict();
+const orientation = z
+  .enum(["portrait", "landscape"])
+  .optional()
+  .describe("Each way the frame can stand has a layout of its own. Omit for the way it stands now.");
 
 const today = (ctx: ToolContext) => localDateKey(ctx.now, ctx.config.timezone);
 
@@ -70,7 +77,7 @@ function nextWake(ctx: ToolContext): { at: string; local: string } {
 
 async function widgetsOf(ctx: ToolContext): Promise<AnyWidget[]> {
   const state = await ctx.state.get();
-  return resolveLayout(state.layout).layout.rows.flatMap((r) => r.widgets);
+  return resolveLayout(state.layouts, await ctx.orientation()).layout.rows.flatMap((r) => r.widgets);
 }
 
 /** Apply a change, redraw, and say when the frame will show it and whether the layout shows it at all. */
@@ -104,7 +111,7 @@ export const tools: readonly Tool[] = [
     readOnly: true,
     async run(_input, ctx) {
       const state = prune(await ctx.state.get(), today(ctx));
-      const resolved = resolveLayout(state.layout);
+      const resolved = resolveLayout(state.layouts, await ctx.orientation());
       return {
         today: today(ctx),
         timezone: ctx.config.timezone,
@@ -116,6 +123,7 @@ export const tools: readonly Tool[] = [
         layout: {
           name: resolved.layout.name,
           custom: resolved.custom,
+          orientation: resolved.layout.orientation,
           widgets: resolved.layout.rows.flatMap((r) => r.widgets.map((w) => w.type)),
         },
         nextWake: nextWake(ctx).at,
@@ -224,15 +232,15 @@ export const tools: readonly Tool[] = [
     name: "get_layout",
     description:
       "Read the layout file that decides what the frame shows and where, with the JSON Schema that describes every widget and option. Read this before set_layout.",
-    input: none,
+    input: z.object({ orientation }).strict(),
     readOnly: true,
-    async run(_input, ctx) {
+    async run(input, ctx) {
       const state = await ctx.state.get();
-      const resolved = resolveLayout(state.layout);
+      const resolved = resolveLayout(state.layouts, input.orientation ?? (await ctx.orientation()));
       return {
         custom: resolved.custom,
         layout: resolved.layout,
-        panel: { width: 1200, height: 1600, colours: ["black", "white", "red", "yellow", "blue", "green"] },
+        panel: { ...sizeOf(resolved.layout.orientation), colours: ["black", "white", "red", "yellow", "blue", "green"] },
         schema: layoutJsonSchema(),
       };
     },
@@ -240,7 +248,7 @@ export const tools: readonly Tool[] = [
   tool({
     name: "set_layout",
     description:
-      'Replace the layout. The layout is validated and test-rendered first; if anything is wrong nothing changes and the problems are returned. Row heights must add up to the 1600 px panel (use one "fill" row).',
+      'Replace the layout. The layout is validated and test-rendered first; if anything is wrong nothing changes and the problems are returned. Its "orientation" says which way up it is for; the layout for the other way is left alone. Row heights must add up to the height of the panel, 1600 px in portrait and 1200 in landscape (use one "fill" row).',
     input: z
       .object({ layout: z.record(z.string(), z.unknown()).describe("A layout object as described by get_layout's schema.") })
       .strict(),
@@ -252,15 +260,15 @@ export const tools: readonly Tool[] = [
       if (fit.length > 0) throw new ToolError(`The layout does not fit the panel: ${fit.join("; ")}`);
       const broken = await ctx.tryLayout(input.layout);
       if (broken.length > 0) throw new ToolError(`The layout could not be drawn: ${broken.join("; ")}`);
-      return change(ctx, { op: "set_layout", layout: input.layout });
+      return change(ctx, { op: "set_layout", orientation: parsed.layout.orientation, layout: input.layout });
     },
   }),
   tool({
     name: "reset_layout",
     description: "Go back to the layout bundled with the frame's backend.",
-    input: none,
+    input: z.object({ orientation }).strict(),
     readOnly: false,
-    run: (_input, ctx) => change(ctx, { op: "reset_layout" }),
+    run: async (input, ctx) => change(ctx, { op: "reset_layout", orientation: input.orientation ?? (await ctx.orientation()) }),
   }),
   tool({
     name: "refresh",
