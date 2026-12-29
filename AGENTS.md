@@ -91,7 +91,7 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
 
 ## Privacy and secrets (this repo is meant to be public)
 
-- No personal data in tracked files: names, coordinates, calendar URLs, email or met.no contact. Settings come from `.dev.vars` locally and `wrangler secret bulk .dev.vars` in production; `wrangler.jsonc` has no `vars` on purpose.
+- No personal data in tracked files: names, coordinates, calendar URLs, email or met.no contact. The one exception is the project's contact address, `marcus@meffecta.com`, in the README and the site's footer. Settings come from `.dev.vars` locally and `wrangler secret bulk .dev.vars` in production; `wrangler.jsonc` has no `vars` on purpose.
 - `.env` holds the user's Cloudflare API token for deploys (`pnpm cf …` maps `CLOUDFLARE_API_TOKEN_AGENT`). Don't print it. `.dev.vars` and `.env` are git-ignored; don't read them.
 - Calendar URLs are bearer secrets. Never echo them in logs, `/status` (it shows only the host) or error messages.
 - Ask before `pnpm deploy`, `pnpm cf secret …` or anything else that changes the Cloudflare account.

@@ -2,6 +2,8 @@
 
 A family board for the six-colour e-paper frames from paperlesspaper: the 13.3" [OpenPaper L](https://paperlesspaper.de/en/openpaper-l) and the 7.3" [OpenPaper 7](https://paperlesspaper.de/en/buy-7-inch-epaper-picture-frame).
 
+See what it looks like and how to set it up at **[frame.meffecta.com](https://frame.meffecta.com)**.
+
 - **Read from across the room.** The date and the temperature are large, and everything else is quiet black type on white.
 - **The day as one line.** The next 12 hours run through the board, blue while the sun is up and black while it is down, with the temperature along the way.
 - **Everyone's day.** One row per family member with today and tomorrow, and reminders in bold.
@@ -140,6 +142,10 @@ pnpm check       # typecheck + biome + tests
 - [docs/architecture.md](docs/architecture.md): how it fits together, and why
 - [docs/integrations.md](docs/integrations.md): where the data comes from: weather, calendars, people, prices
 - [docs/device.md](docs/device.md): the frame's image format and HTTP contract, from the firmware source
+
+## Contact
+
+Questions, ideas, or a frame you have tried it on: write to [marcus@meffecta.com](mailto:marcus@meffecta.com).
 
 ## License
 
