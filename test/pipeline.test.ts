@@ -104,6 +104,40 @@ describe("checkAuth", () => {
     expect(checkAuth(changed, withAuth)?.status).toBe(401);
   });
 
+  describe("the editor", () => {
+    const at = (path: string, password: string, env: object = {}) =>
+      checkAuth(
+        new Request(`https://x${path}`, { headers: { Authorization: `Basic ${btoa(`frame:${password}`)}` } }),
+        parseConfig({ TIMEZONE: "UTC", FRAME_PASSWORD: "for-the-frame", EDITOR_PASSWORD: "for-the-editor", ...env }),
+      )?.status;
+    const EDITOR = ["/editor", "/editor/", "/editor/editor.js", "/editor/api/state", "/editor/api/layout", "/editor/api/backgrounds/x"];
+
+    it("opens with its own password, and not with the frame's", () => {
+      for (const path of EDITOR) {
+        expect(at(path, "for-the-editor"), path).toBeUndefined();
+        expect(at(path, "for-the-frame"), path).toBe(401);
+        expect(at(path, "the-next-one", { FRAME_NEW_PASSWORD: "the-next-one" }), path).toBe(401);
+      }
+    });
+    it("has a password that is no good for the frame", () => {
+      for (const path of ["/frame.bmp", "/settings.json"]) {
+        expect(at(path, "for-the-frame"), path).toBeUndefined();
+        expect(at(path, "for-the-editor"), path).toBe(401);
+      }
+      for (const path of ["/preview.png", "/status", "/refresh"]) {
+        expect([at(path, "for-the-frame"), at(path, "for-the-editor")], path).toEqual([undefined, undefined]);
+      }
+    });
+    it("is off without a password, and with a short one or the frame's", () => {
+      for (const password of ["", "elevenchars", "for-the-frame"]) {
+        for (const path of EDITOR) expect(at(path, password, { EDITOR_PASSWORD: password }), path).toBe(503);
+        expect(at("/frame.bmp", "for-the-frame", { EDITOR_PASSWORD: password })).toBeUndefined();
+      }
+      const next = { FRAME_NEW_PASSWORD: "the-next-one", EDITOR_PASSWORD: "the-next-one" };
+      expect(at("/editor", "the-next-one", next)).toBe(503);
+    });
+  });
+
   it("stays shut when only the new password is set", () => {
     const onlyNew = parseConfig({ FRAME_NEW_PASSWORD: "n3w-and-long" });
     expect(checkAuth(req(`Basic ${btoa("frame:n3w-and-long")}`), onlyNew)?.status).toBe(503);

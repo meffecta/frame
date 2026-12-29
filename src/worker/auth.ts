@@ -2,23 +2,34 @@ import type { Config } from "../config";
 import { MIN_PASSWORD_LENGTH } from "../device/settings";
 
 /**
- * HTTP Basic auth. The offline firmware supports it natively (httpAuthUser /
- * httpAuthPassword), and browsers prompt for it on /preview.png. The firmware
- * does not verify TLS certificates, so this is the main thing keeping the
- * calendar contents private.
+ * HTTP Basic auth, with two logins under one user name.
+ *
+ * The frame has FRAME_PASSWORD. The offline firmware supports Basic auth
+ * natively (httpAuthUser / httpAuthPassword) but does not verify TLS
+ * certificates, so whoever controls its network can get hold of that one. It
+ * is therefore good for looking and nothing else. EDITOR_PASSWORD opens the
+ * editor, and is refused where the frame asks, so that it cannot be put on the
+ * frame by mistake.
  */
 export function checkAuth(request: Request, config: Config): Response | undefined {
-  if (!config.auth) {
-    return new Response(
-      `FRAME_PASSWORD is not set, or shorter than ${MIN_PASSWORD_LENGTH} characters; refusing to serve calendar data.\n`,
-      { status: 503 },
-    );
+  const { pathname } = new URL(request.url);
+  const length = `at least ${MIN_PASSWORD_LENGTH} characters`;
+  if (pathname === "/editor" || pathname.startsWith("/editor/")) {
+    if (!config.editorPassword) {
+      return refuse(503, `EDITOR_PASSWORD is not set (${length}, and not the frame's password), so the editor is off.`);
+    }
+    return editorLogin(request, config) ? undefined : refuse(401, "Unauthorized", "frame editor");
   }
-  if (passwordUsed(request, config)) return undefined;
-  return new Response("Unauthorized\n", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="frame", charset="UTF-8"', ...ONLY_HTTPS },
-  });
+  const forFrame = pathname === "/frame.bmp" || pathname === "/settings.json";
+  if (!config.auth) return refuse(503, `FRAME_PASSWORD is not set (${length}); refusing to serve calendar data.`);
+  if (passwordUsed(request, config) || (!forFrame && editorLogin(request, config))) return undefined;
+  return refuse(401, "Unauthorized", "frame");
+}
+
+function refuse(status: number, text: string, realm?: string): Response {
+  const headers = new Headers(ONLY_HTTPS);
+  if (realm) headers.set("WWW-Authenticate", `Basic realm="${realm}", charset="UTF-8"`);
+  return new Response(`${text}\n`, { status, headers });
 }
 
 /** Tells a browser never to use http:// for this address again. */
@@ -34,22 +45,33 @@ export function checkHttps(request: Request): Response | undefined {
   return new Response(null, { status: 301, headers: { Location: url.href } });
 }
 
-/** Which of the passwords a request carries. There are two while FRAME_NEW_PASSWORD is set. */
-export function passwordUsed(request: Request, { auth }: Config): "current" | "new" | undefined {
+/** The password a request carries, if it has the right user name. */
+function passwordOf(request: Request, { user }: Config): string | undefined {
   const m = /^Basic\s+(.+)$/i.exec(request.headers.get("Authorization") ?? "");
-  if (!auth || !m) return undefined;
+  if (!m) return undefined;
   let decoded = "";
   try {
     decoded = atob(m[1]);
   } catch {}
   const sep = decoded.indexOf(":");
-  if (sep < 0 || !safeEqual(decoded.slice(0, sep), auth.user)) return undefined;
-  const password = decoded.slice(sep + 1);
+  return sep >= 0 && safeEqual(decoded.slice(0, sep), user) ? decoded.slice(sep + 1) : undefined;
+}
+
+/** Which of the frame's passwords a request carries. There are two while FRAME_NEW_PASSWORD is set. */
+export function passwordUsed(request: Request, config: Config): "current" | "new" | undefined {
+  const { auth } = config;
+  const password = passwordOf(request, config);
+  if (!auth || password === undefined) return undefined;
   if (auth.newPassword && safeEqual(password, auth.newPassword)) return "new";
   return safeEqual(password, auth.password) ? "current" : undefined;
 }
 
-/** Bearer token for /api and /mcp. Separate from the frame's own password on purpose. */
+function editorLogin(request: Request, config: Config): boolean {
+  const password = passwordOf(request, config);
+  return config.editorPassword !== undefined && password !== undefined && safeEqual(password, config.editorPassword);
+}
+
+/** Bearer token for /api and /mcp. Separate from both passwords on purpose. */
 export function checkBearer(request: Request, config: Config): Response | undefined {
   const json = (error: string, status: number, headers?: Record<string, string>) =>
     Response.json({ ok: false, error }, { status, headers });

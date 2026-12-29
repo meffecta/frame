@@ -27,7 +27,7 @@ The images above are drawn from the example data in `fixtures/`.
 
 ## Arrange it
 
-Open `https://frame.<you>.workers.dev/editor` and log in as the frame does.
+Open `https://frame.<you>.workers.dev/editor` and log in with `FRAME_USER` and your `EDITOR_PASSWORD`.
 
 ![The editor: widgets to add on the left, the frame in the middle, settings for the chosen widget on the right](docs/editor.png)
 
@@ -60,7 +60,8 @@ The comments in `.dev.vars.example` explain every setting. The important ones:
 | `CALENDARS` | `Name\|colour\|https://…ics`, separated by `;`. Use Google's secret iCal address |
 | `PEOPLE` | `Alva\|red; Noah\|blue`, one row per person. Events are matched by calendar name or by the name in the title |
 | `WAKE_TIMES` | when the frame refreshes, e.g. `06:00,12:00,17:00` |
-| `FRAME_PASSWORD` | the login for the frame and the editor, at least 12 characters |
+| `FRAME_PASSWORD` | the frame's login, at least 12 characters |
+| `EDITOR_PASSWORD` | your login for the editor, at least 12 characters and not the frame's. Without it the editor is off |
 | `API_TOKEN` | optional: bearer token that lets agents update the frame ([docs/agents.md](docs/agents.md)) |
 | `ELECTRICITY_AREA` | optional: `SE1`–`SE4`, for the electricity price widget |
 
@@ -111,7 +112,7 @@ For the frame and for you, with Basic auth (`FRAME_USER` / `FRAME_PASSWORD`):
 |---|---|
 | `GET /frame.bmp` | what the frame fetches: 4-bit BMP, `ETag`, `X-OpenPaper-Sleep-Seconds` |
 | `GET /settings.json` | what the frame should change about itself: password, address, rotation ([how](docs/deploy.md#changing-the-frames-own-settings)) |
-| `GET /editor` | arrange what the frame shows |
+| `GET /editor` | arrange what the frame shows. Takes `EDITOR_PASSWORD` instead |
 | `GET /preview.png` | `?frame=7` or `?frame=L` when you have both; `?fresh=1` re-renders; `?style=device` shows pure palette colours |
 | `GET /status` | JSON |
 | `POST /refresh` | re-render now |

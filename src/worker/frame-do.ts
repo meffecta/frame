@@ -260,6 +260,7 @@ async function status(c: Context): Promise<Response> {
       wakeTimes: config.wakeTimes,
       calendars: config.calendars.map((cal) => ({ name: cal.name, color: cal.color, host: new URL(cal.url).host })),
       calendarDays: config.calendarDays,
+      editor: config.editorPassword ? "on" : "off (set EDITOR_PASSWORD)",
       agentApi: config.apiToken ? "on" : "off (set API_TOKEN)",
       problems: config.problems,
     },

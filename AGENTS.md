@@ -80,7 +80,8 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
 - Agent state changes only through `applyOp` (`src/state/state.ts`, pure). Tools validate with zod and never throw for bad input; they return an error the agent can act on.
 - `/api` and `/mcp` take only the bearer `API_TOKEN`; the frame's Basic credentials must not open them. Log tool names, never arguments.
 - `set_layout` must validate, check the fit and test-render before storing. The editor saves through it too. A stored layout that no longer validates falls back to the bundled one.
-- `/editor` takes the frame's Basic login, and browsers send that along with requests from other sites. So `src/index.ts` refuses anything but `GET` and `HEAD` with a foreign `Origin`.
+- The frame's password must not open `/editor`, and `EDITOR_PASSWORD` must not open what the frame fetches (`src/worker/auth.ts`): the firmware doesn't verify certificates, so the frame's login can be stolen.
+- `/editor` takes a Basic login, and browsers send that along with requests from other sites. So `src/index.ts` refuses anything but `GET` and `HEAD` with a foreign `Origin`.
 - Code 4 (`OPEN`) marks where the photo shows, and 7 and 8 (`VEIL`) where it shows through a box. They must be gone (`fillOpen`) before the BMP is made. The editor gets them as transparent pixels and has the photo behind.
 - It must run on Cloudflare's Free plan. `src/index.ts` gets 10 ms of CPU there, so it only checks credentials; all work goes in `src/worker/frame-do.ts`. No KV, no `limits` in `wrangler.jsonc`, nothing that needs Workers Paid.
 - `refresh()` skips drawing when the SVG and what is behind it are the same as last time. Whatever affects the picture must be in the SVG, in `behind` (`src/pipeline.ts`) or in the code.

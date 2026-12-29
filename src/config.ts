@@ -20,6 +20,7 @@ export interface RawConfig extends RawFrameSettings {
   LOW_BATTERY_MV?: string;
   FRAME_USER?: string;
   FRAME_PASSWORD?: string;
+  EDITOR_PASSWORD?: string;
   API_TOKEN?: string;
 }
 
@@ -44,8 +45,12 @@ export interface Config {
   /** Family members, each shown as a row. Empty: one row per calendar instead. */
   people: PersonConfig[];
   lowBatteryMv: number;
-  /** `newPassword` is the one the frame is being moved to. Both work until the change is finished. */
-  auth?: { user: string; password: string; newPassword?: string };
+  /** The user name of both logins. */
+  user: string;
+  /** The frame's login. `newPassword` is the one the frame is being moved to. Both work until the change is finished. */
+  auth?: { password: string; newPassword?: string };
+  /** The login for the editor, which the frame does not have. Without it the editor is off. */
+  editorPassword?: string;
   /** What /settings.json tells the frame to change about itself. */
   frameSettings: FrameSettings;
   /** Bearer token for /api and /mcp. Agents cannot change anything without it. */
@@ -127,8 +132,18 @@ export function parseConfig(raw: RawConfig | (RawConfig & Record<string, string>
   }
   const auth =
     raw.FRAME_PASSWORD && raw.FRAME_PASSWORD.length >= MIN_PASSWORD_LENGTH
-      ? { user: raw.FRAME_USER?.trim() || "frame", password: raw.FRAME_PASSWORD, newPassword: frameSettings.httpAuthPassword }
+      ? { password: raw.FRAME_PASSWORD, newPassword: frameSettings.httpAuthPassword }
       : undefined;
+
+  let editorPassword = raw.EDITOR_PASSWORD || undefined;
+  if (editorPassword && editorPassword.length < MIN_PASSWORD_LENGTH) {
+    problems.push(`EDITOR_PASSWORD is shorter than ${MIN_PASSWORD_LENGTH} characters`);
+    editorPassword = undefined;
+  }
+  if (editorPassword && (editorPassword === raw.FRAME_PASSWORD || editorPassword === raw.FRAME_NEW_PASSWORD)) {
+    problems.push("EDITOR_PASSWORD is the same as the frame's");
+    editorPassword = undefined;
+  }
 
   const apiToken = raw.API_TOKEN?.trim() || undefined;
   if (apiToken && apiToken.length < 16) problems.push("API_TOKEN is shorter than 16 characters");
@@ -142,7 +157,9 @@ export function parseConfig(raw: RawConfig | (RawConfig & Record<string, string>
     calendarDays: clampInt(raw.CALENDAR_DAYS, 7, 2, 31),
     people,
     lowBatteryMv: clampInt(raw.LOW_BATTERY_MV, 4400, 0, 10_000),
+    user: raw.FRAME_USER?.trim() || "frame",
     auth,
+    editorPassword,
     frameSettings,
     apiToken: apiToken && apiToken.length >= 16 ? apiToken : undefined,
     env: raw as Config["env"],

@@ -21,8 +21,8 @@ import { localParts } from "../time";
 import { fresh, widgets } from "../widgets/index";
 
 /**
- * What the layout editor (editor/, served at /editor) talks to. Behind the
- * frame's own login. Saving goes through the same tools agents use, so a
+ * What the layout editor (editor/, served at /editor) talks to. Behind a
+ * login that the frame does not have. Saving goes through the same tools agents use, so a
  * layout is checked in one place.
  */
 export interface EditorContext extends ToolContext {

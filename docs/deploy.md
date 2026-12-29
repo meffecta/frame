@@ -61,6 +61,7 @@ Fill in `.dev.vars`. Every setting is explained in the file. The minimum is:
 | `CALENDARS` | `Familj\|black\|https://calendar.google.com/calendar/ical/…/basic.ics` |
 | `PEOPLE` | `Alva\|red; Noah\|blue; Sam\|green; Maja\|yellow` |
 | `FRAME_PASSWORD` | a long random string, at least 12 characters: `openssl rand -base64 18` |
+| `EDITOR_PASSWORD` | another long random string, to open the editor with |
 
 Optional: `API_TOKEN` (`openssl rand -hex 24`) lets your assistant bots update the frame, see [agents.md](agents.md). `ELECTRICITY_AREA` (`SE1`–`SE4`) feeds the electricity widget.
 
@@ -117,7 +118,7 @@ The first image appears within a minute. After that, the frame wakes at your `WA
 
 ## Changing what the frame shows
 
-Open `https://frame.<you>.workers.dev/editor`, log in as the frame does, and arrange it there. No deploy is needed.
+Open `https://frame.<you>.workers.dev/editor`, log in with `FRAME_USER` and your `EDITOR_PASSWORD`, and arrange it there. No deploy is needed.
 
 Or edit [`layout.json`](../layout.json) and [`layout-landscape.json`](../layout-landscape.json), or the `layout-7` files for the OpenPaper 7 (the format is in [layout.md](layout.md)), check with `pnpm render --live`, and run `pnpm deploy`. What has been saved in the editor goes before the files. An agent with the `API_TOKEN` can also replace the layout on the running frame with `set_layout`; `reset_layout` goes back to the file.
 
@@ -160,7 +161,8 @@ git pull && pnpm install && pnpm check && pnpm deploy
 
 | symptom | cause |
 |---|---|
-| `503 FRAME_PASSWORD is not set, or shorter than 12 characters` | secrets not uploaded yet: `pnpm cf secret bulk .dev.vars`. Or the password is too short |
+| `503 FRAME_PASSWORD is not set` | secrets not uploaded yet: `pnpm cf secret bulk .dev.vars`. Or the password is too short |
+| `503 EDITOR_PASSWORD is not set` on `/editor` | add it to `.dev.vars` and upload the secrets again. It also has to be 12 characters or more, and not the frame's password |
 | `401` on the frame | the HTTP user/password in the frame's settings doesn't match |
 | the frame ignores a changed setting | `/status` → `settingsLastRead` under the frame. `null` means the frame has no settings JSON URL, or it is on another server than the image |
 | footer "Kalender otillgänglig" | the calendar URL fails. Check it with `curl -I '<url>'`; a 404 means the calendar isn't public, so use the secret address |

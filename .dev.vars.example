@@ -34,10 +34,15 @@ PEOPLE=Alva|red; Noah|blue; Sam|green; Maja|yellow
 CALENDARS=
 CALENDAR_DAYS=7
 
-# Basic auth the frame uses for its image URL (also for /preview.png and /editor in a browser).
+# Basic auth the frame uses for its image URL (also for /preview.png and /status in a browser).
 # At least 12 characters, e.g. `openssl rand -base64 18`: it is all that keeps others out.
 FRAME_USER=frame
 FRAME_PASSWORD=
+
+# Opens the editor at /editor, with the same user name. At least 12 characters, and not
+# the frame's password: the frame can be tricked into giving that one away on a network
+# you don't control. Leave empty to keep the editor off.
+EDITOR_PASSWORD=
 
 # Changing the frame from here, without Bluetooth: it reads these from /settings.json
 # at every wake. Leave them out unless you need one. See docs/deploy.md.

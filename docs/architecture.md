@@ -29,7 +29,7 @@ agent ──► POST /api/tools/<name>  or  POST /mcp   (bearer token)
                  ├─ validate input (zod), applyOp()
                  └─ refresh(): the stored image is up to date for the frame's next wake
 
-browser ──► /editor (Basic auth)
+browser ──► /editor (Basic auth, EDITOR_PASSWORD)
                  ├─ the page itself: static files built from editor/
                  ├─ POST /editor/api/preview       the layout being edited, drawn with recent data
                  ├─ POST /editor/api/backgrounds   a photo, already in panel codes
