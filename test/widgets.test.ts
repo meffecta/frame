@@ -13,6 +13,7 @@ import { type PipelineContext, renderDashboard } from "../src/pipeline";
 import { FONTS } from "../src/render/fonts";
 import { type BoardState, emptyState, MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
+import { nextBirthday } from "../src/widgets/birthdays";
 import { allSources, fresh, widgets } from "../src/widgets/index";
 
 /** What holds for every widget and every source, whoever wrote it. A new one is tested by being in the list. */
@@ -206,6 +207,88 @@ describe("a countdown", () => {
   it("takes only real dates", () => {
     const { problems } = parseLayout({ rows: [{ height: 190, widgets: [{ type: "countdown", date: "2026-02-30" }] }] });
     expect(problems).toHaveLength(1);
+  });
+});
+
+describe("birthdays", () => {
+  const next = (date: string, today: string) => nextBirthday({ name: " Alva ", date }, today);
+
+  it("come round once a year, today included", () => {
+    expect(next("2018-12-24", "2026-12-09")).toEqual({ name: "Alva", days: 15, age: 8 });
+    expect(next("2018-12-09", "2026-12-09")).toEqual({ name: "Alva", days: 0, age: 8 });
+    expect(next("2018-12-08", "2026-12-09")).toEqual({ name: "Alva", days: 364, age: 9 });
+  });
+
+  it("are on 28 February for someone born on the 29th, but not in a leap year", () => {
+    expect(next("2016-02-29", "2027-02-01").days).toBe(27);
+    expect(next("2016-02-29", "2028-02-01").days).toBe(28);
+    expect(next("2016-02-29", "2027-03-01").days).toBe(365);
+  });
+
+  it("have no age when the year is not in the past", () => {
+    expect(next("2026-12-24", "2026-12-09")).toEqual({ name: "Alva", days: 15 });
+  });
+
+  const codes = async (options: object, now = FIXTURE_NOW) => {
+    const layout = {
+      rows: [
+        { height: 190, widgets: [{ type: "birthdays", ...options }] },
+        { height: "fill", widgets: [{ type: "space" }] },
+      ],
+    };
+    const r = await renderDashboard(world({ now }), { layout });
+    expect(r.layoutProblems).toEqual([]);
+    return r;
+  };
+  const share = (all: Uint8Array, code: number) => all.filter((c) => c === code).length / (190 * 1088);
+  const born = (name: string, date = "2015-12-09") => ({ birthdays: [{ name, date }] });
+
+  it("congratulate in type alone, with the age when it is wanted", async () => {
+    // Farmor is nobody on the board, so the only colour there can be is the accent.
+    const today = await codes(born("Farmor"));
+    for (const code of [Code.blue, Code.green, Code.yellow]) expect(share(today.codes, code)).toBe(0);
+    for (const code of [Code.black, Code.red]) expect(share(today.codes, code)).toBeLessThan(0.1);
+    expect(share(today.codes, Code.red)).toBeGreaterThan(0);
+    expect(share(today.codes, Code.black)).toBeGreaterThan(0);
+    expect(share((await codes({ ...born("Farmor"), age: false })).codes, Code.black)).toBe(0);
+  });
+
+  it("leave the photo as it is around the text on the day, without a box", async () => {
+    const store = new MemoryStore();
+    const board = { frame: "L", orientation: "portrait" } as const;
+    const background = await saveBackground(store, {
+      pixels: new Uint8Array(photoBytes(board)).fill((Code.green << 4) | Code.green),
+      source: new Uint8Array([0xff, 0xd8]),
+      edit: { zoom: 1, x: 0.5, y: 0.5, fade: 0, contrast: 1, colour: 1 },
+      board,
+    });
+    const rows = [
+      { height: 190, widgets: [{ type: "birthdays", box: false, ...born("Alva") }] },
+      { height: "fill", widgets: [{ type: "space" }] },
+    ];
+    const r = await renderDashboard(world({ store }), { layout: { background, rows } });
+    expect(r.layoutProblems).toEqual([]);
+    expect(r.codes.filter((c) => c !== Code.green).length / (190 * 1088)).toBeLessThan(0.25);
+  });
+
+  it("give the same picture all day", async () => {
+    const at = (time: string) => codes(born("Noah"), new Date(`2026-12-09T${time}:00Z`));
+    expect((await at("05:00")).etag).toBe((await at("16:00")).etag);
+  });
+
+  it("count down to the nearest one and no other, whatever order they are written in", async () => {
+    const [noah, alva, sam] = [
+      { name: "Noah", date: "2015-03-03" },
+      { name: "Alva", date: "2018-01-14" },
+      { name: "Sam", date: "1984-01-14" },
+    ];
+    const etag = async (...birthdays: object[]) => (await codes({ birthdays })).etag;
+    const alone = await etag(alva);
+    expect(await etag(noah, alva)).toBe(alone);
+    expect(await etag(noah)).not.toBe(alone);
+    // Two on the same day are shown together.
+    expect(await etag(sam, noah, alva)).toBe(await etag(alva, sam));
+    expect(await etag(alva, sam)).not.toBe(alone);
   });
 });
 

@@ -571,6 +571,70 @@
                   "properties": {
                     "type": {
                       "type": "string",
+                      "const": "birthdays"
+                    },
+                    "birthdays": {
+                      "default": [],
+                      "description": "Everyone's name and date of birth, in any order.",
+                      "title": "Birthdays",
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 30,
+                            "description": "Whose birthday it is.",
+                            "title": "Name"
+                          },
+                          "date": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                            "description": "The day they were born.",
+                            "title": "Born"
+                          }
+                        },
+                        "required": ["name", "date"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "age": {
+                      "default": true,
+                      "description": "Say how old they turn.",
+                      "title": "Age",
+                      "type": "boolean"
+                    },
+                    "span": {
+                      "default": 1,
+                      "description": "Relative width within the row. Two widgets with span 3 and 2 share the row 60/40.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "ink": {
+                      "default": "black",
+                      "description": "Colour of the text. White is for a black box, or for standing on a dark photo without one.",
+                      "type": "string",
+                      "enum": ["black", "white"]
+                    },
+                    "box": {
+                      "default": true,
+                      "description": "On a background photo: a box behind the widget. Without it the text stands on the photo with a thin outline.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["type"],
+                  "additionalProperties": false,
+                  "description": "Days left to the next birthday in the family. On the day it congratulates."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
                       "const": "electricity"
                     },
                     "title": {

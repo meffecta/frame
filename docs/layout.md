@@ -243,6 +243,15 @@ Days left to a date you choose. Without a date: to the next occasions set throug
 | `date` | date, like `"2026-12-24"` |  | The day to count down to. |
 | `max` | number, 1–4 | `1` | How many of those set through the API, when no date is chosen: the nearest one large, the rest as lines under it. |
 
+### `birthdays`
+
+Days left to the next birthday in the family. On the day it congratulates.
+
+| option | values | default | |
+|---|---|---|---|
+| `birthdays` | list of objects with `name` (text, up to 30 characters) and `date` (date, like `"2026-12-24"`) | `[]` | Everyone's name and date of birth, in any order. |
+| `age` | `true` `false` | `true` | Say how old they turn. |
+
 ### `electricity`
 
 Today's electricity spot price per hour, with the cheapest hours in green. Needs ELECTRICITY_AREA.

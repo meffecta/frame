@@ -79,6 +79,7 @@ Each of these is a widget you place in the editor or in [`layout.json`](layout.j
 | `people`, `upcoming` | each person's today and tomorrow; the days after | your iCal calendars |
 | `notes`, `list`, `meals` | reminders, shopping list, dinner plan | your agents, through the API |
 | `countdown` | days left to an occasion | the layout file, or your agents |
+| `birthdays` | days left to the next birthday in the family, and congratulations on the day | the layout file |
 | `electricity` | today's spot price per hour, cheap hours in green | [Elpriset just nu.se](https://www.elprisetjustnu.se) |
 | `quote` | a new quote every day, in German, Swedish or English after `LOCALE` | [Zitat-Service](https://www.zitat-service.de), and a list of our own in Swedish |
 | `text` | a fixed line | the layout file |

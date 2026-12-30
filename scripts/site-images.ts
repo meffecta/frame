@@ -155,6 +155,14 @@ const SAMPLES: Partial<Record<WidgetType, { height?: number; [option: string]: u
   forecast: { height: 180, days: 5 },
   people: { height: 640 },
   countdown: { height: 130 },
+  birthdays: {
+    height: 190,
+    birthdays: [
+      { name: "Noah", date: "2016-12-16" },
+      { name: "Grandma", date: "1952-02-02" },
+      { name: "Alva", date: "2019-05-21" },
+    ],
+  },
   electricity: { height: 150 },
   text: { height: 80, text: "Shoes off, please", weight: 600 },
 };

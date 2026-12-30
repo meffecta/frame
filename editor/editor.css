@@ -454,6 +454,27 @@ select {
   border-radius: 4px;
   background: #fff;
 }
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 138px 32px;
+  gap: 6px;
+  margin-top: 6px;
+}
+.entry input {
+  margin-top: 0;
+  padding: 7px 8px;
+  min-width: 0;
+}
+.entry button,
+.entries .more {
+  border: 1px solid #9ba6a4;
+  border-radius: 4px;
+  background: #fff;
+}
+.entries .more {
+  margin-top: 8px;
+  padding: 6px 16px;
+}
 input[aria-invalid="true"] {
   border-color: var(--red);
 }

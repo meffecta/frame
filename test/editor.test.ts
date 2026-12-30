@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as m from "../editor/model";
 import { crop, dither, PLAIN, pack } from "../editor/photo";
-import { shelfOf } from "../editor/widgets";
+import { complete, shelfOf, widgetSchemas } from "../editor/widgets";
 import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
 import { photoBytes } from "../src/backgrounds";
@@ -12,7 +12,7 @@ import { BOARDS, boardKey, Code, sizeOf } from "../src/device/spec";
 import { type EditorContext, type EditorState, handleEditor } from "../src/editor/http";
 import { DEFAULT_LAYOUTS } from "../src/layout/default";
 import { place } from "../src/layout/engine";
-import { type AnyWidget, type Layout, parseLayout } from "../src/layout/schema";
+import { type AnyWidget, type Layout, layoutJsonSchema, parseLayout } from "../src/layout/schema";
 import { boardsInUse, previewLayout, refresh, renderDashboard } from "../src/pipeline";
 import { MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
@@ -140,6 +140,17 @@ describe("changing a layout", () => {
       else l = m.setPage(l, rnd(2) ? { margin: rnd(161) } : { gap: rnd(121) });
       expect(sound(l), `step ${i}, change ${what}`).toEqual([]);
     }
+  });
+});
+
+describe("a list being filled in", () => {
+  it("leaves out entries that lack something, so that the layout stays valid", () => {
+    const fields = widgetSchemas(layoutJsonSchema()).birthdays.properties.birthdays.items!.properties!;
+    const whole = { name: "Alva", date: "2018-01-14" };
+    const entries = complete([{ name: "", date: "" }, { name: "Noah", date: "" }, whole, { name: " ", date: "2018-01-14" }], fields);
+    expect(entries).toEqual([whole]);
+    const { layout, spot } = m.add(TODAY, make("birthdays"), { newRow: 1 }, shelf);
+    expect(sound(m.setWidget(layout, spot!, { birthdays: entries }))).toEqual([]);
   });
 });
 

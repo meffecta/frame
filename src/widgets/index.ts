@@ -1,5 +1,6 @@
 import type { AnySource } from "../kit/source";
 import type { Widget } from "../kit/widget";
+import { birthdays } from "./birthdays";
 import { countdown } from "./countdown";
 import { date } from "./date";
 import { dayline } from "./dayline";
@@ -35,6 +36,7 @@ export const widgets: readonly Widget[] = [
   list,
   meals,
   countdown,
+  birthdays,
   electricity,
   quote,
   text,

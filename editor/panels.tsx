@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useId } from "preact/hooks";
+import { useId, useState } from "preact/hooks";
 import { Color, sizeOf } from "../src/device/spec";
 import { place } from "../src/layout/engine";
 import type { Layout } from "../src/layout/schema";
@@ -7,7 +7,7 @@ import { FONTS } from "../src/render/fonts";
 import type { Photo } from "./images";
 import { allows, heights, inkOf, type Spot, type Target } from "./model";
 import { PLAIN } from "./photo";
-import type { Prop, Shelf, ShelfItem, WidgetSchema } from "./widgets";
+import { complete, type Entry, type Prop, type Shelf, type ShelfItem, type WidgetSchema } from "./widgets";
 
 /** The widgets to add: click one, or pull it onto the frame. */
 export function ShelfPanel({
@@ -140,9 +140,72 @@ function Range({
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const isColours = (values: string[]) => values.every((v) => v in Color);
 
+/** A list with a line for each entry. An entry goes on the frame when all of it is filled in. */
+function Entries({
+  label,
+  help,
+  prop,
+  value,
+  onChange,
+}: {
+  label: string;
+  help?: string;
+  prop: Prop;
+  value: Entry[];
+  onChange(v: Entry[]): void;
+}) {
+  const fields = prop.items!.properties!;
+  const [entries, setEntries] = useState(value);
+  // Changed from elsewhere, by undo for one: what is on the frame counts.
+  const shown = JSON.stringify(complete(entries, fields)) === JSON.stringify(value) ? entries : value;
+  const change = (next: Entry[]) => {
+    setEntries(next);
+    const done = complete(next, fields);
+    if (JSON.stringify(done) !== JSON.stringify(value)) onChange(done);
+  };
+  const empty = Object.fromEntries(Object.keys(fields).map((key) => [key, ""]));
+  return (
+    <fieldset class="field entries">
+      <legend>{label}</legend>
+      {shown.map((entry, i) => (
+        <div class="entry" key={i}>
+          {Object.entries(fields).map(([key, field]) => {
+            const own = {
+              "aria-label": `${field.title ?? capital(key)}, ${i + 1}`,
+              value: entry[key],
+              onInput: (e: { currentTarget: HTMLInputElement }) => {
+                const text = e.currentTarget.value;
+                change(shown.map((x, j) => (j === i ? { ...x, [key]: text } : x)));
+              },
+            };
+            return field.format === "date" ? (
+              <input key={key} type="date" max="9999-12-31" title={field.title} {...own} />
+            ) : (
+              <input key={key} type="text" maxLength={field.maxLength} placeholder={field.title} {...own} />
+            );
+          })}
+          <button
+            type="button"
+            aria-label={`Remove ${Object.values(entry)[0] || `line ${i + 1}`}`}
+            onClick={() => change(shown.filter((_, j) => j !== i))}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+      <button type="button" class="more" disabled={shown.length >= (prop.maxItems ?? 100)} onClick={() => change([...shown, empty])}>
+        Add
+      </button>
+      {help ? <p class="help">{help}</p> : null}
+    </fieldset>
+  );
+}
+
 function Option({ name, prop, value, onChange }: { name: string; prop: Prop; value: unknown; onChange(v: unknown): void }) {
   const label = prop.title ?? capital(name);
   if (prop.type === "boolean") return <Switch label={label} help={prop.description} value={value === true} onChange={onChange} />;
+  if (prop.items?.properties)
+    return <Entries label={label} help={prop.description} prop={prop} value={(value as Entry[] | undefined) ?? []} onChange={onChange} />;
   if (prop.enum)
     return <Choice label={label} options={prop.enum} value={String(value)} onChange={onChange} swatches={isColours(prop.enum)} />;
   if (prop.anyOf) {

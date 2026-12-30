@@ -23,6 +23,7 @@ interface Prop {
   maximum?: number;
   maxLength?: number;
   format?: string;
+  items?: { properties?: Record<string, Prop> };
 }
 
 function typeOf(p: Prop): string {
@@ -34,6 +35,10 @@ function typeOf(p: Prop): string {
   }
   if (p.format === "date") return 'date, like `"2026-12-24"`';
   if (p.type === "string") return p.maxLength ? `text, up to ${p.maxLength} characters` : "text";
+  if (p.items?.properties) {
+    const fields = Object.entries(p.items.properties).map(([key, field]) => `\`${key}\` (${typeOf(field)})`);
+    return `list of objects with ${fields.join(" and ")}`;
+  }
   if (p.type === "boolean") return "`true` `false`";
   return p.type ?? "";
 }

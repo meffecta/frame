@@ -37,6 +37,10 @@ const cramped = {
     { height: "fill", widgets: [{ type: "people" }] },
     { height: 120, widgets: [{ type: "upcoming" }, { type: "notes" }, { type: "list" }] },
     {
+      height: 100,
+      widgets: ["2018-12-09", "2018-12-10"].map((date) => ({ type: "birthdays", birthdays: [{ name: long.slice(0, 30), date }] })),
+    },
+    {
       height: 120,
       widgets: [{ type: "meals" }, { type: "electricity" }, { type: "text", text: long }, { type: "quote" }, { type: "space" }],
     },
@@ -67,9 +71,13 @@ describe("text from outside", () => {
       if (!String(a[0]).endsWith(".ics")) return res;
       return new Response((await res.text()).replace(/^SUMMARY:.*$/gm, () => `SUMMARY:${hostile.replaceAll(";", "\\;")}`));
     };
+    const own: Record<string, object> = {
+      text: { text: hostile.slice(0, 80) },
+      birthdays: { birthdays: [{ name: "</svg><script>EVIL</script>", date: "2018-12-09" }] },
+    };
     const rows = Object.keys(widgets)
       .filter((type) => type !== "space")
-      .map((type) => ({ height: 88, widgets: [type === "text" ? { type, text: hostile.slice(0, 80) } : { type }] }));
+      .map((type) => ({ height: 88, widgets: [{ type, ...own[type] }] }));
     const board = (r: typeof rows) => ({ margin: 0, gap: 0, rows: r });
     const people = { ...config, people: config.people.map((p) => ({ ...p, name: p.name === "Maja" ? hostile : p.name })) };
     for (const part of [rows.slice(0, 9), rows.slice(9), [{ height: 1400, widgets: [{ type: "people" }] }]]) {

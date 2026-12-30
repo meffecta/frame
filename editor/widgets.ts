@@ -17,6 +17,17 @@ export interface Prop {
   maxLength?: number;
   pattern?: string;
   format?: string;
+  /** Of a list: what each entry has, by name. */
+  items?: { properties?: Record<string, Prop> };
+  maxItems?: number;
+}
+
+/** An entry of a list as it is being filled in. */
+export type Entry = Record<string, string>;
+
+/** The entries of a list that have everything they need. The others wait in the form. */
+export function complete(entries: Entry[], fields: Record<string, Prop>): Entry[] {
+  return entries.filter((e) => Object.keys(fields).every((key) => e[key]?.trim()));
 }
 export interface WidgetSchema {
   description: string;
