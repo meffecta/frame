@@ -12,9 +12,11 @@ import {
   startOfLocalDay,
   T,
   TIME_W,
+  who,
   z,
 } from "../kit";
-import { allocateRows, type BoardItem, type BoardLane, familyBoard } from "../render/board";
+import { withRow } from "../people";
+import { allocateRows, type BoardItem, type BoardLane, boardOf } from "../render/board";
 import type { Strings } from "../render/i18n";
 import { calendar } from "../sources/calendar";
 import { weather } from "../sources/weather";
@@ -31,15 +33,16 @@ export const people = defineWidget({
   name: "Everyone's day",
   group: "Family",
   description:
-    "One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are in bold.",
+    "One row per person with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are in bold.",
   options: {
+    who: who("the days"),
     compact: z
       .boolean()
       .default(false)
       .describe("A plain list for each day, with only those who have something to do. A narrow box always gets it.")
       .meta({ title: "Compact" }),
   },
-  requires: (config) => (config.people.length > 0 || config.calendars.length > 0 ? undefined : "set PEOPLE or CALENDARS"),
+  requires: (config) => (withRow(config.people).length > 0 || config.calendars.length > 0 ? undefined : "add people or a calendar"),
   uses: () => ({ calendar: calendar(), weather: weather() }),
   row: { height: 420 },
   words: {
@@ -50,7 +53,7 @@ export const people = defineWidget({
   },
   render({ options, data, rect, ctx, t }) {
     const { config } = ctx;
-    const board = familyBoard(ctx, data.calendar);
+    const board = boardOf(ctx, data.calendar, options.who);
     const gap = 40;
     const dayCol = Math.floor((rect.w - NAME_COL - gap) / 2);
     const rel = new Intl.RelativeTimeFormat(config.locale, { numeric: "auto" });

@@ -11,6 +11,9 @@ out/
 .dev.vars.*
 !.dev.vars.example
 
+# exported in the editor, for `pnpm render --content`; the calendars' addresses are in it
+/frame-*.json
+
 .DS_Store
 *.log
 

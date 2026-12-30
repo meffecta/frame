@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
-import { parseConfig } from "../src/config";
+import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
 import { assign, EVERYONE, lanesFor } from "../src/people";
 import { allocateRows, buildBoard } from "../src/render/board";
 import { type CalendarData, type CalendarEvent, calendar } from "../src/sources/calendar";
 import { collect } from "../src/sources/collect";
 import { MemoryStore } from "../src/store";
 
-const config = parseConfig(FIXTURE_CONFIG);
+const config = fixtureConfig();
 const lanes = lanesFor(config, "Alla");
 const ev = (title: string, calendar = "Familj", allDay = false): CalendarEvent => ({
   title,
@@ -27,7 +26,7 @@ describe("assign", () => {
     expect(assign(ev("Fotboll Noah"), lanes).lanes).toEqual(["Noah"]);
     expect(assign(ev("Hämta Alvas cykel"), lanes).lanes).toEqual(["Alva"]);
     expect(assign(ev("Noahsark-utställning"), lanes).lanes).toEqual([EVERYONE]);
-    const withAsa = lanesFor(parseConfig({ PEOPLE: "Åsa|red" }), "Alla");
+    const withAsa = lanesFor(fixtureConfig({ people: [{ name: "Åsa", color: "red" }] }), "Alla");
     expect(assign(ev("Kör Åsa till träningen"), withAsa).lanes).toEqual(["Åsa"]);
   });
 
@@ -47,8 +46,8 @@ describe("assign", () => {
     expect(assign(ev("Fotboll Noah"), lanes).reminder).toBe(false);
   });
 
-  it("falls back to one row per calendar when PEOPLE is empty", () => {
-    const noPeople = parseConfig({ ...FIXTURE_CONFIG, PEOPLE: "" });
+  it("falls back to one row per calendar when nobody has a row of their own", () => {
+    const noPeople = fixtureConfig({ people: [{ name: "Farmor", birthday: "1951-03-30" }] });
     expect(lanesFor(noPeople, "Alla").map((l) => l.name)).toEqual(["Familj", "Sam", "Alla"]);
   });
 });

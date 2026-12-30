@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { parseAccess } from "../src/access";
 import { decodeBmp4, encodeBmp4 } from "../src/device/bmp";
 import { nearest, quantize } from "../src/device/quantize";
 import { sleepSecondsUntilNextWake } from "../src/device/schedule";
-import { type FrameSettings, parseFrameSettings, type RawFrameSettings } from "../src/device/settings";
 import { Code } from "../src/device/spec";
-import { frameOf, parseTelemetry } from "../src/device/telemetry";
+import { modelOf, parseTelemetry } from "../src/device/telemetry";
+import { FrameOptions, newFrame, settingsFor } from "../src/frames";
 
 describe("encodeBmp4", () => {
   const codes = new Uint8Array(1200 * 1600).fill(Code.white);
@@ -111,7 +112,7 @@ describe("parseTelemetry", () => {
 
   it("tells which frame it is", () => {
     const from = (display?: string) =>
-      frameOf(
+      modelOf(
         parseTelemetry(new Headers({ "X-OpenPaper-Wakeup": "timer", ...(display ? { "X-OpenPaper-Display": display } : {}) }), new Date(0)),
       );
     expect([from("epd13"), from("epd7"), from()]).toEqual(["L", "7", "L"]);
@@ -122,54 +123,40 @@ describe("parseTelemetry", () => {
   });
 });
 
-describe("parseFrameSettings", () => {
-  const parse = (raw: RawFrameSettings): { settings: FrameSettings; problems: string[] } => {
-    const problems: string[] = [];
-    return { settings: parseFrameSettings(raw, problems), problems };
-  };
+describe("what a frame is told to change about itself", () => {
+  const frame = (options: object) => ({ ...newFrame("L"), ...FrameOptions.parse(options) });
 
-  it("changes nothing on the frame unless something is set", () => {
-    expect(parse({})).toEqual({ settings: {}, problems: [] });
-    expect(parse({ FRAME_NEW_URL: " ", FRAME_NEW_PASSWORD: "", MOTION_WAKEUP: "", AUTO_ROTATION: "" })).toEqual({
-      settings: {},
-      problems: [],
-    });
+  it("is nothing unless something is set", () => {
+    expect(settingsFor(newFrame("L"))).toEqual({});
   });
 
   it("uses the firmware's names and types", () => {
-    const { settings, problems } = parse({
-      FRAME_NEW_URL: "https://new.example/frame.bmp",
-      FRAME_NEW_PASSWORD: "n3w-and-long",
-      MOTION_WAKEUP: "true",
-      AUTO_ROTATION: "False",
-    });
-    expect(settings).toEqual({
+    const own = frame({ downloadUrl: "https://new.example/frame.bmp", motionWakeup: true, autoRotation: false });
+    expect(settingsFor(own, "n3w-and-long")).toEqual({
       downloadUrl: "https://new.example/frame.bmp",
       httpAuthPassword: "n3w-and-long",
       motionWakeup: true,
       autoRotation: false,
     });
-    expect(problems).toEqual([]);
   });
 
-  it("never hands out an address that would strand the frame", () => {
-    for (const url of ["new.example/frame.bmp", "https://", "https://new.example", `https://new.example/${"x".repeat(128)}/frame.bmp`]) {
-      const { settings, problems } = parse({ FRAME_NEW_URL: url });
-      expect(settings).toEqual({});
-      expect(problems).toHaveLength(1);
+  it("is never an address that would strand the frame", () => {
+    for (const downloadUrl of [
+      "new.example/frame.bmp",
+      "https://",
+      "https://new.example",
+      `https://new.example/${"x".repeat(128)}/frame.bmp`,
+    ]) {
+      expect(FrameOptions.safeParse({ downloadUrl }).success, downloadUrl).toBe(false);
     }
   });
 
-  it("never hands out a password that the board would refuse", () => {
-    const { settings, problems } = parse({ FRAME_NEW_PASSWORD: "elevenchars" });
-    expect(settings).toEqual({});
-    expect(problems).toHaveLength(1);
-  });
-
-  it("says what is wrong without repeating the value: problems are drawn on the image", () => {
-    const { settings, problems } = parse({ FRAME_NEW_URL: "secret-host", FRAME_NEW_PASSWORD: "p".repeat(129), MOTION_WAKEUP: "yes" });
-    expect(settings).toEqual({});
-    expect(problems).toHaveLength(3);
-    expect(problems.join()).not.toMatch(/secret-host|ppp/);
+  it("is never a password that would be refused, and what is wrong with it is said without repeating it", () => {
+    for (const bad of ["elevenchars", "p".repeat(129)]) {
+      const { auth, problems } = parseAccess({ FRAME_PASSWORD: "s3cret-enough", FRAME_NEW_PASSWORD: bad });
+      expect(auth?.newPassword).toBeUndefined();
+      expect(problems).toHaveLength(1);
+      expect(problems.join()).not.toContain(bad);
+    }
   });
 });

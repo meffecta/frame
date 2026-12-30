@@ -1,28 +1,28 @@
-import type { Config } from "../config";
-import { MIN_PASSWORD_LENGTH } from "../device/settings";
+import { type Access, MIN_PASSWORD_LENGTH } from "../access";
 
 /**
- * HTTP Basic auth, with two logins under one user name.
+ * HTTP Basic auth, with two passwords. The user name opens nothing: it says
+ * which frame is calling (src/frames.ts).
  *
- * The frame has FRAME_PASSWORD. The offline firmware supports Basic auth
+ * The frames have FRAME_PASSWORD. The offline firmware supports Basic auth
  * natively (httpAuthUser / httpAuthPassword) but does not verify TLS
- * certificates, so whoever controls its network can get hold of that one. It
+ * certificates, so whoever controls a frame's network can get hold of that one. It
  * is therefore good for looking and nothing else. EDITOR_PASSWORD opens the
- * editor, and is refused where the frame asks, so that it cannot be put on the
+ * editor, and is refused where a frame asks, so that it cannot be put on the
  * frame by mistake.
  */
-export function checkAuth(request: Request, config: Config): Response | undefined {
+export function checkAuth(request: Request, access: Access): Response | undefined {
   const { pathname } = new URL(request.url);
   const length = `at least ${MIN_PASSWORD_LENGTH} characters`;
   if (pathname === "/editor" || pathname.startsWith("/editor/")) {
-    if (!config.editorPassword) {
+    if (!access.editorPassword) {
       return refuse(503, `EDITOR_PASSWORD is not set (${length}, and not the frame's password), so the editor is off.`);
     }
-    return editorLogin(request, config) ? undefined : refuse(401, "Unauthorized", "frame editor");
+    return editorLogin(request, access) ? undefined : refuse(401, "Unauthorized", "frame editor");
   }
   const forFrame = pathname === "/frame.bmp" || pathname === "/settings.json";
-  if (!config.auth) return refuse(503, `FRAME_PASSWORD is not set (${length}); refusing to serve calendar data.`);
-  if (passwordUsed(request, config) || (!forFrame && editorLogin(request, config))) return undefined;
+  if (!access.auth) return refuse(503, `FRAME_PASSWORD is not set (${length}); refusing to serve calendar data.`);
+  if (passwordUsed(request, access) || (!forFrame && editorLogin(request, access))) return undefined;
   return refuse(401, "Unauthorized", "frame");
 }
 
@@ -45,8 +45,8 @@ export function checkHttps(request: Request): Response | undefined {
   return new Response(null, { status: 301, headers: { Location: url.href } });
 }
 
-/** The password a request carries, if it has the right user name. */
-function passwordOf(request: Request, { user }: Config): string | undefined {
+/** The login a request carries. */
+function loginOf(request: Request): { user: string; password: string } | undefined {
   const m = /^Basic\s+(.+)$/i.exec(request.headers.get("Authorization") ?? "");
   if (!m) return undefined;
   let decoded = "";
@@ -54,30 +54,40 @@ function passwordOf(request: Request, { user }: Config): string | undefined {
     decoded = atob(m[1]);
   } catch {}
   const sep = decoded.indexOf(":");
-  return sep >= 0 && safeEqual(decoded.slice(0, sep), user) ? decoded.slice(sep + 1) : undefined;
+  return sep >= 0 ? { user: decoded.slice(0, sep), password: decoded.slice(sep + 1) } : undefined;
 }
 
-/** Which of the frame's passwords a request carries. There are two while FRAME_NEW_PASSWORD is set. */
-export function passwordUsed(request: Request, config: Config): "current" | "new" | undefined {
-  const { auth } = config;
-  const password = passwordOf(request, config);
+/** The user name a request carries: the name of a frame, when it is one that calls. */
+export function userOf(request: Request): string {
+  const user = loginOf(request)?.user ?? "";
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(Uint8Array.from(user, (c) => c.charCodeAt(0)));
+  } catch {
+    return user;
+  }
+}
+
+/** Which of the frames' passwords a request carries. There are two while FRAME_NEW_PASSWORD is set. */
+export function passwordUsed(request: Request, access: Access): "current" | "new" | undefined {
+  const { auth } = access;
+  const password = loginOf(request)?.password;
   if (!auth || password === undefined) return undefined;
   if (auth.newPassword && safeEqual(password, auth.newPassword)) return "new";
   return safeEqual(password, auth.password) ? "current" : undefined;
 }
 
-function editorLogin(request: Request, config: Config): boolean {
-  const password = passwordOf(request, config);
-  return config.editorPassword !== undefined && password !== undefined && safeEqual(password, config.editorPassword);
+function editorLogin(request: Request, access: Access): boolean {
+  const password = loginOf(request)?.password;
+  return access.editorPassword !== undefined && password !== undefined && safeEqual(password, access.editorPassword);
 }
 
 /** Bearer token for /api and /mcp. Separate from both passwords on purpose. */
-export function checkBearer(request: Request, config: Config): Response | undefined {
+export function checkBearer(request: Request, access: Access): Response | undefined {
   const json = (error: string, status: number, headers?: Record<string, string>) =>
     Response.json({ ok: false, error }, { status, headers });
-  if (!config.apiToken) return json("API_TOKEN is not set (at least 16 characters), so the agent API is off.", 503);
+  if (!access.apiToken) return json("API_TOKEN is not set (at least 16 characters), so the agent API is off.", 503);
   const m = /^Bearer\s+(.+)$/i.exec(request.headers.get("Authorization") ?? "");
-  if (m && safeEqual(m[1].trim(), config.apiToken)) return undefined;
+  if (m && safeEqual(m[1].trim(), access.apiToken)) return undefined;
   return json("Send 'Authorization: Bearer <API_TOKEN>'.", 401, { "WWW-Authenticate": 'Bearer realm="frame"' });
 }
 

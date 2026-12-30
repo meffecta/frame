@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FrameOptions, MAX_FRAMES } from "../src/frames";
 import { applyOp, emptyState, LIMITS, type Op, prune, StateError } from "../src/state/state";
 
 const TODAY = "2026-12-09";
@@ -89,13 +90,32 @@ describe("applyOp", () => {
 
   it("stores and resets a layout for each way the frame can stand", () => {
     const s = run([
-      { op: "set_layout", board: { frame: "L", orientation: "portrait" }, layout: { rows: [] } },
-      { op: "set_layout", board: { frame: "7", orientation: "landscape" }, layout: { rows: [1] } },
+      { op: "set_layout", frame: "frame", orientation: "portrait", layout: { rows: [] } },
+      { op: "add_frame", frame: "hall", model: "L" },
+      { op: "set_layout", frame: "hall", orientation: "landscape", layout: { rows: [1] } },
     ]);
-    expect(s.layouts).toEqual({ portrait: { rows: [] }, "7-landscape": { rows: [1] } });
-    expect(run([{ op: "reset_layout", board: { frame: "L", orientation: "portrait" } }], s).layouts).toEqual({
-      "7-landscape": { rows: [1] },
+    const layouts = (x: typeof s) => Object.fromEntries(Object.entries(x.frames).map(([name, f]) => [name, f.layouts]));
+    expect(layouts(s)).toEqual({ frame: { portrait: { rows: [] } }, hall: { landscape: { rows: [1] } } });
+    expect(layouts(run([{ op: "reset_layout", frame: "frame", orientation: "portrait" }], s))).toEqual({
+      frame: {},
+      hall: { landscape: { rows: [1] } },
     });
+    expect(() => run([{ op: "set_layout", frame: "constructor", orientation: "portrait", layout: {} }], s)).toThrow(/No frame called/);
+  });
+
+  it("adds, changes and removes frames, and keeps their layouts when their settings change", () => {
+    const layout = { rows: [] };
+    let s = run([
+      { op: "add_frame", frame: "kitchen", model: "L" },
+      { op: "set_layout", frame: "kitchen", orientation: "portrait", layout },
+      { op: "set_frame", frame: "kitchen", options: FrameOptions.parse({ label: "Köket", wakeTimes: ["07:00"] }) },
+    ]);
+    expect(s.frames.kitchen).toMatchObject({ model: "L", label: "Köket", wakeTimes: ["07:00"], layouts: { portrait: layout } });
+    expect(() => run([{ op: "add_frame", frame: "kitchen", model: "7" }], s)).toThrow(/already/);
+    s = run([{ op: "remove_frame", frame: "kitchen" }], s);
+    expect(s.frames).toEqual({});
+    const many = Array.from({ length: MAX_FRAMES }, (_, i): Op => ({ op: "add_frame", frame: `f${i}`, model: "L" }));
+    expect(() => run([...many, { op: "add_frame", frame: "one-more", model: "L" }])).toThrow(/at most/);
   });
 });
 

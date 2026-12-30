@@ -1,6 +1,6 @@
-# Letting agents update the frame
+# Letting agents update the frames
 
-Calendar events already reach the frame: anything an assistant adds to the family calendar shows up on the board. For everything else there is an API. With it an agent can:
+Calendar events already reach the frame: anything an assistant adds to a calendar you show turns up on the board. For everything else there is an API. With it an agent can:
 
 - leave a **note**, for everyone or in one person's row ("Ring farmor", until Friday)
 - keep a **list**, such as the shopping list
@@ -20,7 +20,7 @@ echo "API_TOKEN=$(openssl rand -hex 24)" >> .dev.vars
 pnpm cf secret bulk .dev.vars
 ```
 
-Without `API_TOKEN` (at least 16 characters) the API answers 503. The token is separate from the frame's own `FRAME_PASSWORD` on purpose: the frame can only read, and an agent's token cannot be guessed from the frame's settings.
+Without `API_TOKEN` (at least 16 characters) the API answers 503. The token is separate from the frames' own `FRAME_PASSWORD` on purpose: the frame can only read, and an agent's token cannot be guessed from the frame's settings.
 
 ## Plain HTTP
 
@@ -67,7 +67,7 @@ Grok's API takes remote MCP servers as a tool. Going by [xAI's documentation](ht
   "type": "mcp",
   "server_url": "https://frame.<you>.workers.dev/mcp",
   "server_label": "frame",
-  "server_description": "The family's e-paper frame at home: notes, lists, dinner plan, countdowns.",
+  "server_description": "Our e-paper frames: notes, lists, dinner plan, countdowns.",
   "headers": { "Authorization": "Bearer <API_TOKEN>" }
 }
 ```
@@ -102,26 +102,27 @@ npx @modelcontextprotocol/inspector --cli https://frame.<you>.workers.dev/mcp \
 | `set_meals` | `meals: [{date, text}]` | Other dates are kept. An empty `text` clears a date. |
 | `set_countdown` | `title`, `date` | The same title again moves the date. |
 | `remove_countdown` | `id` | |
-| `get_layout` | `frame?`, `orientation?` | The layout in use now, or the one for the frame (`L` or `7`) and orientation you name, and the JSON Schema for writing one. |
-| `set_layout` | `layout` | Its `frame` and `orientation` say what it is for; the other layouts are left alone. Validated and test-rendered first. If anything is wrong, nothing changes and the answer says why. |
+| `get_layout` | `frame?`, `orientation?` | The layout in use now, or the one for the frame and orientation you name, and the JSON Schema for writing one. |
+| `set_layout` | `frame?`, `layout` | `frame` is the name of the frame to put it on. In the layout, `frame` is the model it is made for, and `orientation` how it stands. The other layouts are left alone. Validated and test-rendered first. If anything is wrong, nothing changes and the answer says why. |
 | `reset_layout` | `frame?`, `orientation?` | Back to the bundled layout. |
 | `refresh` | | Fetch weather and calendars again and redraw now. |
 
 Things worth telling your agent (the MCP server and `GET /api` say the same in their instructions):
 
-- **The frame is slow on purpose.** It sleeps and wakes at `WAKE_TIMES`. Every answer includes `frame.nextWake`, the moment the change becomes visible.
+- **The frame is slow on purpose.** It sleeps, and wakes at its own times. Every answer includes `frame.nextWake`, the moment the change becomes visible.
+- **Content is shared, layouts are not.** A note or a list is there for every frame, and each frame shows it if its layout has a widget for it. `frame` is a frame's name, from `get_board`. It can be left out when there is only one it could be.
 - **A layout only shows what it has a widget for.** Notes always have a place (the notes widget, or the shared row). Lists, meals and countdowns need their widget; if the layout lacks it, the answer carries a `warning` saying so. The bundled `layouts/kitchen.json` has all of them.
 - **Short texts.** Notes are cut at 80 characters, list items at 40, meals at 60. The frame is read from across a room.
 - Notes with `until`, past dinners and finished countdowns disappear by themselves.
 
 ## Limits and safety
 
-- At most 20 notes, 8 lists of 30 items, 21 days of meals, 6 countdowns.
-- Tool calls are logged by name only. Arguments (your family's notes) are never written to the logs.
+- At most 20 notes, 8 lists of 30 items, 21 days of meals, 20 countdowns.
+- Tool calls are logged by name only. Arguments (what your notes say) are never written to the logs.
 - Browsers on other sites cannot call `/mcp`: requests with a foreign `Origin` are refused.
 - A broken layout cannot take the frame down. `set_layout` refuses what it cannot draw, and a stored layout that stops validating after an upgrade falls back to the bundled one, with a line about it at the bottom of the image.
-- Anyone with the token can change what the frame shows. It cannot read the calendar through this API; `get_board` returns only what agents themselves put there, the people's names and the layout.
+- Anyone with the token can change what the frames show. It cannot read the calendars or their addresses through this API; `get_board` returns only what agents themselves put there, the people's names and the layout.
 
 ## Where it is kept
 
-In the Durable Object that runs the frame (`FrameObject`), as a single JSON document. Two calls in a row ("add milk", "add eggs") each see the other's write. Every change goes through `applyOp` in `src/state/state.ts`, which is plain code with tests. `fixtures/agent.json` is an example of the document; `pnpm render --state <file>` draws one.
+In the Durable Object that runs everything (`FrameObject`), as a single JSON document with the rest of the content. The same notes, lists, meals and occasions are in the editor under **Content**. Two calls in a row ("add milk", "add eggs") each see the other's write. Every change goes through `applyOp` in `src/state/state.ts`, which is plain code with tests. `fixtures/agent.json` is an example of the agents' part; `pnpm render --state <file>` draws one.

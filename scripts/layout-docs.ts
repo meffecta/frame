@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { parseConfig } from "../src/config";
+import { configFor } from "../src/config";
+import { emptySettings } from "../src/content";
+import { titleOf } from "../src/kit/source";
 import { COMMON_OPTIONS, type Widget } from "../src/kit/widget";
 import { fresh, widgets } from "../src/widgets/index";
 
@@ -23,7 +25,7 @@ interface Prop {
   maximum?: number;
   maxLength?: number;
   format?: string;
-  items?: { properties?: Record<string, Prop> };
+  items?: Prop;
 }
 
 function typeOf(p: Prop): string {
@@ -35,32 +37,30 @@ function typeOf(p: Prop): string {
   }
   if (p.format === "date") return 'date, like `"2026-12-24"`';
   if (p.type === "string") return p.maxLength ? `text, up to ${p.maxLength} characters` : "text";
-  if (p.items?.properties) {
-    const fields = Object.entries(p.items.properties).map(([key, field]) => `\`${key}\` (${typeOf(field)})`);
-    return `list of objects with ${fields.join(" and ")}`;
-  }
+  if (p.items) return `list of ${typeOf(p.items).replace(/^text/, "texts")}`;
   if (p.type === "boolean") return "`true` `false`";
   return p.type ?? "";
 }
 
-const nothingSet = parseConfig({ TIMEZONE: "UTC", LOCALE: "en-GB" });
-/** "set LATITUDE and LONGITUDE" with the names as code. */
-const asCode = (s: string) => s.replace(/\b[A-Z][A-Z_]{4,}\b(=[\w-]+)?/g, (name) => `\`${name}\``);
+const nothingSet = configFor(emptySettings());
 
 /** What it shows comes from here, and that takes these settings. */
 function sourcesOf(widget: Widget): string[] {
   const options = fresh(widget);
   const requests = [...Object.values(widget.needs(options)), ...Object.values(widget.uses(options))];
   const sources = requests.map(({ source }) => {
-    const settings = Object.keys(source.settings ?? {}).join(", ");
-    const setup = [source.requires?.(nothingSet), settings && `set ${settings}`].filter(Boolean).join("; ");
-    return `${source.name.en.toLowerCase()}${setup ? ` (${asCode(setup)})` : ""}`;
+    const settings = Object.entries((source.settings ?? {}) as Record<string, z.ZodType>).map(([key, schema]) =>
+      titleOf(key, schema).toLowerCase(),
+    );
+    const keys = Object.keys(source.secrets ?? {}).map((key) => `\`${key}\``);
+    const setup = [source.requires?.(nothingSet), ...[...settings, ...keys].map((name) => `set ${name}`)].filter(Boolean).join("; ");
+    return `${source.name.en.toLowerCase()}${setup ? ` (${setup})` : ""}`;
   });
   const own = widget.requires(nothingSet);
   const facts = [
     ...(sources.length > 0 ? [`Data: ${sources.join(", ")}.`] : []),
-    ...(widget.agents ? ["Data: from agents, through the API."] : []),
-    ...(own ? [`Setup: ${asCode(own)}.`] : []),
+    ...(widget.agents ? ["Data: under Content in the editor. Agents can change it too."] : []),
+    ...(own ? [`Setup: ${own}.`] : []),
   ];
   return facts.length > 0 ? [facts.join(" "), ""] : [];
 }

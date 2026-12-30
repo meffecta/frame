@@ -1,22 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { FIXTURE_CONFIG, FIXTURE_NOW } from "../fixtures/index";
+import { FIXTURE_NOW, fixtureConfig } from "../fixtures/index";
+import { parseAccess } from "../src/access";
 import { handleApi, openApi } from "../src/agent/http";
 import { handleMcp } from "../src/agent/mcp";
 import { callTool, type ToolContext, tools } from "../src/agent/tools";
-import { parseConfig } from "../src/config";
-import { MemoryStateStore } from "../src/state/state";
+import { newFrame } from "../src/frames";
+import { emptyState, MemoryStateStore } from "../src/state/state";
 import { checkBearer } from "../src/worker/auth";
 
-const config = parseConfig({ ...FIXTURE_CONFIG, API_TOKEN: "0123456789abcdef0123" });
+const config = fixtureConfig();
+const KITCHEN = { name: "kitchen", frame: "L", orientation: "portrait" } as const;
 
 function world() {
-  const state = new MemoryStateStore();
+  const state = new MemoryStateStore({ ...emptyState(), frames: { kitchen: newFrame("L") } });
   const calls = { refresh: 0, tried: [] as unknown[] };
   const ctx: ToolContext = {
     config,
     now: FIXTURE_NOW,
     state,
-    boards: async () => [{ frame: "L", orientation: "portrait" }],
+    boards: async () => [KITCHEN],
     refresh: async () => {
       calls.refresh++;
       return { changed: true, problems: [] };
@@ -39,7 +41,7 @@ describe("tools", () => {
         today: "2026-12-09",
         people: ["Alva", "Noah", "Sam", "Maja"],
         notes: [],
-        frames: [{ frame: "L", orientation: "portrait", layout: "Family", custom: false }],
+        frames: [{ frame: "kitchen", model: "OpenPaper L", orientation: "portrait", layout: "Family", custom: false }],
         nextWake: "2026-12-09T11:00:00.000Z",
       },
     });
@@ -97,7 +99,7 @@ describe("tools", () => {
     };
     expect(await callTool("set_layout", { layout: tall }, ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/too tall/) });
     expect(calls.tried).toEqual([]);
-    expect((await state.get()).layouts).toEqual({});
+    expect((await state.get()).frames.kitchen.layouts).toEqual({});
 
     const good = { name: "Mine", rows: [{ height: "fill", widgets: [{ type: "people" }] }] };
     expect(await callTool("set_layout", { layout: good }, ctx)).toMatchObject({ ok: true });
@@ -113,44 +115,79 @@ describe("tools", () => {
     // It is saved, but the frame stands the other way.
     expect(await callTool("set_layout", { layout: { name: "Wide", orientation: "landscape", rows } }, ctx)).toMatchObject({
       ok: true,
-      result: { frame: { warning: expect.stringMatching(/for the OpenPaper L in landscape\. In use now: the OpenPaper L in portrait/) } },
+      result: { frame: { warning: expect.stringMatching(/for "kitchen" in landscape\. In use now: "kitchen" in portrait/) } },
     });
     expect(await callTool("get_layout", {}, ctx)).toMatchObject({ result: { custom: false, panel: { width: 1200, height: 1600 } } });
     const wide = { result: { custom: true, layout: { name: "Wide" }, panel: { width: 1600, height: 1200 } } };
     expect(await callTool("get_layout", { orientation: "landscape" }, ctx)).toMatchObject(wide);
-    ctx.boards = async () => [{ frame: "L", orientation: "landscape" }];
+    ctx.boards = async () => [{ ...KITCHEN, orientation: "landscape" }];
     expect(await callTool("get_layout", {}, ctx)).toMatchObject(wide);
     await callTool("reset_layout", {}, ctx);
-    expect((await state.get()).layouts).toEqual({});
+    expect((await state.get()).frames.kitchen.layouts).toEqual({});
   });
 
-  it("says that a countdown is not drawn where the board counts down to a date of its own", async () => {
+  it("says that a countdown is not drawn where the board is set to another occasion", async () => {
     const { ctx } = world();
     const rows = (own: object) => ({ rows: [{ height: "fill", widgets: [{ type: "countdown", ...own }] }] });
     const add = () => callTool("set_countdown", { title: "Sportlov", date: "2027-03-01" }, ctx);
-    expect(await callTool("set_layout", { layout: rows({ date: "2026-12-24" }) }, ctx)).toMatchObject({ ok: true });
+    expect(await callTool("set_layout", { layout: rows({ occasion: "julafton" }) }, ctx)).toMatchObject({ ok: true });
     expect(await add()).toMatchObject({ result: { frame: { warning: expect.stringMatching(/not drawn/) } } });
-    expect(await callTool("set_layout", { layout: rows({}) }, ctx)).toMatchObject({ ok: true });
-    expect(await add()).not.toHaveProperty("result.frame.warning");
+    for (const own of [{}, { occasion: "sportlov" }]) {
+      expect(await callTool("set_layout", { layout: rows(own) }, ctx)).toMatchObject({ ok: true });
+      expect(await add()).not.toHaveProperty("result.frame.warning");
+    }
   });
 
-  it("keeps a layout for each frame, and looks at all that are in use before it says something is not drawn", async () => {
-    const { ctx } = world();
-    ctx.boards = async () => [
-      { frame: "7", orientation: "landscape" },
-      { frame: "L", orientation: "portrait" },
-    ];
-    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ result: { panel: { width: 1000, height: 600 } } });
-    expect(await callTool("get_layout", { frame: "L" }, ctx)).toMatchObject({
-      result: { layout: { frame: "L", orientation: "portrait" } },
+  describe("with several frames", () => {
+    const several = () => {
+      const w = world();
+      const frames = { kitchen: newFrame("L"), bedroom: { ...newFrame("L"), label: "Sovrummet" }, hall: newFrame("7") };
+      const state = new MemoryStateStore({ ...emptyState(), frames });
+      const boards = async () => [{ name: "hall", frame: "7", orientation: "landscape" } as const, KITCHEN];
+      return { ...w, state, ctx: { ...w.ctx, state, boards } };
+    };
+    const list = { rows: [{ height: "fill", widgets: [{ type: "list" }] }] };
+
+    it("asks which one is meant, and knows them by both their names", async () => {
+      const { ctx, state } = several();
+      const which = { ok: false, error: "Say which frame. Frames: kitchen, bedroom (Sovrummet), hall" };
+      expect(await callTool("get_layout", {}, ctx)).toMatchObject(which);
+      expect(await callTool("reset_layout", {}, ctx)).toMatchObject(which);
+      expect(await callTool("set_layout", { layout: list }, ctx)).toMatchObject(which);
+      expect(await callTool("get_layout", { frame: "attic" }, ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/No frame/) });
+      expect(await callTool("get_layout", { frame: "hall" }, ctx)).toMatchObject({
+        result: { frame: "hall", panel: { width: 1000, height: 600 } },
+      });
+      expect(await callTool("set_layout", { frame: "sovrummet", layout: list }, ctx)).toMatchObject({ ok: true });
+      const { frames } = await state.get();
+      expect(Object.values(frames).map((f) => Object.keys(f.layouts))).toEqual([[], ["portrait"], []]);
     });
 
-    const add = () => callTool("add_list_items", { items: ["Milk"] }, ctx);
-    expect(await add()).toMatchObject({ result: { frame: { warning: expect.stringMatching(/not drawn/) } } });
-    const layout = { frame: "7", orientation: "landscape", rows: [{ height: "fill", widgets: [{ type: "list" }] }] };
-    expect(await callTool("set_layout", { layout }, ctx)).not.toHaveProperty("result.frame.warning");
-    expect(await add()).not.toHaveProperty("result.frame.warning");
-    expect(await callTool("get_layout", { frame: "L" }, ctx)).toMatchObject({ result: { custom: false } });
+    it("puts a layout on a frame of the model it is made for, and says so when it does not fit", async () => {
+      const { ctx } = several();
+      const small = { ...list, frame: "7", orientation: "landscape" };
+      // There is only one of them, so it needs no name.
+      expect(await callTool("set_layout", { layout: small }, ctx)).toMatchObject({ ok: true });
+      expect(await callTool("get_layout", { frame: "hall" }, ctx)).toMatchObject({ result: { custom: true } });
+      expect(await callTool("set_layout", { frame: "kitchen", layout: small }, ctx)).toMatchObject({
+        ok: false,
+        error: 'The layout is for the OpenPaper 7, and "kitchen" is an OpenPaper L',
+      });
+    });
+
+    it("looks at all that are in use before it says something is not drawn", async () => {
+      const { ctx } = several();
+      const add = () => callTool("add_list_items", { items: ["Milk"] }, ctx);
+      expect(await add()).toMatchObject({ result: { frame: { warning: expect.stringMatching(/not drawn/) } } });
+      await callTool("set_layout", { layout: { ...list, frame: "7", orientation: "landscape" } }, ctx);
+      expect(await add()).not.toHaveProperty("result.frame.warning");
+    });
+  });
+
+  it("never gives agents a calendar's address", async () => {
+    const { ctx } = world();
+    for (const name of ["get_board", "get_layout"])
+      expect(JSON.stringify(await callTool(name, {}, ctx))).not.toMatch(/\.ics|fixture\.invalid/);
   });
 
   it("a layout that cannot be drawn is not stored", async () => {
@@ -158,7 +195,7 @@ describe("tools", () => {
     ctx.tryLayout = async () => ["boom"];
     const r = await callTool("set_layout", { layout: { rows: [{ height: "fill", widgets: [{ type: "people" }] }] } }, ctx);
     expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/boom/) });
-    expect((await state.get()).layouts).toEqual({});
+    expect((await state.get()).frames.kitchen.layouts).toEqual({});
   });
 });
 
@@ -305,12 +342,12 @@ describe("checkBearer", () => {
   const req = (auth?: string) => new Request("https://x/api", { headers: auth ? { Authorization: auth } : {} });
 
   it("is off until API_TOKEN is set, and a short token does not count", () => {
-    expect(checkBearer(req("Bearer x"), parseConfig({}))?.status).toBe(503);
-    expect(checkBearer(req("Bearer short"), parseConfig({ API_TOKEN: "short" }))?.status).toBe(503);
+    expect(checkBearer(req("Bearer x"), parseAccess({}))?.status).toBe(503);
+    expect(checkBearer(req("Bearer short"), parseAccess({ API_TOKEN: "short" }))?.status).toBe(503);
   });
 
   it("accepts only the token, never the frame's Basic password", () => {
-    const withBoth = parseConfig({ ...FIXTURE_CONFIG, API_TOKEN: "0123456789abcdef0123", FRAME_PASSWORD: "frame-password" });
+    const withBoth = parseAccess({ API_TOKEN: "0123456789abcdef0123", FRAME_PASSWORD: "frame-password" });
     expect(checkBearer(req(), withBoth)?.status).toBe(401);
     expect(checkBearer(req(`Basic ${btoa("frame:frame-password")}`), withBoth)?.status).toBe(401);
     expect(checkBearer(req("Bearer frame-password"), withBoth)?.status).toBe(401);

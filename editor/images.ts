@@ -4,10 +4,11 @@ import { crop, dither, type PhotoEdit, paint } from "./photo";
 /** A photo and how it is cropped and toned, for a board of a certain size. Never changed in place, so undo can go back to an earlier one. */
 export interface Photo {
   bitmap: ImageBitmap;
-  source: Blob;
+  /** The photo it is made from: the id it is kept under, or the file when it is not kept yet. */
+  source: string | Blob;
   edit: PhotoEdit;
   size: Size;
-  /** Known to the backend under this id. */
+  /** The backend has it, cropped and toned like this, under this id. */
   id?: string;
 }
 

@@ -1,6 +1,6 @@
 # frame: agent guide
 
-A Cloudflare Worker that renders a six-colour family board for the OpenPaper L (1200×1600) and OpenPaper 7 (480×800) e-paper frames (offline firmware) and serves it as a 4-bit BMP. What is drawn comes from a layout (`layout.json`, `layout-landscape.json` when the frame is on its side, `layout-7*.json` for the OpenPaper 7); people change it at `/editor`, and agents change notes, lists and the layout through `/api` and `/mcp`. TypeScript, pnpm, Biome, Vitest. Read `README.md` for what it is, `docs/architecture.md` before structural changes, `docs/extending.md` before adding or changing a widget or a source, `docs/layout.md` before touching the layout format, `docs/agents.md` before touching `src/agent/` or `src/state/`, and `docs/device.md` before touching `src/device/`.
+A Cloudflare Worker that renders a six-colour board, made for families first, for the OpenPaper L (1200×1600) and OpenPaper 7 (480×800) e-paper frames (offline firmware) and serves it as a 4-bit BMP. What is drawn comes from a layout (`layout.json`, `layout-landscape.json` when the frame is on its side, `layout-7*.json` for the OpenPaper 7); people set everything at `/editor`, and agents change notes, lists and the layouts through `/api` and `/mcp`. TypeScript, pnpm, Biome, Vitest. Read `README.md` for what it is, `docs/architecture.md` before structural changes, `docs/extending.md` before adding or changing a widget or a source, `docs/layout.md` before touching the layout format, `docs/agents.md` before touching `src/agent/` or `src/state/`, and `docs/device.md` before touching `src/device/`.
 
 ## Commands
 
@@ -11,7 +11,7 @@ pnpm render --layout layouts/kitchen.json --name kitchen   # another layout → 
 pnpm render --layout layout-landscape.json   # the frame on its side
 pnpm render --layout layout-7.json --name small   # the OpenPaper 7 → out/small.png
 pnpm render --state none    # nothing from agents: every widget's empty state (default: fixtures/agent.json)
-pnpm render --live          # real sources using .dev.vars (needs the user's settings)
+pnpm render --content frame-<date>.json   # real sources, with a file the user has exported in the editor
 pnpm schema                 # regenerate layout.schema.json + the widget reference in docs/layout.md
 pnpm check                  # typecheck (worker + node + editor) + biome + vitest — run before calling anything done
 pnpm format                 # biome --write
@@ -19,6 +19,14 @@ pnpm editor                 # build the editor page into dist/site (wrangler doe
 pnpm dev                    # wrangler dev on :8787, /__scheduled triggers the cron
 pnpm exec wrangler deploy --dry-run --outdir /tmp/x   # bundle check without deploying
 ```
+
+## Where settings go
+
+- **What opens the system is a secret of the Worker**: `FRAME_PASSWORD`, `EDITOR_PASSWORD`, `API_TOKEN`, `FRAME_NEW_PASSWORD`, and a data source's key (`secrets` in `defineSource`). They are in `.dev.vars.example`. Nothing else is.
+- **Everything else is set in the editor** and kept in the Durable Object. *Content* (`src/content.ts`, `src/state/state.ts`) is shared by all frames: people, calendars, occasions, notes, lists, meals, photos, place, language. *Frames* (`src/frames.ts`) have their own name, wake times and layouts.
+- **Data belongs to no frame and to no widget.** A widget's options are choices: which list, which occasion, whose. An option that picks from the content is marked with `FROM` (`src/kit/options.ts`), and the editor offers what there is.
+- **A frame is known by the user name it logs in with.** `frame` in a layout file is another thing: the model it is made for.
+- Keep the words neutral: people, content, frames. A frame can hang in an office. Only the widgets under *Family* are about families.
 
 ## Working on the design
 
@@ -36,7 +44,7 @@ The loop: edit → `pnpm render` → **Read `out/preview.png`** and look at it. 
 - headings that wrap
 - empty space
 
-Try other clocks with `--now` (evening, Sunday), the other layouts with `--layout`, and `--state none`. Fixture data is fictional (Alva, Noah, Sam, Maja); the user's real family names live only in their `.dev.vars`.
+Try other clocks with `--now` (evening, Sunday), the other layouts with `--layout`, and `--state none`. Fixture data is fictional (Alva, Noah, Sam, Maja); real names live only in the user's own deployment.
 
 After changing a widget's options: `pnpm schema`. Tests fail when `layout.schema.json` or the reference in `docs/layout.md` is stale, when a layout file or a docs example stops validating, and when a widget cannot draw its empty state.
 
@@ -71,15 +79,17 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
 - `/settings.json` changes the physical frame, and a mistake there can only be undone over Bluetooth:
   - Leave out whatever doesn't validate. Never send `chargerMode` (charging ordinary batteries is dangerous).
   - Both passwords must work while `FRAME_NEW_PASSWORD` is set.
+  - A new address (`downloadUrl`) is never exported, so that an old file cannot send a frame somewhere.
   - It can hold a password: `/status`, logs and `problems` (drawn on the image) name settings, never their values.
 - Rendering must be deterministic for the same data. The ETag is the BMP hash, and a changed ETag costs the frame a download and a visible refresh. Don't put a clock or "updated at" on the image. Anything that follows the time of day must use `ctx.window` (the wake window), never `ctx.now`'s minute: a test renders a minute apart and expects the same ETag.
 - **Layout pixels are not always panel pixels.** The 7 is laid out on 600×1000 and drawn at 0.8. Widgets and layouts count in layout pixels (`sizeOf`); photos, `ground.ts` areas and the BMP in panel pixels (`pixelsOf`). A widget never asks which frame it is on, only how large its box is.
-- Everything stored about a frame has a key of its own (`keysOf` in `src/pipeline.ts`), so one deployment can serve one of each. Whatever draws or refreshes goes through `framesInUse`.
+- Everything stored about a frame has a key of its own (`keysOf` in `src/pipeline.ts`), so one deployment can serve several. Whatever draws or refreshes goes through `framesInUse`.
 - No widget is known by name outside its own file, `src/widgets/index.ts` and the layout files. The schema, the docs, the editor and the tests are derived from the list.
 - Every widget draws something sensible with no data (source down, nothing configured, nothing from agents).
-- Agent state changes only through `applyOp` (`src/state/state.ts`, pure). Tools validate with zod and never throw for bad input; they return an error the agent can act on.
+- What is stored changes only through `applyOp` (`src/state/state.ts`, pure). Tools validate with zod and never throw for bad input; they return an error the agent can act on.
 - `/api` and `/mcp` take only the bearer `API_TOKEN`; the frame's Basic credentials must not open them. Log tool names, never arguments.
 - `set_layout` must validate, check the fit and test-render before storing. The editor saves through it too. A stored layout that no longer validates falls back to the bundled one.
+- The editor saves only the parts that were changed, and says what they were before. If an agent has changed one meanwhile the answer is 409, and nothing is overwritten.
 - The frame's password must not open `/editor`, and `EDITOR_PASSWORD` must not open what the frame fetches (`src/worker/auth.ts`): the firmware doesn't verify certificates, so the frame's login can be stolen.
 - `/editor` takes a Basic login, and browsers send that along with requests from other sites. So `src/index.ts` refuses anything but `GET` and `HEAD` with a foreign `Origin`.
 - Code 4 (`OPEN`) marks where the photo shows, and 7 and 8 (`VEIL`) where it shows through a box. They must be gone (`fillOpen`) before the BMP is made. The editor gets them as transparent pixels and has the photo behind.
@@ -92,9 +102,9 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
 
 ## Privacy and secrets (this repo is meant to be public)
 
-- No personal data in tracked files: names, coordinates, calendar URLs, email or met.no contact. The one exception is the project's contact address, `marcus@meffecta.com`, in the README and the site's footer. Settings come from `.dev.vars` locally and `wrangler secret bulk .dev.vars` in production; `wrangler.jsonc` has no `vars` on purpose.
+- No personal data in tracked files: names, coordinates, calendar URLs, email or met.no contact. The one exception is the project's contact address, `marcus@meffecta.com`, in the README and the site's footer. Passwords come from `.dev.vars` locally and `wrangler secret bulk .dev.vars` in production; `wrangler.jsonc` has no `vars` on purpose. The rest is in the Durable Object. An exported file (`frame-*.json`) is git-ignored.
 - `.env` holds the user's Cloudflare API token for deploys (`pnpm cf …` maps `CLOUDFLARE_API_TOKEN_AGENT`). Don't print it. `.dev.vars` and `.env` are git-ignored; don't read them.
-- Calendar URLs are bearer secrets. Never echo them in logs, `/status` (it shows only the host) or error messages.
+- Calendar URLs are bearer secrets. Never echo them in logs, `/status` or the editor's state (both show only the host), to agents or in error messages. The one way out is `GET /editor/api/export`, which the owner asks for.
 - Ask before `pnpm deploy`, `pnpm cf secret …` or anything else that changes the Cloudflare account.
 
 ## Gotchas
@@ -106,12 +116,12 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
 - **satori is pinned to 0.32.0.** Newer versions compile harfbuzz wasm at runtime, which Workers forbid (vercel/satori#931). After any satori/resvg bump, verify in `pnpm dev` with `/preview.png?fresh=1`; Node tests won't catch it. The pinned version has GHSA-wx4j-mvgx-mqwp (unescaped styles and `<svg>` elements), which doesn't reach us as long as text from outside only ever goes in as text: never in a `style`, an attribute or an SVG string.
 - Wasm and fonts (Inter, Jost and Bitter, 300–700) are static module imports in `src/worker/assets.ts` (wrangler `rules`), but read from disk in `scripts/node-assets.ts`. Keep the two in sync.
 - Calendars are written in by others (invitations, shared calendars). `src/sources/calendar.ts` limits how far ical.js may look for dates and leaves out events it can't read, one at a time. Errors must not hold an address: they are drawn on the wall.
-- ical.js registers `VTIMEZONE`s globally per isolate. That's fine for one household.
+- ical.js registers `VTIMEZONE`s globally per isolate. That's fine for one deployment.
 - BSD `sed` has no `\b`. Prefer `perl -pi` or an editor for renames. A missed rename of `escape` once fell through silently to the global `escape()`.
-- met.no blocks requests without an identifying User-Agent (`MET_USER_AGENT`), and its terms require honouring `Expires`. Don't hammer it from tests; use the fixture.
+- met.no blocks requests without an identifying User-Agent (the contact under *Place and language*), and its terms require honouring `Expires`. Don't hammer it from tests; use the fixture.
 
 ## Adding a widget, a source or an agent tool
 
-- Widget or source: `docs/extending.md`. In short: one file with `defineWidget` in `src/widgets/` and a line in `src/widgets/index.ts`; one file with `defineSource` in `src/sources/`, a fixture, and its settings in `.dev.vars.example` and `package.json`. Then `pnpm schema`.
+- Widget or source: `docs/extending.md`. In short: one file with `defineWidget` in `src/widgets/` and a line in `src/widgets/index.ts`; one file with `defineSource` in `src/sources/`, a fixture, and its key, if it has one, in `.dev.vars.example` and `package.json`. Then `pnpm schema`.
 - The code in `docs/extending.md` is quoted from `examples/departures.tsx`; a test compares them.
 - Tool: add it to `tools` in `src/agent/tools.ts` (name, description written for an agent, zod input, `run`). It then appears in `/api`, the OpenAPI document and MCP by itself. New state needs an `Op` in `applyOp`, with tests, and a row in `docs/agents.md`.

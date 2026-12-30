@@ -43,9 +43,9 @@ export interface WidgetSpec<S extends z.ZodRawShape, N, U, W> {
   needs?(options: z.output<z.ZodObject<S>>): N;
   /** Sources it can do without. */
   uses?(options: z.output<z.ZodObject<S>>): U;
-  /** What has to be set before it can show anything, said as "set LATITUDE and LONGITUDE". */
+  /** What has to be set before it can show anything, said as "set the place". */
   requires?(config: Config): string | undefined;
-  /** Agents fill it in, through the API. */
+  /** Shows what is written under Content, by hand or by agents. */
   agents?: boolean;
   /**
    * "paper" (the usual): black on white. White text, and standing on a photo, are taken care of.

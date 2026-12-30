@@ -1,0 +1,252 @@
+import type { ComponentChildren } from "preact";
+import { useId } from "preact/hooks";
+import { Color } from "../src/device/spec";
+import type { Choices, Prop, Source } from "./widgets";
+
+export function Field({ label, help, children }: { label: string; help?: string; children: (id: string) => ComponentChildren }) {
+  const id = useId();
+  return (
+    <div class="field">
+      <label for={id}>{label}</label>
+      {children(id)}
+      {help ? <p class="help">{help}</p> : null}
+    </div>
+  );
+}
+
+export function Switch({ label, help, value, onChange }: { label: string; help?: string; value: boolean; onChange(v: boolean): void }) {
+  return (
+    <div class="field">
+      <label class="switch">
+        <input type="checkbox" checked={value} onChange={(e) => onChange(e.currentTarget.checked)} />
+        <span>{label}</span>
+      </label>
+      {help ? <p class="help">{help}</p> : null}
+    </div>
+  );
+}
+
+export function Choice<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  name: nameOf = capital,
+  swatches,
+}: {
+  label: string;
+  options: readonly T[];
+  /** Undefined: none of them. */
+  value: T | undefined;
+  onChange(v: T): void;
+  name?(o: T): string;
+  swatches?: boolean;
+}) {
+  const name = useId();
+  return (
+    <fieldset class="field choice">
+      <legend>{label}</legend>
+      <div class={swatches ? "swatches" : "segments"}>
+        {options.map((o) => (
+          <label key={o} title={swatches ? nameOf(o) : undefined}>
+            <input type="radio" name={name} checked={o === value} onChange={() => onChange(o)} aria-label={nameOf(o)} />
+            {swatches ? <i class={o} /> : <span>{nameOf(o)}</span>}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function Range({
+  label,
+  help,
+  value,
+  min,
+  max,
+  step,
+  show,
+  onChange,
+}: {
+  label: string;
+  help?: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  show?: string;
+  onChange(v: number): void;
+}) {
+  return (
+    <Field label={label} help={help}>
+      {(id) => (
+        <div class="range">
+          <input
+            id={id}
+            type="range"
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            onInput={(e) => onChange(Number(e.currentTarget.value))}
+          />
+          <output for={id}>{show ?? value}</output>
+        </div>
+      )}
+    </Field>
+  );
+}
+
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const isColours = (values: string[]) => values.every((v) => v in Color);
+
+/** Some of the people, or none of them ticked for all. */
+function Several({ label, help, options, value, onChange }: PickProps & { value: string[]; onChange(v: string[]): void }) {
+  return (
+    <fieldset class="field several">
+      <legend>{label}</legend>
+      {withOwn(options, value).map((o) => (
+        <label class="switch" key={o.value}>
+          <input
+            type="checkbox"
+            checked={value.includes(o.value)}
+            onChange={(e) => onChange(e.currentTarget.checked ? [...value, o.value] : value.filter((v) => v !== o.value))}
+          />
+          <span>{o.label}</span>
+        </label>
+      ))}
+      {help ? <p class="help">{help}</p> : null}
+    </fieldset>
+  );
+}
+
+function One({ label, help, options, value, none, onChange }: PickProps & { value?: string; none?: string; onChange(v?: string): void }) {
+  return (
+    <Field label={label} help={help}>
+      {(id) => (
+        <select id={id} value={value ?? ""} onChange={(e) => onChange(e.currentTarget.value || undefined)}>
+          {none ? <option value="">{none}</option> : null}
+          {withOwn(options, value ? [value] : []).map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+}
+
+interface PickProps {
+  label: string;
+  help?: string;
+  options: Choices[Source];
+}
+/** What is chosen is always there to be seen, also when it is no longer under Content. */
+const withOwn = (options: PickProps["options"], chosen: string[]) => [
+  ...options,
+  ...chosen.filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: `${capital(v)} (not under Content)` })),
+];
+
+interface OptionProps {
+  name: string;
+  prop: Prop;
+  value: unknown;
+  onChange(v: unknown): void;
+  /** What there is under Content, for an option that picks from it. */
+  choices?: Choices;
+  /** To go and change what there is. */
+  onContent?(part: Source): void;
+}
+
+/** The right kind of field for an option, from its schema. */
+export function Option({ name, prop, value, onChange, choices, onContent }: OptionProps) {
+  const label = prop.title ?? capital(name);
+  const from = prop["x-from"];
+  if (from && choices) {
+    const common = { label, help: prop.description, options: choices[from] };
+    return (
+      <>
+        {prop.type === "array" ? (
+          <Several {...common} value={(value as string[] | undefined) ?? []} onChange={onChange} />
+        ) : (
+          <One
+            {...common}
+            value={value as string | undefined}
+            none={prop.default === undefined ? "Not chosen" : undefined}
+            onChange={onChange}
+          />
+        )}
+        {onContent ? (
+          <button type="button" class="link" onClick={() => onContent(from)}>
+            Change under Content
+          </button>
+        ) : null}
+      </>
+    );
+  }
+  if (prop.type === "boolean") return <Switch label={label} help={prop.description} value={value === true} onChange={onChange} />;
+  if (prop.enum)
+    return <Choice label={label} options={prop.enum} value={String(value)} onChange={onChange} swatches={isColours(prop.enum)} />;
+  if (prop.anyOf) {
+    return (
+      <Field label={label} help={prop.description}>
+        {(id) => (
+          <select id={id} value={String(value)} onChange={(e) => onChange(Number(e.currentTarget.value))}>
+            {prop.anyOf!.map((o) => (
+              <option key={o.const} value={o.const}>
+                {o.const}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+    );
+  }
+  if (prop.type === "integer") {
+    return (
+      <Range
+        label={label}
+        help={prop.description}
+        value={Number(value)}
+        min={prop.minimum!}
+        max={prop.maximum!}
+        step={1}
+        onChange={onChange}
+      />
+    );
+  }
+  if (prop.format === "date") {
+    return (
+      <Field label={label} help={prop.description}>
+        {(id) => (
+          <input
+            id={id}
+            type="date"
+            max="9999-12-31"
+            value={String(value ?? "")}
+            onInput={(e) => onChange(e.currentTarget.value || undefined)}
+          />
+        )}
+      </Field>
+    );
+  }
+  return (
+    <Field label={label} help={prop.description}>
+      {(id) => (
+        <input
+          id={id}
+          type="text"
+          value={String(value ?? "")}
+          maxLength={prop.maxLength}
+          onInput={(e) => {
+            const text = e.currentTarget.value;
+            const ok = text ? !prop.pattern || new RegExp(prop.pattern).test(text) : prop.default === undefined && !prop.minLength;
+            e.currentTarget.setAttribute("aria-invalid", String(!ok));
+            if (ok) onChange(text || undefined);
+          }}
+        />
+      )}
+    </Field>
+  );
+}

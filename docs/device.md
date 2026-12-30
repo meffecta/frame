@@ -120,11 +120,11 @@ In the offline firmware web UI:
 - WiFi: your network.
 - Download URL: `https://<worker>.<subdomain>.workers.dev/frame.bmp` (keep it ≤ 128 chars)
 - Settings JSON URL: `https://<worker>.<subdomain>.workers.dev/settings.json`, on the same host as the image
-- HTTP user / password: `FRAME_USER` / `FRAME_PASSWORD`
+- HTTP user: which frame it is, such as `kitchen`. HTTP password: `FRAME_PASSWORD`
 - Timeout: anything. The server's `X-OpenPaper-Sleep-Seconds` overrides it after the first fetch.
 
 ## Which frame gets what
 
-`X-OpenPaper-Display` says which frame is asking, and the answer is an image for that one. A request without it is taken to come from an L. Both can use the same address and the same login, and the settings file is the same for both.
+`X-OpenPaper-Display` says which frame is asking, and the answer is an image for that one. A request without it is taken to come from an L. Which one of several it is, the user name of its login says. All use the same addresses and the same password, and each gets its own image, wake times and settings file. An L and a 7 with the same user name are still told apart: the second to call is given a name of its own, such as `kitchen-7`.
 
 A frame that has not asked for anything in 30 days is not drawn for any more. When it comes back, it first gets the image it had, and the new one at the wake after that.

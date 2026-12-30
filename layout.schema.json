@@ -315,6 +315,19 @@
                       "type": "string",
                       "const": "people"
                     },
+                    "who": {
+                      "default": [],
+                      "description": "Only the days of these people. Empty: of everyone.",
+                      "title": "Who",
+                      "x-from": "people",
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 30
+                      }
+                    },
                     "compact": {
                       "default": false,
                       "description": "A plain list for each day, with only those who have something to do. A narrow box always gets it.",
@@ -342,7 +355,7 @@
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are in bold."
+                  "description": "One row per person with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are in bold."
                 },
                 {
                   "type": "object",
@@ -350,6 +363,19 @@
                     "type": {
                       "type": "string",
                       "const": "upcoming"
+                    },
+                    "who": {
+                      "default": [],
+                      "description": "Only what is coming up of these people. Empty: of everyone.",
+                      "title": "Who",
+                      "x-from": "people",
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 30
+                      }
                     },
                     "title": {
                       "description": "Heading. Defaults to 'Kommande' / 'Coming up'.",
@@ -440,6 +466,7 @@
                       "default": "shopping",
                       "description": "Which list to show.",
                       "title": "Which list",
+                      "x-from": "lists",
                       "type": "string",
                       "pattern": "^[a-z0-9-]{1,32}$"
                     },
@@ -470,7 +497,7 @@
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "A named list kept by agents through the API, for example the shopping list."
+                  "description": "One of the lists under Content, for example the shopping list."
                 },
                 {
                   "type": "object",
@@ -522,22 +549,16 @@
                       "type": "string",
                       "const": "countdown"
                     },
-                    "title": {
-                      "description": "What happens that day. Without it, the date is written out.",
+                    "occasion": {
+                      "description": "Which one. Without it: the nearest.",
                       "title": "Occasion",
+                      "x-from": "countdowns",
                       "type": "string",
-                      "maxLength": 40
-                    },
-                    "date": {
-                      "description": "The day to count down to.",
-                      "title": "Date",
-                      "type": "string",
-                      "format": "date",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      "pattern": "^[a-z0-9-]{1,40}$"
                     },
                     "max": {
                       "default": 1,
-                      "description": "How many of those set through the API, when no date is chosen: the nearest one large, the rest as lines under it.",
+                      "description": "How many, when none is chosen: the nearest one large, the rest as lines under it.",
                       "title": "At most",
                       "type": "integer",
                       "minimum": 1,
@@ -564,7 +585,7 @@
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "Days left to a date you choose. Without a date: to the next occasions set through the API."
+                  "description": "Days left to an occasion under Content: one you choose, or the nearest."
                 },
                 {
                   "type": "object",
@@ -573,32 +594,17 @@
                       "type": "string",
                       "const": "birthdays"
                     },
-                    "birthdays": {
+                    "who": {
                       "default": [],
-                      "description": "Everyone's name and date of birth, in any order.",
-                      "title": "Birthdays",
+                      "description": "Only the birthdays of these people. Empty: of everyone.",
+                      "title": "Who",
+                      "x-from": "people",
                       "maxItems": 40,
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 30,
-                            "description": "Whose birthday it is.",
-                            "title": "Name"
-                          },
-                          "date": {
-                            "type": "string",
-                            "format": "date",
-                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
-                            "description": "The day they were born.",
-                            "title": "Born"
-                          }
-                        },
-                        "required": ["name", "date"],
-                        "additionalProperties": false
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 30
                       }
                     },
                     "age": {
@@ -628,7 +634,7 @@
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "Days left to the next birthday in the family. On the day it congratulates."
+                  "description": "Days left to the next birthday among the people under Content. On the day it congratulates."
                 },
                 {
                   "type": "object",
@@ -664,7 +670,7 @@
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "Today's electricity spot price per hour, with the cheapest hours in green. Needs ELECTRICITY_AREA."
+                  "description": "Today's electricity spot price per hour, with the cheapest hours in green. Swedish price areas."
                 },
                 {
                   "type": "object",
@@ -701,7 +707,7 @@
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "A quote and who said it, a new one every day, as large as the box allows. Follows LOCALE: German, Swedish (mostly proverbs), or else English."
+                  "description": "A quote and who said it, a new one every day, as large as the box allows. Follows the language of the board: German, Swedish (mostly proverbs), or else English."
                 },
                 {
                   "type": "object",

@@ -6,7 +6,7 @@ export const electricity = defineWidget({
   type: "electricity",
   name: "Electricity price",
   group: "Home",
-  description: "Today's electricity spot price per hour, with the cheapest hours in green. Needs ELECTRICITY_AREA.",
+  description: "Today's electricity spot price per hour, with the cheapest hours in green. Swedish price areas.",
   options: { title: heading("'Elpris' / 'Electricity'") },
   needs: () => ({ prices: spotPrices() }),
   row: { height: 160 },

@@ -1,6 +1,6 @@
 # The layout file
 
-What the frame shows, and where, is decided by a layout: one JSON file. There are three ways to change it:
+What a frame shows, and where, is decided by a layout: one JSON file. What is in the calendars, lists and so on is not in it; that is content, which all frames share. There are three ways to change it:
 
 - **In the browser**, at `/editor` on your Worker. No deploy, and nothing below is needed. **Copy as a file** gives you the JSON.
 - **In the repo**: [`layout.json`](../layout.json) for the frame standing upright and [`layout-landscape.json`](../layout-landscape.json) for the frame on its side. For the OpenPaper 7: [`layout-7.json`](../layout-7.json) and [`layout-7-landscape.json`](../layout-7-landscape.json). Look at the result with `pnpm render`, and deploy.
@@ -53,7 +53,7 @@ A layout is a stack of **rows**, top to bottom. Each row holds one or more **wid
 | field | values | default | |
 |---|---|---|---|
 | `name` | text | | A label for people. Not drawn. |
-| `frame` | `"L"` `"7"` | `"L"` | Which frame it is for: the OpenPaper L or the OpenPaper 7. |
+| `frame` | `"L"` `"7"` | `"L"` | Which model it is made for: the OpenPaper L or the OpenPaper 7. |
 | `orientation` | `"portrait"` `"landscape"` | `"portrait"` | Which way up the frame stands when this layout is shown. |
 | `background` | the id of a photo | | Set by the editor. See [A photo behind it](#a-photo-behind-it). |
 | `boxes` | 0–100 | `100` | On a photo: how much of it the boxes behind the widgets hide, in percent. `0` is no boxes. |
@@ -78,7 +78,7 @@ The heights must add up: margins + gaps + fixed rows may not exceed the height o
 
 ### Which frame, and upright or on its side
 
-The frame says which one it is and how it stands each time it fetches its image, and is given the layout for that. The four are separate: changing one leaves the others as they were. When the frame has been turned, the new image is there the next time it wakes, or right away if you press its button twice. With `AUTO_ROTATION=false` it always gets the upright one.
+The frame says which one it is and how it stands each time it fetches its image, and is given the layout for that. Each frame has two layouts of its own, and changing one leaves the others as they were. The files in the repo are what a frame starts with. When the frame has been turned, the new image is there the next time it wakes, or right away if you press its button twice. With turning switched off in the frame's settings it always gets the upright one.
 
 ![layout-landscape.json](layout-landscape.png)
 
@@ -99,7 +99,7 @@ Every widget that is text on paper has two more options, so they are not repeate
 
 Choose the photo in the editor. The browser crops it and turns it into dots of the panel's six colours, and only then is it sent to your Worker, together with a smaller copy of the photo so that you can change the crop later. Nothing is sent anywhere else.
 
-The photo shows in the margins, between the boxes, behind widgets with `"box": false`, and wherever there is a `space` widget. With `boxes` under 100 it shows through the boxes too; in the editor that is **Behind the text**. The panel has no see-through paper, so photo and paper are blended and made into dots, and the text keeps a thin outline. A photo belongs to one frame and one way up, since it is cropped for that. The Worker keeps the photos in use and a few more, and `background` is the id of one of them, so a layout with a photo cannot be moved to another deployment.
+The photo shows in the margins, between the boxes, behind widgets with `"box": false`, and wherever there is a `space` widget. With `boxes` under 100 it shows through the boxes too; in the editor that is **Behind the text**. The panel has no see-through paper, so photo and paper are blended and made into dots, and the text keeps a thin outline. A photo can be used on any frame, and is cropped for each. `background` is the id of a photo cropped for one model and one way up, so a layout with a photo cannot be moved to another deployment.
 
 ## Trying a layout
 
@@ -110,7 +110,7 @@ pnpm render --layout layout-landscape.json    # the frame on its side
 pnpm render --layout layout-7.json           # the OpenPaper 7
 pnpm render --now 2026-12-09T19:30:00Z       # another time of day
 pnpm render --state none                     # nothing from agents: every widget's empty state
-pnpm render --live                           # your own calendars and weather, from .dev.vars
+pnpm render --content frame-2026-12-09.json  # your own calendars and weather, from a file exported in the editor
 ```
 
 Editors that understand JSON Schema (VS Code does) complete widget names and options as you type, because of the `$schema` line.
@@ -125,7 +125,7 @@ To use one of the example layouts, choose it in the editor. Or copy it over `lay
 
 Weekday and date, week number and name day. Red on Sundays and public holidays, as in a Swedish almanac.
 
-Data: almanac (only with `LOCALE=sv-SE`).
+Data: almanac (only when the language is Swedish).
 
 | option | values | default | |
 |---|---|---|---|
@@ -135,7 +135,7 @@ Data: almanac (only with `LOCALE=sv-SE`).
 
 Current weather in type. In a box under 320 pixels high: the temperature large and the rain summary under it, to stand next to the date. In a higher one also an icon, today's high and low, and wind.
 
-Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
+Data: weather (set the place; set contact for the weather service).
 
 | option | values | default | |
 |---|---|---|---|
@@ -145,7 +145,7 @@ Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
 
 The next 12 hours as a thin line, blue while the sun is up and black while it is down, with a temperature every two hours, or three where it is narrow. Best as a full-width row with bleed.
 
-Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
+Data: weather (set the place; set contact for the weather service).
 
 No options.
 
@@ -153,7 +153,7 @@ No options.
 
 The next 12 hours as a band, blue while the sun is up and black while it is down: temperature every two hours and a bar for each hour with rain or snow. Best as a full-width row with bleed.
 
-Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
+Data: weather (set the place; set contact for the weather service).
 
 | option | values | default | |
 |---|---|---|---|
@@ -163,7 +163,7 @@ Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
 
 The coming days: weekday, icon, high and low.
 
-Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`), almanac (only with `LOCALE=sv-SE`).
+Data: weather (set the place; set contact for the weather service), almanac (only when the language is Swedish).
 
 | option | values | default | |
 |---|---|---|---|
@@ -173,7 +173,7 @@ Data: weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`), almanac (o
 
 Sunrise, sunset and hours of daylight, with the change since yesterday.
 
-Setup: set `LATITUDE` and `LONGITUDE`.
+Setup: set the place.
 
 | option | values | default | |
 |---|---|---|---|
@@ -181,22 +181,24 @@ Setup: set `LATITUDE` and `LONGITUDE`.
 
 ### `people`
 
-One row per family member with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are in bold.
+One row per person with today and tomorrow side by side. Reminders (all-day events, titles starting with '!', notes for a person) are in bold.
 
-Data: calendar (set `CALENDARS`), weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`). Setup: set `PEOPLE` or `CALENDARS`.
+Data: calendar (add a calendar), weather (set the place; set contact for the weather service). Setup: add people or a calendar.
 
 | option | values | default | |
 |---|---|---|---|
+| `who` | list of texts, up to 30 characters | `[]` | Only the days of these people. Empty: of everyone. |
 | `compact` | `true` `false` | `false` | A plain list for each day, with only those who have something to do. A narrow box always gets it. |
 
 ### `upcoming`
 
 The days after tomorrow, one line each.
 
-Data: calendar (set `CALENDARS`), almanac (only with `LOCALE=sv-SE`), weather (set `LATITUDE` and `LONGITUDE`; set `MET_USER_AGENT`).
+Data: calendar (add a calendar), almanac (only when the language is Swedish), weather (set the place; set contact for the weather service).
 
 | option | values | default | |
 |---|---|---|---|
+| `who` | list of texts, up to 30 characters | `[]` | Only what is coming up of these people. Empty: of everyone. |
 | `title` | text, up to 40 characters |  | Heading. Defaults to 'Kommande' / 'Coming up'. |
 | `weather` | `true` `false` | `true` | Show each day's forecast next to the date. |
 
@@ -204,7 +206,7 @@ Data: calendar (set `CALENDARS`), almanac (only with `LOCALE=sv-SE`), weather (s
 
 Notes for everyone, set by agents through the API (notes for one person appear in that person's row instead).
 
-Data: from agents, through the API.
+Data: under Content in the editor. Agents can change it too.
 
 | option | values | default | |
 |---|---|---|---|
@@ -213,9 +215,9 @@ Data: from agents, through the API.
 
 ### `list`
 
-A named list kept by agents through the API, for example the shopping list.
+One of the lists under Content, for example the shopping list.
 
-Data: from agents, through the API.
+Data: under Content in the editor. Agents can change it too.
 
 | option | values | default | |
 |---|---|---|---|
@@ -226,7 +228,7 @@ Data: from agents, through the API.
 
 The dinner plan for the coming days, set by agents through the API.
 
-Data: from agents, through the API.
+Data: under Content in the editor. Agents can change it too.
 
 | option | values | default | |
 |---|---|---|---|
@@ -235,28 +237,29 @@ Data: from agents, through the API.
 
 ### `countdown`
 
-Days left to a date you choose. Without a date: to the next occasions set through the API.
+Days left to an occasion under Content: one you choose, or the nearest.
+
+Data: under Content in the editor. Agents can change it too.
 
 | option | values | default | |
 |---|---|---|---|
-| `title` | text, up to 40 characters |  | What happens that day. Without it, the date is written out. |
-| `date` | date, like `"2026-12-24"` |  | The day to count down to. |
-| `max` | number, 1–4 | `1` | How many of those set through the API, when no date is chosen: the nearest one large, the rest as lines under it. |
+| `occasion` | text |  | Which one. Without it: the nearest. |
+| `max` | number, 1–4 | `1` | How many, when none is chosen: the nearest one large, the rest as lines under it. |
 
 ### `birthdays`
 
-Days left to the next birthday in the family. On the day it congratulates.
+Days left to the next birthday among the people under Content. On the day it congratulates.
 
 | option | values | default | |
 |---|---|---|---|
-| `birthdays` | list of objects with `name` (text, up to 30 characters) and `date` (date, like `"2026-12-24"`) | `[]` | Everyone's name and date of birth, in any order. |
+| `who` | list of texts, up to 30 characters | `[]` | Only the birthdays of these people. Empty: of everyone. |
 | `age` | `true` `false` | `true` | Say how old they turn. |
 
 ### `electricity`
 
-Today's electricity spot price per hour, with the cheapest hours in green. Needs ELECTRICITY_AREA.
+Today's electricity spot price per hour, with the cheapest hours in green. Swedish price areas.
 
-Data: electricity (set `ELECTRICITY_AREA`).
+Data: electricity (set electricity area).
 
 | option | values | default | |
 |---|---|---|---|
@@ -264,7 +267,7 @@ Data: electricity (set `ELECTRICITY_AREA`).
 
 ### `quote`
 
-A quote and who said it, a new one every day, as large as the box allows. Follows LOCALE: German, Swedish (mostly proverbs), or else English.
+A quote and who said it, a new one every day, as large as the box allows. Follows the language of the board: German, Swedish (mostly proverbs), or else English.
 
 Data: quote of the day.
 

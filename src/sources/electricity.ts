@@ -27,15 +27,11 @@ export const electricity = defineSource({
   id: "electricity",
   name: { en: "Electricity", sv: "Elpris", nb: "Strømpris", de: "Strompreis" },
   settings: {
-    ELECTRICITY_AREA: z
-      .string()
-      .toUpperCase()
-      .pipe(z.enum(["SE1", "SE2", "SE3", "SE4"]))
-      .describe("Swedish bidding zone: `SE1`, `SE2`, `SE3` or `SE4`."),
+    area: z.enum(["SE1", "SE2", "SE3", "SE4"]).describe("Swedish bidding zone, from north to south.").meta({ title: "Electricity area" }),
   },
   quiet: true,
   load: ({ config, today, settings, fetch, remember }): Promise<ElectricityData> => {
-    const area = settings.ELECTRICITY_AREA;
+    const area = settings.area;
     return remember(`${area}:${today}`, 3 * 86_400, async () => {
       const [y, m, d] = today.split("-");
       const res = await fetch(`${BASE}/${y}/${m}-${d}_${area}.json`, { headers: { Accept: "application/json" } });

@@ -1,28 +1,28 @@
-import { capitalize, defineWidget, Empty, Line, T, tight, z } from "../kit";
+import { capitalize, defineWidget, Empty, FROM, Line, T, tight, z } from "../kit";
 
-/** Days left to an occasion, as one large number: the one in its options, or else the next ones that agents have set. */
+/** Days left to an occasion, as one large number: the one it is set to, or else the nearest. */
 export const countdown = defineWidget({
   type: "countdown",
   name: "Countdown",
   group: "Family",
-  description: "Days left to a date you choose. Without a date: to the next occasions set through the API.",
+  description: "Days left to an occasion under Content: one you choose, or the nearest.",
   options: {
-    title: z
+    occasion: z
       .string()
-      .max(40)
+      .regex(/^[a-z0-9-]{1,40}$/)
       .optional()
-      .describe("What happens that day. Without it, the date is written out.")
-      .meta({ title: "Occasion" }),
-    date: z.iso.date().optional().describe("The day to count down to.").meta({ title: "Date" }),
+      .describe("Which one. Without it: the nearest.")
+      .meta({ title: "Occasion", [FROM]: "countdowns" }),
     max: z
       .number()
       .int()
       .min(1)
       .max(4)
       .default(1)
-      .describe("How many of those set through the API, when no date is chosen: the nearest one large, the rest as lines under it.")
+      .describe("How many, when none is chosen: the nearest one large, the rest as lines under it.")
       .meta({ title: "At most" }),
   },
+  agents: true,
   row: { height: 190 },
   words: {
     en: { until: (days: number) => (days === 1 ? "day until" : "days until"), none: "Nothing to count down to" },
@@ -33,11 +33,8 @@ export const countdown = defineWidget({
   render({ options, rect, ctx, t }) {
     const { today, config } = ctx;
     const days = (date: string) => Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
-    const written = (date: string) =>
-      new Intl.DateTimeFormat(config.locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(Date.parse(date));
-    const { date } = options;
-    const own = date ? [{ title: options.title?.trim() || written(date), date }] : undefined;
-    const list = own ? own.filter((c) => c.date >= today) : ctx.state.countdowns.slice(0, options.max);
+    const { occasion, max } = options;
+    const list = occasion ? ctx.state.countdowns.filter((c) => c.id === occasion) : ctx.state.countdowns.slice(0, max);
     if (list.length === 0) return <Empty text={t.none} />;
     const [first, ...rest] = list;
     const rel = new Intl.RelativeTimeFormat(config.locale, { numeric: "auto" });

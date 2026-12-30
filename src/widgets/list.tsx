@@ -1,18 +1,18 @@
-import { Color, capitalize, defineWidget, Empty, HEAD_H, heading, Label, LINE_H, Line, T, z } from "../kit";
+import { Color, capitalize, defineWidget, Empty, FROM, HEAD_H, heading, Label, LINE_H, Line, T, z } from "../kit";
 
 /** A named list, in one or two columns of tick boxes. */
 export const list = defineWidget({
   type: "list",
   name: "List",
   group: "Family",
-  description: "A named list kept by agents through the API, for example the shopping list.",
+  description: "One of the lists under Content, for example the shopping list.",
   options: {
     list: z
       .string()
       .regex(/^[a-z0-9-]{1,32}$/)
       .default("shopping")
       .describe("Which list to show.")
-      .meta({ title: "Which list" }),
+      .meta({ title: "Which list", [FROM]: "lists" }),
     title: heading("the list's own title"),
   },
   agents: true,

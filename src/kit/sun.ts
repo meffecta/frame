@@ -2,7 +2,7 @@ import { type SunDay, sunDay } from "../astro";
 import type { RenderContext } from "../render/context";
 import { addDays, startOfLocalDay } from "../time";
 
-/** Sunrise, sunset and daylight today and tomorrow. Undefined when the household has not said where it lives. */
+/** Sunrise, sunset and daylight today and tomorrow. Undefined until the place is set. */
 export function sunTimes({ config, today }: RenderContext): { day: SunDay; tomorrow: SunDay; changeMinutes: number } | undefined {
   if (!config.location) return undefined;
   const { lat, lon } = config.location;

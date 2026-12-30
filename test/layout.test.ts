@@ -1,9 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
+import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
 import { withWidgetReference } from "../scripts/layout-docs";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { parseConfig } from "../src/config";
 import { Code, pixelsOf } from "../src/device/spec";
 import { DEFAULT_LAYOUTS, resolveLayout } from "../src/layout/default";
 import { place } from "../src/layout/engine";
@@ -13,7 +12,7 @@ import { type BoardState, emptyState, MemoryStateStore } from "../src/state/stat
 import { MemoryStore } from "../src/store";
 
 const assets = loadNodeAssets();
-const config = parseConfig(FIXTURE_CONFIG);
+const config = fixtureConfig();
 const agent: BoardState = { ...emptyState(), ...JSON.parse(readFileSync("fixtures/agent.json", "utf8")) };
 const files = [
   ...readdirSync(".").filter((f) => /^layout(-7)?(-landscape)?\.json$/.test(f)),

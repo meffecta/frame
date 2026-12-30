@@ -44,52 +44,13 @@
   "cloudflare": {
     "bindings": {
       "FRAME_PASSWORD": {
-        "description": "**Required.** The password your frame uses. At least 12 characters. Make up a long random one, e.g. `openssl rand -base64 18`."
+        "description": "**Required.** The password your frames use. At least 12 characters. Make up a long random one, e.g. `openssl rand -base64 18`."
       },
       "EDITOR_PASSWORD": {
-        "description": "Opens the editor, where you arrange the board. At least 12 characters, and not the same as `FRAME_PASSWORD`. Without it the editor is off."
-      },
-      "FRAME_USER": {
-        "description": "The user name that goes with both passwords."
-      },
-      "TIMEZONE": {
-        "description": "IANA time zone, e.g. `Europe/Stockholm`."
-      },
-      "LOCALE": {
-        "description": "Language of the image, e.g. `sv-SE`, `en-GB`, `de-DE`."
-      },
-      "LATITUDE": {
-        "description": "For the weather, e.g. `59.3293`. Right-click a spot in Google Maps to copy it."
-      },
-      "LONGITUDE": {
-        "description": "For the weather, e.g. `18.0686`."
-      },
-      "LOCATION_NAME": {
-        "description": "Optional name of the place."
-      },
-      "MET_USER_AGENT": {
-        "description": "For the weather. [MET Norway](https://api.met.no/doc/TermsOfService) requires your contact info, e.g. `my-frame/1.0 you@example.com`."
-      },
-      "WAKE_TIMES": {
-        "description": "When the frame fetches a new image, local time."
-      },
-      "PEOPLE": {
-        "description": "One row each on the board: `Name|colour`, separated by `;`. Colours: blue, red, green, yellow, black."
-      },
-      "CALENDARS": {
-        "description": "`Name|colour|https://…ics`, separated by `;`. In Google Calendar, use the **Secret address in iCal format**."
-      },
-      "CALENDAR_DAYS": {
-        "description": "How many days ahead to read."
+        "description": "Opens the editor, where everything else is set: people, calendars, place, language and what each frame shows. At least 12 characters, and not the same as `FRAME_PASSWORD`. Without it the editor is off."
       },
       "API_TOKEN": {
         "description": "Optional. Lets AI agents write on the board, see [docs/agents.md](https://github.com/meffecta/frame/blob/main/docs/agents.md). At least 16 characters, e.g. `openssl rand -hex 24`."
-      },
-      "ELECTRICITY_AREA": {
-        "description": "Optional, Sweden: `SE1`–`SE4`, for the electricity price widget."
-      },
-      "LOW_BATTERY_MV": {
-        "description": "Warn on the image below this battery voltage."
       }
     }
   }

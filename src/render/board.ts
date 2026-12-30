@@ -1,4 +1,5 @@
 import type { Config } from "../config";
+import { among } from "../kit/options";
 import { assign, EVERYONE, type Lane, lanesFor } from "../people";
 import { type AgendaItem, buildAgenda, type CalendarData, type CalendarEvent } from "../sources/calendar";
 import type { Note } from "../state/state";
@@ -6,7 +7,7 @@ import { addDays, localDateKey } from "../time";
 import type { RenderContext } from "./context";
 
 /**
- * Calendar data shaped for the family board: one row per person with today
+ * Calendar data shaped for the board: one row per person with today
  * and tomorrow side by side, then a compact list of the days after.
  */
 
@@ -26,6 +27,8 @@ export interface BoardLane {
 
 export interface UpcomingItem extends BoardItem {
   lane: Lane;
+  /** Ids of the rows of those it is for. */
+  lanes: string[];
 }
 
 export interface UpcomingDay {
@@ -63,8 +66,8 @@ export function notesForAll(ctx: RenderContext): Note[] {
   return sortNotes(ctx).general;
 }
 
-/** The family's days, with notes from agents put in. */
-export function familyBoard(ctx: RenderContext, calendar?: CalendarData): Board {
+/** Everyone's days with the notes put in, or those of the ones chosen. What is for everyone is for them too. */
+export function boardOf(ctx: RenderContext, calendar?: CalendarData, who: string[] = []): Board {
   const board = buildBoard(calendar?.events ?? [], ctx.config, ctx.now, ctx.t.everyone);
   const { personal, shared } = sortNotes(ctx);
   const item = (note: Note): BoardItem => ({ title: note.text, reminder: true, continued: false });
@@ -78,7 +81,13 @@ export function familyBoard(ctx: RenderContext, calendar?: CalendarData): Board 
   };
   for (const { lane, note } of personal) rowOf(lane).today.unshift(item(note));
   if (shared.length > 0) rowOf({ id: EVERYONE, name: ctx.t.everyone, color: "black" }).today.unshift(...shared.map(item));
-  return board;
+  if (who.length === 0) return board;
+  const chosen = (id: string) => id === EVERYONE || among(who, id);
+  return {
+    ...board,
+    lanes: board.lanes.filter((l) => chosen(l.lane.id)),
+    upcoming: board.upcoming.map((d) => ({ ...d, items: d.items.filter((i) => i.lanes.some(chosen)) })).filter((d) => d.items.length > 0),
+  };
 }
 
 export function buildBoard(events: CalendarEvent[], config: Config, now: Date, everyoneLabel: string): Board {
@@ -116,7 +125,7 @@ export function buildBoard(events: CalendarEvent[], config: Config, now: Date, e
       ).flatMap((x) => {
         // On the overview, an event shared by several people is listed once.
         const lane = x.a.lanes.length === 1 ? lanes.find((l) => l.id === x.a.lanes[0])! : lanes.find((l) => l.id === EVERYONE)!;
-        return [{ ...boardItem(x.item, x.a.title, x.a.reminder), lane }];
+        return [{ ...boardItem(x.item, x.a.title, x.a.reminder), lane, lanes: x.a.lanes }];
       }),
     }))
     .filter((d) => d.items.length > 0);

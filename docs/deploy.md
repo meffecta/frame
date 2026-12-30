@@ -1,6 +1,6 @@
 # Deploying to Cloudflare
 
-You end up with a URL like `https://frame.<you>.workers.dev/frame.bmp` that your frame fetches a few times a day. Cloudflare's Free plan is enough.
+You end up with a URL like `https://frame.<you>.workers.dev/frame.bmp` that your frames fetch a few times a day. Cloudflare's Free plan is enough.
 
 ## With the button
 
@@ -8,8 +8,8 @@ You end up with a URL like `https://frame.<you>.workers.dev/frame.bmp` that your
 
 1. Sign in to Cloudflare, or [sign up](https://dash.cloudflare.com/sign-up).
 2. Connect GitHub or GitLab. You get your own copy of this repo, and every push to it deploys.
-3. Fill in the settings. The table in [step 3 below](#3-your-settings) explains the ones that matter. Only `FRAME_PASSWORD` is required, and the rest can be changed later under **Workers & Pages → frame → Settings → Variables and Secrets**.
-4. Deploy, then continue at [step 5](#5-check-its-running).
+3. Fill in the passwords. The table in [step 3 below](#3-your-passwords) explains them. They can be changed later under **Workers & Pages → frame → Settings → Variables and Secrets**.
+4. Deploy, then continue at [step 5](#5-fill-it-in).
 
 The rest of this page is the same thing from your computer.
 
@@ -44,61 +44,54 @@ Either log in interactively with `pnpm cf login` (it opens a browser) and skip t
    pnpm cf whoami
    ```
 
-## 3. Your settings
+## 3. Your passwords
 
 ```sh
 cp .dev.vars.example .dev.vars
 ```
 
-Fill in `.dev.vars`. Every setting is explained in the file. The minimum is:
+Only what opens the system is set here. Everything else is set in the editor, once it is running.
 
-| setting | example |
+| secret | |
 |---|---|
-| `TIMEZONE` | `Europe/Stockholm` |
-| `LOCALE` | `sv-SE` |
-| `LATITUDE`, `LONGITUDE` | `59.3293`, `18.0686` (right-click a spot in Google Maps to copy them) |
-| `MET_USER_AGENT` | `familyframe/1.0 you@example.com`. met.no requires contact info |
-| `CALENDARS` | `Familj\|black\|https://calendar.google.com/calendar/ical/…/basic.ics` |
-| `PEOPLE` | `Alva\|red; Noah\|blue; Sam\|green; Maja\|yellow` |
-| `FRAME_PASSWORD` | a long random string, at least 12 characters: `openssl rand -base64 18` |
+| `FRAME_PASSWORD` | what the frames log in with: a long random string, at least 12 characters. `openssl rand -base64 18` |
 | `EDITOR_PASSWORD` | another long random string, to open the editor with |
-
-Optional: `API_TOKEN` (`openssl rand -hex 24`) lets your assistant bots update the frame, see [agents.md](agents.md). `ELECTRICITY_AREA` (`SE1`–`SE4`) feeds the electricity widget.
-
-**Google Calendar URL.** Open Google Calendar → ⚙ Settings → click the calendar under *Settings for my calendars* → *Integrate calendar* → copy **Secret address in iCal format**.
-
-- That address works without making the calendar public. Treat it like a password.
-- The *Public address* only works once the calendar is shared publicly with all event details. Otherwise Google returns 404.
-
-Check the result before deploying:
-
-```sh
-pnpm render --live      # writes out/preview.png. Open it.
-```
-
-The footer lists anything that's missing or failing.
+| `API_TOKEN` | optional: lets your assistant bots update the frames, see [agents.md](agents.md). `openssl rand -hex 24` |
 
 ## 4. Deploy
 
 ```sh
 pnpm deploy                      # uploads the Worker, creates the Durable Object, starts the cron
-pnpm cf secret bulk .dev.vars    # uploads your settings as encrypted secrets
+pnpm cf secret bulk .dev.vars    # uploads your passwords as encrypted secrets
 ```
 
 - `pnpm deploy` prints your URL, e.g. `https://frame.<you>.workers.dev`.
 - Changing secrets doesn't need a redeploy. Run `pnpm cf secret bulk .dev.vars` again after editing `.dev.vars`.
 
-## 5. Check it's running
+## 5. Fill it in
 
-Use your `FRAME_USER` (default `frame`) and `FRAME_PASSWORD`:
+Open `https://frame.<you>.workers.dev/editor` and log in with your `EDITOR_PASSWORD`. Any user name will do. Under **Content**:
+
+- **Place and language** first: the time zone, the language, and the place for the weather. MET Norway, where the forecast comes from, requires a way to reach whoever asks, so give your email address or website.
+- **People**: with a colour, a person gets a row of their own among the calendars. How events find their person is in [integrations.md](integrations.md#people).
+- **Calendars**: the address of each one.
+
+**Google Calendar address.** Open Google Calendar → ⚙ Settings → click the calendar under *Settings for my calendars* → *Integrate calendar* → copy **Secret address in iCal format**.
+
+- That address works without making the calendar public. Treat it like a password. The editor doesn't show it again once it is saved, but it is in the file you get with **Export**.
+- The *Public address* only works once the calendar is shared publicly with all event details. Otherwise Google returns 404.
+
+The picture under **Frames** then shows what your frame will get. The line at the bottom of it says what is missing or failing.
+
+To look at it from the command line, use a frame's name and your `FRAME_PASSWORD`:
 
 ```sh
 curl -u frame:PASSWORD https://frame.<you>.workers.dev/status
 ```
 
-- `/status` should show `"state": "ok"` for weather and calendar. It also shows, under `frames`, which layout is drawn for each frame, and whether the agent API is on.
-- Open `https://frame.<you>.workers.dev/preview.png?fresh=1` in a browser. It asks for the same user and password and shows the image the frame will get. Before a frame has called, that is the OpenPaper L; add `&frame=7` for the OpenPaper 7.
-- `pnpm cf tail` streams live logs. You'll see a `refresh` line every 15 minutes and a `frame-wake` line each time the frame fetches.
+- `/status` should show `"state": "ok"` for weather and calendar. It also shows which layout is drawn for each frame, and whether the agent API is on.
+- `https://frame.<you>.workers.dev/preview.png?fresh=1` is the image the frame will get. With several frames, add `&frame=<name>`.
+- `pnpm cf tail` streams live logs. You'll see a `refresh` line every 15 minutes and a `frame-wake` line each time a frame fetches.
 
 ## 6. Point the frame at it
 
@@ -111,34 +104,37 @@ In the [offline firmware web UI](https://paperlesspaper.github.io/paperlesspaper
 | WLAN | your WiFi |
 | Download URL | `https://frame.<you>.workers.dev/frame.bmp` (max 128 characters) |
 | Settings JSON URL | `https://frame.<you>.workers.dev/settings.json`. Optional: lets you [change the frame later](#changing-the-frames-own-settings) without Bluetooth |
-| HTTP user | `frame` |
+| HTTP user | which frame it is, such as `kitchen` |
 | HTTP password | your `FRAME_PASSWORD` |
 
-The first image appears within a minute. After that, the frame wakes at your `WAKE_TIMES` (default 06:00, 12:00 and 17:00). Press its button once to update sooner: Bluetooth is on for 30 seconds, then it fetches the image, and a new one is on the wall after about a minute and a half.
+The first image appears within a minute. After that, the frame wakes at 06:00, 12:00 and 17:00, or at the times you set for it in the editor. Press its button once to update sooner: Bluetooth is on for 30 seconds, then it fetches the image, and a new one is on the wall after about a minute and a half.
 
-## Changing what the frame shows
+### Several frames
 
-Open `https://frame.<you>.workers.dev/editor`, log in with `FRAME_USER` and your `EDITOR_PASSWORD`, and arrange it there. No deploy is needed.
+All frames have the same addresses and the same password. The user name is what tells them apart, so give each its own. A new one shows up in the editor by itself the first time it calls. To arrange it before that, use **Frames → Settings → Add a frame**, with the same user name.
 
-Or edit [`layout.json`](../layout.json) and [`layout-landscape.json`](../layout-landscape.json), or the `layout-7` files for the OpenPaper 7 (the format is in [layout.md](layout.md)), check with `pnpm render --live`, and run `pnpm deploy`. What has been saved in the editor goes before the files. An agent with the `API_TOKEN` can also replace the layout on the running frame with `set_layout`; `reset_layout` goes back to the file.
+Two frames of the same model with the same user name show the same picture. That is also a way to have two alike.
+
+## Changing what a frame shows
+
+Open the editor and arrange it there. No deploy is needed.
+
+Or edit [`layout.json`](../layout.json) and [`layout-landscape.json`](../layout-landscape.json), or the `layout-7` files for the OpenPaper 7 (the format is in [layout.md](layout.md)), check with `pnpm render`, and run `pnpm deploy`. What has been saved in the editor goes before the files. An agent with the `API_TOKEN` can also replace the layout on a running frame with `set_layout`; `reset_layout` goes back to the file.
 
 ## Changing the frame's own settings
 
-Once the frame has the settings JSON URL, it reads `/settings.json` at every wake, just before the image. Put any of these in `.dev.vars` and upload them with `pnpm cf secret bulk .dev.vars`:
+Once a frame has the settings JSON URL, it reads `/settings.json` at every wake, just before the image. So these can be changed in the editor, under **Frames → Settings**:
 
-| setting | what the frame does |
-|---|---|
-| `FRAME_NEW_PASSWORD` | logs in with this password from now on |
-| `FRAME_NEW_URL` | fetches its image from this address from now on |
-| `MOTION_WAKEUP` | `true`: also updates when it is moved |
-| `AUTO_ROTATION` | `false`: the image is always upright, however the frame stands |
+- whether the picture turns when the frame is turned
+- whether it also updates when it is moved
+- a new address
 
-The frame keeps what it has been told. Removing a setting leaves the frame as it is, so to undo one, set the opposite. Removing a line from `.dev.vars` doesn't remove the uploaded secret either; `pnpm cf secret delete <NAME>` does.
+The frame keeps what it has been told. **As it is** says nothing to the frame, so to undo a setting, choose the opposite.
 
-**A new password.** Until you finish, both passwords work.
+**A new password** is the one thing that is set as a secret. All frames get it, and until you finish, both passwords work.
 
-1. Set `FRAME_NEW_PASSWORD` and upload.
-2. Wait for the next wake, or press the frame's button once and wait a minute. `/status` then shows `"password": "new"` under the frame's `device`.
+1. Put `FRAME_NEW_PASSWORD` in `.dev.vars` and upload it with `pnpm cf secret bulk .dev.vars`.
+2. Wait until every frame has woken, or press each one's button once and wait a minute. `/status` then shows `"password": "new"` under each frame's `device`.
 3. Put the new password in `FRAME_PASSWORD`, remove the `FRAME_NEW_PASSWORD` line and upload.
 4. `pnpm cf secret delete FRAME_NEW_PASSWORD`
 
@@ -146,10 +142,14 @@ If the old password has leaked, set the new one over Bluetooth instead: whoever 
 
 **A new address.** This works once, and a wrong address can only be corrected over Bluetooth. The frame sends its login to `/settings.json` only while that file is on the same server as the image, so after the move it no longer reads the old one.
 
-1. Get the new address running with the same user and password, and open its `/preview.png` to check.
-2. Set `FRAME_NEW_URL` to the new `…/frame.bmp` on the **old** Worker and upload.
-3. When the new address shows the frame's `device` in `/status`, the old Worker can go.
+1. Get the new address running with the same password, move everything there with **Export and import**, and open its `/preview.png` to check.
+2. In the editor on the **old** address, put the new `…/frame.bmp` under **Moving to another address** for each frame.
+3. When the new address shows each frame's `device` in `/status`, the old Worker can go.
 4. Next time you're at the frame, set the new settings JSON URL over Bluetooth.
+
+## Keeping a copy
+
+**Content → Export and import** in the editor gives you one file with all content and all frames with their layouts. Photos and passwords are not in it. The calendars' secret addresses are, so keep the file like a password. Importing it replaces what is there, also on another deployment.
 
 ## Updating
 
@@ -166,7 +166,8 @@ git pull && pnpm install && pnpm check && pnpm deploy
 | `401` on the frame | the HTTP user/password in the frame's settings doesn't match |
 | the frame ignores a changed setting | `/status` → `settingsLastRead` under the frame. `null` means the frame has no settings JSON URL, or it is on another server than the image |
 | footer "Kalender otillgänglig" | the calendar URL fails. Check it with `curl -I '<url>'`; a 404 means the calendar isn't public, so use the secret address |
-| footer "Väder: set …" | `LATITUDE`/`LONGITUDE`/`MET_USER_AGENT` missing |
+| footer "Väder: set …" | the place or the contact is missing: **Content → Place and language** in the editor |
+| a frame shows the wrong board | its user name. `/status` lists the frames by name, and the editor shows when each last called |
 | `Error 1102` | over the CPU limit. Work belongs in the Durable Object (`src/worker/frame-do.ts`), not in `src/index.ts` |
 | a line starting "Layout:" at the bottom of the image | the layout doesn't fit or isn't valid. `pnpm render --layout <file>` prints the same problems |
 | `503 API_TOKEN is not set` on `/api` or `/mcp` | add `API_TOKEN` (16+ characters) to `.dev.vars` and upload the secrets again |

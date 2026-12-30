@@ -2,19 +2,20 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as m from "../editor/model";
 import { crop, dither, PLAIN, pack } from "../editor/photo";
-import { complete, shelfOf, widgetSchemas } from "../editor/widgets";
-import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
+import { shelfOf, suited, widgetSchemas } from "../editor/widgets";
+import { FIXTURE_NOW, FIXTURE_SETTINGS, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { photoBytes } from "../src/backgrounds";
-import { parseConfig } from "../src/config";
+import { photoBytes, savePhoto } from "../src/backgrounds";
+import { configFor } from "../src/config";
 import { encodePreviewPng } from "../src/device/png";
 import { BOARDS, boardKey, Code, sizeOf } from "../src/device/spec";
 import { type EditorContext, type EditorState, handleEditor } from "../src/editor/http";
+import { newFrame } from "../src/frames";
 import { DEFAULT_LAYOUTS } from "../src/layout/default";
 import { place } from "../src/layout/engine";
 import { type AnyWidget, type Layout, layoutJsonSchema, parseLayout } from "../src/layout/schema";
 import { boardsInUse, previewLayout, refresh, renderDashboard } from "../src/pipeline";
-import { MemoryStateStore } from "../src/state/state";
+import { emptyState, MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
 import { fresh, widgets } from "../src/widgets/index";
 
@@ -143,17 +144,6 @@ describe("changing a layout", () => {
   });
 });
 
-describe("a list being filled in", () => {
-  it("leaves out entries that lack something, so that the layout stays valid", () => {
-    const fields = widgetSchemas(layoutJsonSchema()).birthdays.properties.birthdays.items!.properties!;
-    const whole = { name: "Alva", date: "2018-01-14" };
-    const entries = complete([{ name: "", date: "" }, { name: "Noah", date: "" }, whole, { name: " ", date: "2018-01-14" }], fields);
-    expect(entries).toEqual([whole]);
-    const { layout, spot } = m.add(TODAY, make("birthdays"), { newRow: 1 }, shelf);
-    expect(sound(m.setWidget(layout, spot!, { birthdays: entries }))).toEqual([]);
-  });
-});
-
 describe("the photo", () => {
   const field = (r: number, g: number, b: number, w = 64, h = 64) => {
     const px = new Uint8ClampedArray(w * h * 4);
@@ -193,15 +183,30 @@ describe("the photo", () => {
   });
 });
 
+describe("a new widget", () => {
+  const schemas = widgetSchemas(layoutJsonSchema());
+  const none = { people: [], countdowns: [], lists: [] };
+  const lists = [{ value: "packing", label: "Packing" }];
+  it("shows a list there is, and is otherwise as it was made", () => {
+    const list = make("list");
+    expect(suited(list, schemas.list, { ...none, lists })).toEqual({ ...list, list: "packing" });
+    expect(suited(list, schemas.list, { ...none, lists: [...lists, { value: "shopping", label: "Shopping" }] })).toEqual(list);
+    for (const { type } of widgets) expect(suited(make(type), schemas[type], none)).toBe(make(type));
+    // Without an occasion it shows the nearest, which is better than the first.
+    const countdowns = [{ value: "trip", label: "The trip" }];
+    expect(suited(make("countdown"), schemas.countdown, { ...none, countdowns })).toBe(make("countdown"));
+  });
+});
+
 describe("/editor/api", () => {
   const assets = loadNodeAssets();
   const setup = () => {
     const store = new MemoryStore();
-    const state = new MemoryStateStore();
-    const config = parseConfig(FIXTURE_CONFIG);
+    const frames = { kitchen: newFrame("L"), hall: newFrame("7") };
+    const state = new MemoryStateStore({ ...emptyState(), settings: FIXTURE_SETTINGS, frames });
     let fetched = 0;
     const base = {
-      config,
+      config: configFor(FIXTURE_SETTINGS),
       now: FIXTURE_NOW,
       store,
       state,
@@ -215,94 +220,283 @@ describe("/editor/api", () => {
       ...base,
       boards: () => boardsInUse(base),
       refresh: () => refresh(base),
-      tryLayout: async (layout) => (await renderDashboard(base, { layout })).layoutProblems,
-      preview: async (layout, photo) => {
-        const { codes, width, height, cover } = await previewLayout({ ...base, reuseMs: 60_000 }, layout, photo);
+      tryLayout: async (layout, frame) => (await renderDashboard({ ...base, frame }, { layout })).layoutProblems,
+      preview: async (layout, photo, frame) => {
+        const { codes, width, height, cover } = await previewLayout({ ...base, frame, reuseMs: 60_000 }, layout, photo);
         return encodePreviewPng(codes, width, height, "panel", cover);
       },
     };
     const call = (method: string, path: string, body?: unknown) => {
       const url = `https://frame.example/editor/api/${path}`;
-      const init = { method, ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }) };
+      const init = {
+        method,
+        ...(body === undefined
+          ? {}
+          : { body: body instanceof FormData || body instanceof Uint8Array ? (body as BodyInit) : JSON.stringify(body) }),
+      };
       return handleEditor(new Request(url, init), new URL(url), ctx);
     };
-    return { call, state, fetched: () => fetched };
+    const open = async () => (await (await call("GET", "state")).json()) as EditorState;
+    return { call, open, store, state, fetched: () => fetched };
   };
-  const photo = (code: number, edit: object = PLAIN, board = "portrait", bytes = photoBytes(UPRIGHT)) => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 1, 2]);
+  const upload = async (call: ReturnType<typeof setup>["call"], source = JPEG) =>
+    ((await (await call("POST", "photos", source)).json()) as { id: string }).id;
+  const made = (photo: string, code: number, edit: object = PLAIN, board = "portrait", bytes = photoBytes(UPRIGHT)) => {
     const form = new FormData();
     form.set("pixels", new Blob([new Uint8Array(bytes).fill((code << 4) | code)]));
-    form.set("source", new Blob([new Uint8Array([0xff, 0xd8, 1, 2])]));
+    form.set("photo", photo);
     form.set("edit", JSON.stringify(edit));
     form.set("board", board);
     return form;
   };
+  const { L, "7": SEVEN } = DEFAULT_LAYOUTS;
 
-  it("says what is on the frame and what to start from", async () => {
-    const s = (await (await setup().call("GET", "state")).json()) as EditorState;
-    expect(s).toMatchObject({ inUse: [UPRIGHT], nextWake: "12:00", layouts: BUNDLED });
+  it("says what is on each frame, what there is to show, and what to start from", async () => {
+    const s = await setup().open();
+    expect(s.frames).toMatchObject([
+      { name: "kitchen", label: "kitchen", model: "L", stands: "portrait", nextWake: "12:00", layouts: L },
+      { name: "hall", model: "7", layouts: SEVEN },
+    ]);
+    expect(s.content.settings.people.map((p) => p.name)).toEqual(["Alva", "Noah", "Sam", "Maja", "Farmor"]);
+    expect(s.sources.map((x) => x.id).sort()).toEqual(["electricity", "weather"]);
     // The standard board first, then every example in layouts/.
     for (const [key, layout] of Object.entries(BUNDLED)) expect(s.presets.find((p) => boardKey(p) === key)).toEqual(layout);
     const examples = readdirSync("layouts").map((f) => parseLayout(JSON.parse(readFileSync(`layouts/${f}`, "utf8"))).layout);
     expect(s.presets.length).toBe(BOARDS.length + examples.length);
     for (const example of examples) expect(s.presets).toContainEqual(example);
     expect(s.shelf.map((w) => w.type)).toEqual(widgets.map((w) => w.type));
-    expect(s.shelf.find((w) => w.type === "notes")!.missing).toMatch(/API_TOKEN/);
     expect(s.shelf.find((w) => w.type === "weather")!.missing).toBeUndefined();
   });
 
   it("previews without storing anything, and without fetching the weather every time", async () => {
     const { call, state, fetched } = setup();
     const layout = DEFAULT_LAYOUT;
-    const first = await call("POST", "preview", { layout });
+    const first = await call("POST", "preview", { frame: "kitchen", layout });
     expect(first.headers.get("Content-Type")).toBe("image/png");
     const before = fetched();
     expect(before).toBeGreaterThan(0);
-    expect((await call("POST", "preview", { layout, photo: true })).status).toBe(200);
+    expect((await call("POST", "preview", { frame: "kitchen", layout, photo: true })).status).toBe(200);
     expect(fetched()).toBe(before);
-    expect((await state.get()).layouts).toEqual({});
-    expect((await call("POST", "preview", { layout: { rows: [] } })).status).toBe(422);
+    expect((await state.get()).rev).toBe(0);
+    expect((await call("POST", "preview", { frame: "kitchen", layout: { rows: [] } })).status).toBe(422);
   });
 
   it("saves a layout with a photo and gives both back", async () => {
-    const { call, state } = setup();
-    const { id } = (await (await call("POST", "backgrounds", photo(Code.green, { ...PLAIN, zoom: 1.5 }))).json()) as { id: string };
-    const saved = await call("PUT", "layout", { layout: { ...DEFAULT_LAYOUT, background: id } });
-    expect(await saved.json()).toMatchObject({ layouts: { ...BUNDLED, portrait: { background: id } } });
-    expect((await state.get()).layouts).toMatchObject({ portrait: { background: id } });
-    expect(await (await call("GET", `backgrounds/${id}`)).json()).toEqual({ edit: { ...PLAIN, zoom: 1.5 } });
-    const jpeg = await call("GET", `backgrounds/${id}/photo.jpg`);
+    const { call, open } = setup();
+    const photo = await upload(call);
+    const edit = { ...PLAIN, zoom: 1.5 };
+    const { id } = (await (await call("POST", "backgrounds", made(photo, Code.green, edit))).json()) as { id: string };
+    const saved = await call("PUT", "layout", { frame: "kitchen", layout: { ...DEFAULT_LAYOUT, background: id } });
+    expect(((await saved.json()) as EditorState).frames[0].layouts.portrait.background).toBe(id);
+    expect((await open()).photos).toEqual([photo]);
+    expect(await (await call("GET", `backgrounds/${id}`)).json()).toEqual({ photo, edit });
+    const jpeg = await call("GET", `photos/${photo}`);
     expect(jpeg.headers.get("Content-Type")).toBe("image/jpeg");
-    expect([...new Uint8Array(await jpeg.arrayBuffer())]).toEqual([0xff, 0xd8, 1, 2]);
+    expect(new Uint8Array(await jpeg.arrayBuffer())).toEqual(JPEG);
+    // The photo is on a frame now.
+    expect((await call("DELETE", `photos/${photo}`)).status).toBe(422);
+    await call("PUT", "layout", { frame: "kitchen", layout: DEFAULT_LAYOUT });
+    expect((await call("DELETE", `photos/${photo}`)).status).toBe(200);
+    expect((await open()).photos).toEqual([]);
+  });
+
+  it("uses one photo on frames of different shapes", async () => {
+    const { call, open } = setup();
+    const photo = await upload(call);
+    const small = { frame: "7", orientation: "landscape" } as const;
+    expect((await call("POST", "backgrounds", made(photo, Code.red, PLAIN, "7-landscape"))).status).toBe(422);
+    for (const [frame, layout, board, bytes] of [
+      ["kitchen", L.portrait, "portrait", photoBytes(UPRIGHT)],
+      ["hall", SEVEN.landscape, "7-landscape", photoBytes(small)],
+    ] as const) {
+      const { id } = (await (await call("POST", "backgrounds", made(photo, Code.red, PLAIN, board, bytes))).json()) as { id: string };
+      expect((await call("PUT", "layout", { frame, layout: { ...layout, background: id } })).status).toBe(200);
+      // It was cropped for that board and is of no use on another.
+      expect((await call("PUT", "layout", { frame: "hall", layout: { ...SEVEN.portrait, background: id } })).status).toBe(422);
+    }
+    expect((await open()).photos).toEqual([photo]);
   });
 
   it("refuses what would not work, and changes nothing", async () => {
-    const { call, state } = setup();
+    const { call, state, store } = setup();
+    const photo = await savePhoto(store, JPEG);
     for (const layout of [
       { rows: [] },
       { rows: [{ height: 1700, widgets: [{ type: "date" }] }] },
       { ...DEFAULT_LAYOUT, background: "0".repeat(24) },
     ]) {
-      expect((await call("PUT", "layout", { layout })).status).toBe(422);
+      expect((await call("PUT", "layout", { frame: "kitchen", layout })).status).toBe(422);
     }
+    expect((await call("PUT", "layout", { frame: "attic", layout: DEFAULT_LAYOUT })).status).toBe(422);
     expect((await call("PUT", "layout", "nonsense")).status).toBe(400);
-    expect((await call("POST", "backgrounds", photo(4))).status).toBe(422);
-    expect((await call("POST", "backgrounds", photo(6, { zoom: 99 }))).status).toBe(422);
-    expect((await call("POST", "backgrounds", photo(6, PLAIN, "sideways"))).status).toBe(422);
+    expect((await call("POST", "photos", new Uint8Array([1, 2, 3]))).status).toBe(422);
+    expect((await call("POST", "backgrounds", made(photo, 4))).status).toBe(422);
+    expect((await call("POST", "backgrounds", made(photo, 6, { zoom: 99 }))).status).toBe(422);
+    expect((await call("POST", "backgrounds", made(photo, 6, PLAIN, "sideways"))).status).toBe(422);
+    expect((await call("POST", "backgrounds", made("0".repeat(24), 6))).status).toBe(422);
     expect((await call("POST", "backgrounds", { pixels: 1 })).status).toBe(400);
-    expect((await call("GET", "backgrounds/../../state")).status).toBe(404);
+    expect((await call("GET", "photos/../../state")).status).toBe(404);
     expect((await state.get()).rev).toBe(0);
   });
 
-  it("keeps a layout and a photo for the small frame beside the large one's", async () => {
+  it("adds, names and removes frames", async () => {
     const { call } = setup();
-    const small = { frame: "7", orientation: "landscape" } as const;
-    expect((await call("POST", "backgrounds", photo(Code.red, PLAIN, "7-landscape"))).status).toBe(422);
-    const sent = await call("POST", "backgrounds", photo(Code.red, PLAIN, "7-landscape", photoBytes(small)));
-    const { id } = (await sent.json()) as { id: string };
-    const saved = await call("PUT", "layout", { layout: { ...DEFAULT_LAYOUTS["7"].landscape, background: id } });
-    expect(await saved.json()).toMatchObject({ inUse: [UPRIGHT], layouts: { ...BUNDLED, "7-landscape": { background: id } } });
-    // It was cropped for that board and is of no use on another.
-    expect((await call("PUT", "layout", { layout: { ...DEFAULT_LAYOUTS["7"].portrait, background: id } })).status).toBe(422);
+    const add = await call("POST", "frames", { name: "Office", model: "L" });
+    expect(((await add.json()) as EditorState).frames.map((f) => f.name)).toContain("office");
+    expect((await call("POST", "frames", { name: "office", model: "7" })).status).toBe(422);
+    const options = { label: "Kontoret", wakeTimes: ["08:00", "13:00"], lowBatteryMv: 4400, autoRotation: false };
+    const named = (await (await call("PUT", "frames", { name: "office", options })).json()) as EditorState;
+    expect(named.frames.find((f) => f.name === "office")).toMatchObject({ label: "Kontoret", options, nextWake: "13:00" });
+    for (const wrong of [
+      { ...options, wakeTimes: ["25:00"] },
+      { ...options, wakeTimes: [] },
+      { ...options, downloadUrl: "https://x.example" },
+    ]) {
+      expect((await call("PUT", "frames", { name: "office", options: wrong })).status).toBe(422);
+    }
+    const left = (await (await call("DELETE", "frames", { name: "office" })).json()) as EditorState;
+    expect(left.frames.map((f) => f.name)).toEqual(["kitchen", "hall"]);
+  });
+
+  describe("the content", () => {
+    it("never shows a calendar's address, and keeps it when the calendar is renamed", async () => {
+      const { call, open, state } = setup();
+      const { content } = await open();
+      expect(JSON.stringify(await open())).not.toMatch(/\.ics/);
+      expect(content.settings.calendars[0]).toEqual({ id: "c1", name: "Familj", color: "black", host: "fixture.invalid" });
+      const calendars = content.settings.calendars.map(({ host: _, ...c }) => ({ ...c, name: `${c.name} 2` }));
+      const settings = { ...content.settings, calendars };
+      const saved = await call("PUT", "content", { content: { settings }, before: { settings: content.settings } });
+      expect(saved.status).toBe(200);
+      expect(await saved.text()).not.toMatch(/\.ics/);
+      expect((await state.get()).settings.calendars.map((c) => [c.name, c.url])).toEqual([
+        ["Familj 2", "https://fixture.invalid/family.ics"],
+        ["Sam 2", "https://fixture.invalid/sam.ics"],
+      ]);
+      const added = { ...settings, calendars: [...calendars, { id: "c9", name: "New", color: "red" }] };
+      const refused = await call("PUT", "content", { content: { settings: added }, before: { settings: (await open()).content.settings } });
+      expect(await refused.json()).toEqual({ error: 'The calendar "New" has no address' });
+    });
+
+    it("says what is wrong without repeating an address", async () => {
+      const { call, open } = setup();
+      const { settings } = (await open()).content;
+      const bad = { id: "c9", name: "New", color: "red", url: "ftp://calendar.example/SECRET" };
+      const r = await call("PUT", "content", { content: { settings: { ...settings, calendars: [bad] } }, before: { settings } });
+      expect(r.status).toBe(422);
+      expect(await r.text()).not.toMatch(/SECRET/);
+    });
+
+    it("stores notes, lists, meals and occasions, and gives new ones an id", async () => {
+      const { call, open, state } = setup();
+      const { notes, lists, meals, countdowns } = (await open()).content;
+      const content = {
+        notes: [{ text: "Vattna" }, { text: "Ring farmor", person: "Maja" }],
+        lists: { shopping: { items: ["Mjölk"] }, packing: { title: "Resan", items: [] } },
+        meals: { "2026-12-10": "Tacos" },
+        countdowns: [
+          { title: "Sportlov", date: "2027-03-01" },
+          { title: "Julafton", date: "2026-12-24" },
+        ],
+      };
+      expect((await call("PUT", "content", { content, before: { notes, lists, meals, countdowns } })).status).toBe(200);
+      const now = await state.get();
+      expect(now.notes.map((n) => n.id)).toEqual(["n1", "n2"]);
+      expect(now.countdowns.map((c) => c.id)).toEqual(["julafton", "sportlov"]);
+      expect(now).toMatchObject({ lists: content.lists, meals: content.meals });
+      // A new name leaves the id: a widget can be set to it.
+      const renamed = now.countdowns.map((c) => (c.id === "julafton" ? { ...c, title: "Julafton hos mormor" } : c));
+      await call("PUT", "content", { content: { countdowns: renamed }, before: { countdowns: now.countdowns } });
+      expect((await state.get()).countdowns[0]).toMatchObject({ id: "julafton", title: "Julafton hos mormor" });
+    });
+
+    it("does not overwrite what an agent has written in the meantime", async () => {
+      const { call, open, state } = setup();
+      const { notes, meals } = (await open()).content;
+      await state.apply({ op: "add_note", text: "From an agent" }, "2026-12-09");
+      expect((await call("PUT", "content", { content: { notes: [] }, before: { notes } })).status).toBe(409);
+      expect((await state.get()).notes).toHaveLength(1);
+      // The rest is as it was, and can be saved.
+      expect((await call("PUT", "content", { content: { meals: { "2026-12-10": "Tacos" } }, before: { meals } })).status).toBe(200);
+      expect((await state.get()).notes).toHaveLength(1);
+    });
+  });
+
+  describe("export and import", () => {
+    type File = { frames: Record<string, { layouts: Record<string, Record<string, unknown>> }>; settings: Record<string, unknown> };
+    const exported = async (call: ReturnType<typeof setup>["call"]) => (await (await call("GET", "export")).json()) as File;
+
+    it("takes everything to an empty deployment, but for photos", async () => {
+      const from = setup();
+      const photo = await upload(from.call);
+      const { id } = (await (await from.call("POST", "backgrounds", made(photo, Code.green))).json()) as { id: string };
+      await from.call("PUT", "layout", { frame: "kitchen", layout: { ...TODAY, background: id } });
+      await from.state.apply({ op: "set_list", list: "shopping", items: ["Mjölk"] }, "2026-12-09");
+      const options = { label: "Köket", wakeTimes: ["07:00"], lowBatteryMv: 4400, downloadUrl: "https://frame.example/frame.bmp" };
+      await from.call("PUT", "frames", { name: "kitchen", options });
+      const response = await from.call("GET", "export");
+      expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="frame-2026-12-09.json"');
+      const text = await response.text();
+      // An old file must not send a frame to another address.
+      expect(text).not.toMatch(/downloadUrl/);
+
+      const to = setup();
+      await to.state.apply({ op: "remove_frame", frame: "hall" }, "2026-12-09");
+      const r = await to.call("POST", "import", JSON.parse(text));
+      expect(r.status).toBe(200);
+      const { state, lost } = (await r.json()) as { state: EditorState; lost: number };
+      expect(lost).toBe(1);
+      expect(JSON.stringify(state)).not.toMatch(/\.ics/);
+      expect(state.frames.map((f) => f.label).sort()).toEqual(["Köket", "hall"]);
+      const [then, now] = [await from.state.get(), await to.state.get()];
+      expect(now.settings).toEqual(then.settings);
+      expect(now.lists).toEqual(then.lists);
+      expect(now.frames.kitchen).toMatchObject({ wakeTimes: ["07:00"], layouts: { portrait: TODAY } });
+      expect(now.frames.kitchen.layouts.portrait).not.toHaveProperty("background");
+
+      // Back where it came from, the photo and the new address are still there.
+      const back = (await (await from.call("POST", "import", JSON.parse(text))).json()) as { lost: number };
+      expect(back.lost).toBe(0);
+      const again = await from.state.get();
+      expect(again.frames).toEqual(then.frames);
+      expect(again.settings).toEqual(then.settings);
+    });
+
+    it("leaves alone the frames the file does not have", async () => {
+      const { call, state } = setup();
+      const file = await exported(call);
+      delete file.frames.hall;
+      expect((await call("POST", "import", file)).status).toBe(200);
+      expect(Object.keys((await state.get()).frames)).toEqual(["kitchen", "hall"]);
+    });
+
+    it("changes nothing when something in the file is wrong, and does not repeat an address", async () => {
+      const { call, state } = setup();
+      const good = await exported(call);
+      const { kitchen } = good.frames;
+      const calendar = { id: "c9", name: "New", color: "red", url: "ftp://calendar.example/SECRET" };
+      for (const bad of [
+        "nonsense",
+        [],
+        { ...good, version: 2 },
+        { ...good, extra: 1 },
+        { ...good, settings: { ...good.settings, calendars: [calendar] } },
+        { ...good, settings: { ...good.settings, sources: { electricity: { area: "SE9" } } } },
+        { ...good, frames: { "a:b": kitchen } },
+        { ...good, frames: { kitchen: { ...kitchen, model: "9" } } },
+        { ...good, frames: { kitchen: { ...kitchen, downloadUrl: "https://x.example/frame.bmp" } } },
+        { ...good, frames: { kitchen: { ...kitchen, layouts: { portrait: { rows: [] } } } } },
+        { ...good, frames: { kitchen: { ...kitchen, layouts: { portrait: SEVEN.portrait } } } },
+        { ...good, frames: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i}`, kitchen])) },
+        JSON.parse(`{"version":1,"frames":{"__proto__":${JSON.stringify(kitchen)}}}`),
+      ]) {
+        const r = await call("POST", "import", bad);
+        expect(r.status, JSON.stringify(bad).slice(0, 80)).toBe(422);
+        expect(await r.text()).not.toMatch(/SECRET/);
+      }
+      expect((await state.get()).rev).toBe(0);
+    });
   });
 
   it.each([
@@ -311,7 +505,11 @@ describe("/editor/api", () => {
     ["7-portrait", 480, 800],
     ["7-landscape", 800, 480],
   ])("draws a layout in the frame's own pixels, the way it stands (%s)", async (key, width, height) => {
-    const png = new Uint8Array(await (await setup().call("POST", "preview", { layout: BUNDLED[key] })).arrayBuffer());
+    const png = new Uint8Array(
+      await (
+        await setup().call("POST", "preview", { frame: key.startsWith("7") ? "hall" : "kitchen", layout: BUNDLED[key] })
+      ).arrayBuffer(),
+    );
     const view = new DataView(png.buffer);
     expect([view.getUint32(16), view.getUint32(20)]).toEqual([width, height]);
   });

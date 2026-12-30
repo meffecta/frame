@@ -1,63 +1,24 @@
-# Settings for this frame. Copy to .dev.vars (git-ignored) and fill in.
-#   local:       pnpm dev / pnpm render --live read this file
+# What opens the system. Copy to .dev.vars (git-ignored) and fill in.
+#   local:       pnpm dev reads this file
 #   production:  pnpm cf secret bulk .dev.vars
-# Everything is optional except FRAME_PASSWORD; missing pieces show up in the
-# image footer and on /status.
+# Everything else (people, calendars, place, language, wake times, layouts) is set
+# in the editor, at /editor. Only passwords and keys belong here.
 
-# IANA zone and language of the image (sv-SE, en-GB, nb-NO, de-DE, ...)
-TIMEZONE=Europe/Stockholm
-LOCALE=sv-SE
-
-# Weather location (decimal degrees) and an optional label for the footer.
-LATITUDE=
-LONGITUDE=
-LOCATION_NAME=
-
-# met.no requires an identifying User-Agent with contact info:
-# https://api.met.no/doc/TermsOfService  e.g. "my-frame/1.0 you@example.com"
-MET_USER_AGENT=
-
-# Local times the frame wakes up and fetches a new image.
-WAKE_TIMES=06:00,12:00,17:00
-
-# Family members, one row each: "Name|colour" separated by ";" (colour: blue, red,
-# green, yellow or black). An event belongs to a person when its calendar has the
-# person's name, or when the title mentions them ("Alva: gympapåse", "Fotboll Noah").
-# Everything else goes in a shared row. Leave empty to get one row per calendar.
-# A title starting with "!" is shown as a reminder, like all-day events.
-PEOPLE=Alva|red; Noah|blue; Sam|green; Maja|yellow
-
-# Calendars: one or more "Name|colour|url" entries separated by ";".
-# colour: black, red, blue, green or yellow.
-# Google Calendar: Settings → (your calendar) → Integrate calendar →
-# "Secret address in iCal format". Keep it secret; it grants read access.
-CALENDARS=
-CALENDAR_DAYS=7
-
-# Basic auth the frame uses for its image URL (also for /preview.png and /status in a browser).
+# The password the frames log in with, also for /preview.png and /status in a browser.
 # At least 12 characters, e.g. `openssl rand -base64 18`: it is all that keeps others out.
-FRAME_USER=frame
+# All frames have the same one. The user name says which frame it is, e.g. kitchen.
 FRAME_PASSWORD=
 
-# Opens the editor at /editor, with the same user name. At least 12 characters, and not
-# the frame's password: the frame can be tricked into giving that one away on a network
-# you don't control. Leave empty to keep the editor off.
+# Opens the editor. At least 12 characters, and not the frames' password: a frame can
+# be tricked into giving that one away on a network you don't control. Any user name
+# will do. Leave empty to keep the editor off.
 EDITOR_PASSWORD=
 
-# Changing the frame from here, without Bluetooth: it reads these from /settings.json
-# at every wake. Leave them out unless you need one. See docs/deploy.md.
-# FRAME_NEW_PASSWORD=
-# FRAME_NEW_URL=
-# MOTION_WAKEUP=true
-# AUTO_ROTATION=false
-
-# Agents (your assistant bots) change notes, lists, the dinner plan and the layout
+# Agents (your assistant bots) change notes, lists, the dinner plan and the layouts
 # through /api and /mcp with this bearer token. At least 16 characters, e.g.
 # `openssl rand -hex 24`. Leave empty to keep the agent API off. See docs/agents.md.
 API_TOKEN=
 
-# Electricity spot price for the "electricity" widget: SE1, SE2, SE3 or SE4.
-ELECTRICITY_AREA=
-
-# Show a low-battery warning below this voltage (4×AA; the frame stops updating at 4000).
-LOW_BATTERY_MV=4400
+# Only while you change the frames' password, without Bluetooth: they read it from
+# /settings.json at the next wake, and both work until you are done. See docs/deploy.md.
+# FRAME_NEW_PASSWORD=

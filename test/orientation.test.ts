@@ -1,27 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
+import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { parseConfig } from "../src/config";
 import { etagFor, fromPanel, orientationOf, toPanel } from "../src/device/orientation";
 import { BOARDS, boardKey, type FrameModel, PANELS, pixelsOf } from "../src/device/spec";
-import { currentBoard, framesInUse, keysOf, type PipelineContext, refresh, renderDashboard } from "../src/pipeline";
+import { parseTelemetry } from "../src/device/telemetry";
+import { FrameOptions, frameName } from "../src/frames";
+import { currentBoard, framesInUse, identify, keysOf, type PipelineContext, refresh, renderDashboard } from "../src/pipeline";
 import { MemoryStateStore } from "../src/state/state";
 import { MemoryStore, putJson } from "../src/store";
 
 const assets = loadNodeAssets();
-const world = (vars: Record<string, string> = {}) => {
-  const ctx: PipelineContext = {
-    config: parseConfig({ ...FIXTURE_CONFIG, ...vars }),
+const world = () => {
+  const state = new MemoryStateStore();
+  const ctx: PipelineContext & { state: MemoryStateStore } = {
+    config: fixtureConfig(),
     now: FIXTURE_NOW,
     store: new MemoryStore(),
     fetch: fixtureFetch,
     assets,
-    state: new MemoryStateStore(),
+    state,
   };
-  /** The frame calls, standing on this side. */
-  const stand = (orientation?: number, frame: FrameModel = "L", at = FIXTURE_NOW) =>
-    putJson(ctx.store, keysOf(frame).telemetry, { receivedAt: at.toISOString(), display: PANELS[frame].display, orientation });
-  return { ctx, stand };
+  /** A frame calls with this user name, standing on this side. Gives the name it has here. */
+  const call = async (user: string, orientation?: number, model: FrameModel = "L", at = FIXTURE_NOW) => {
+    const headers = new Headers({ "X-OpenPaper-Display": PANELS[model].display });
+    if (orientation !== undefined) headers.set("X-OpenPaper-Orientation", String(orientation));
+    const telemetry = parseTelemetry(headers, at)!;
+    const name = await identify(ctx, user, telemetry);
+    await putJson(ctx.store, keysOf(name).telemetry, telemetry);
+    return name;
+  };
+  const stand = (orientation?: number) => call("frame", orientation);
+  return { ctx, state, call, stand };
 };
 
 describe("the side the frame stands on", () => {
@@ -73,7 +82,7 @@ describe("the side the frame stands on", () => {
 describe("the board", () => {
   it("follows the frame when it is turned, and stays when it does not say", async () => {
     const { ctx, stand } = world();
-    expect(await currentBoard(ctx)).toEqual({ frame: "L", orientation: "portrait" });
+    expect(await currentBoard(ctx)).toEqual({ name: "frame", frame: "L", orientation: "portrait" });
     const upright = await refresh(ctx);
     expect(upright).toMatchObject({ orientation: "portrait", layout: { name: "Family" } });
     await stand(0);
@@ -94,48 +103,107 @@ describe("the board", () => {
   });
 
   it("stays upright when the frame has been told not to turn", async () => {
-    const { ctx, stand } = world({ AUTO_ROTATION: "false" });
+    const { ctx, state, stand } = world();
     await stand(0);
+    await state.apply({ op: "set_frame", frame: "frame", options: FrameOptions.parse({ autoRotation: false }) }, "2026-12-09");
     expect(await refresh(ctx)).toMatchObject({ orientation: "portrait" });
   });
 
   it("draws the layout that was set for the way it stands", async () => {
     const { ctx, stand } = world();
     const layout = { orientation: "landscape", name: "Wide", rows: [{ height: "fill", widgets: [{ type: "text", text: "Wide" }] }] };
-    await ctx.state!.apply({ op: "set_layout", board: { frame: "L", orientation: "landscape" }, layout }, "2026-12-09");
+    await ctx.state.apply({ op: "set_layout", frame: "frame", orientation: "landscape", layout }, "2026-12-09");
     expect((await renderDashboard(ctx)).layout).toMatchObject({ custom: false });
     await stand(0);
     expect(await renderDashboard(ctx)).toMatchObject({ layout: { name: "Wide", custom: true }, width: 1600, height: 1200 });
   });
 });
 
-describe("two frames on one deployment", () => {
+describe("several frames", () => {
   const DAY = 86_400_000;
   const later = (days: number) => new Date(FIXTURE_NOW.getTime() + days * DAY);
+  const hall = (name: string, layout = {}) => ({ name, rows: [{ height: "fill", widgets: [{ type: "date" }] }], ...layout });
 
-  it("draws for the frames that call, the last one first", async () => {
-    const { ctx, stand } = world();
-    expect(await framesInUse(ctx)).toEqual(["L"]);
-    await stand(1, "7", later(-1));
-    expect(await framesInUse(ctx)).toEqual(["7"]);
-    await stand(1, "L");
-    expect(await framesInUse(ctx)).toEqual(["L", "7"]);
-    expect(await framesInUse({ ...ctx, now: later(29.5) })).toEqual(["L"]);
-    expect(await framesInUse({ ...ctx, now: later(300) })).toEqual(["L"]);
+  it("are known by the user name they log in with, and added when they first call", async () => {
+    const { ctx, state, call } = world();
+    expect(await framesInUse(ctx)).toEqual(["frame"]);
+    await call("kitchen", 1, "L", later(-1));
+    expect(await framesInUse(ctx)).toEqual(["kitchen"]);
+    await call("Hall ", 1, "L");
+    await call("office", 1, "7", later(-2));
+    expect(Object.keys((await state.get()).frames)).toEqual(["kitchen", "hall", "office"]);
+    expect(await framesInUse(ctx)).toEqual(["hall", "kitchen", "office"]);
+    expect(await framesInUse({ ...ctx, now: later(29.5) })).toEqual(["hall"]);
+    expect(await framesInUse({ ...ctx, now: later(300) })).toEqual(["hall"]);
+    const { rev } = await state.get();
+    await call("kitchen", 1);
+    expect((await state.get()).rev).toBe(rev);
   });
 
-  it("keeps their images, layouts and sides apart", async () => {
-    const { ctx, stand } = world();
-    await stand(1, "L");
-    await stand(0, "7");
-    const layout = { frame: "7", orientation: "landscape", name: "Hall", rows: [{ height: "fill", widgets: [{ type: "date" }] }] };
-    await ctx.state!.apply({ op: "set_layout", board: { frame: "7", orientation: "landscape" }, layout }, "2026-12-09");
-    const large = await refresh({ ...ctx, frame: "L" });
-    const small = await refresh({ ...ctx, frame: "7" });
-    expect(large).toMatchObject({ orientation: "portrait", layout: { name: "Family", custom: false } });
-    expect(small).toMatchObject({ orientation: "landscape", layout: { name: "Hall", custom: true } });
-    expect(await refresh({ ...ctx, frame: "L" })).toMatchObject({ drawn: false, etag: large.etag });
-    const sizes = await Promise.all((["L", "7"] as const).map(async (f) => (await ctx.store.getBytes(keysOf(f).image))!.value.length));
-    expect(sizes).toEqual([118 + (1200 * 1600) / 2, 118 + (800 * 480) / 2]);
+  it("the first one takes over what was arranged before it called", async () => {
+    const { ctx, state, call } = world();
+    const op = { op: "set_layout", frame: "frame", orientation: "portrait", layout: hall("Mine") } as const;
+    await state.apply(op, "2026-12-09");
+    expect(await call("kitchen", 1)).toBe("kitchen");
+    expect(Object.keys((await state.get()).frames)).toEqual(["kitchen"]);
+    expect((await renderDashboard(ctx)).layout).toEqual({ name: "Mine", custom: true });
+    // The next one gets the standard board.
+    await call("hall", 1);
+    expect((await renderDashboard({ ...ctx, frame: "hall" })).layout).toMatchObject({ custom: false });
+  });
+
+  it("of two models with the same user name get a name each", async () => {
+    const { call } = world();
+    expect(await call("frame", 1, "L")).toBe("frame");
+    expect(await call("frame", 1, "7")).toBe("frame-7");
+    expect(await call("frame", 1, "L")).toBe("frame");
+  });
+
+  it("get a name that is safe to keep things under, whatever they call themselves", () => {
+    expect(["", "  ", "Köket", "a:b\n", "__proto__", "x".repeat(99)].map(frameName)).toEqual([
+      "frame",
+      "frame",
+      "köket",
+      "ab",
+      "proto__",
+      "x".repeat(40),
+    ]);
+  });
+
+  it("have images, layouts, sides and wake times of their own", async () => {
+    const { ctx, state, call } = world();
+    await call("kitchen", 1);
+    await call("bedroom", 0);
+    await call("hall", 0, "7");
+    await state.apply(
+      { op: "set_layout", frame: "bedroom", orientation: "landscape", layout: hall("Bed", { orientation: "landscape" }) },
+      "2026-12-09",
+    );
+    const kitchen = await refresh({ ...ctx, frame: "kitchen" });
+    expect(kitchen).toMatchObject({ orientation: "portrait", layout: { name: "Family", custom: false } });
+    expect(await refresh({ ...ctx, frame: "bedroom" })).toMatchObject({ orientation: "landscape", layout: { name: "Bed", custom: true } });
+    expect(await refresh({ ...ctx, frame: "hall" })).toMatchObject({ orientation: "landscape", layout: { custom: false } });
+    expect(await refresh({ ...ctx, frame: "kitchen" })).toMatchObject({ drawn: false, etag: kitchen.etag });
+    const size = async (name: string) => (await ctx.store.getBytes(keysOf(name).image))!.value.length;
+    expect([await size("kitchen"), await size("bedroom"), await size("hall")]).toEqual([
+      118 + (1200 * 1600) / 2,
+      118 + (1200 * 1600) / 2,
+      118 + (800 * 480) / 2,
+    ]);
+  });
+
+  it("show the same content", async () => {
+    const { ctx, state, call } = world();
+    await call("kitchen", 1);
+    await call("hall", 1);
+    const layout = { rows: [{ height: "fill", widgets: [{ type: "notes" }] }] };
+    for (const frame of ["kitchen", "hall"]) await state.apply({ op: "set_layout", frame, orientation: "portrait", layout }, "2026-12-09");
+    const both = async () => [(await refresh({ ...ctx, frame: "kitchen" })).etag, (await refresh({ ...ctx, frame: "hall" })).etag];
+    const before = await both();
+    expect(before[0]).toBe(before[1]);
+    await state.apply({ op: "add_note", text: "Vattna" }, "2026-12-09");
+    const after = await both();
+    expect(after[0]).toBe(after[1]);
+    expect(after[0]).not.toBe(before[0]);
   });
 });

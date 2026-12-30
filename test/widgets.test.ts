@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import type { z } from "zod";
 import { fit } from "../editor/model";
-import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
+import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { photoBytes, saveBackground } from "../src/backgrounds";
-import { parseConfig } from "../src/config";
+import { photoBytes, saveBackground, savePhoto } from "../src/backgrounds";
+import { configFor } from "../src/config";
+import { emptySettings, type Person } from "../src/content";
 import { BOARDS, Code } from "../src/device/spec";
 import { GROUPS, type Widget } from "../src/kit/widget";
 import { place } from "../src/layout/engine";
@@ -19,7 +21,7 @@ import { allSources, fresh, widgets } from "../src/widgets/index";
 /** What holds for every widget and every source, whoever wrote it. A new one is tested by being in the list. */
 
 const assets = loadNodeAssets();
-const config = parseConfig({ ...FIXTURE_CONFIG, API_TOKEN: "0123456789abcdef0123" });
+const config = fixtureConfig();
 const agent: BoardState = { ...emptyState(), ...JSON.parse(readFileSync("fixtures/agent.json", "utf8")) };
 const down: typeof fetch = async () => new Response("down", { status: 503 });
 const world = (over: Partial<PipelineContext> = {}): PipelineContext => ({
@@ -58,17 +60,23 @@ describe("the definitions", () => {
     }
   });
 
-  it.each(allSources().map((s) => [s.id, s] as const))(
-    "the settings of %s are in .dev.vars.example and on the deploy button",
-    (_, source) => {
-      const example = readFileSync(".dev.vars.example", "utf8");
-      const { bindings } = JSON.parse(readFileSync("package.json", "utf8")).cloudflare;
-      for (const key of Object.keys(source.settings ?? {})) {
-        expect(example).toMatch(new RegExp(`^(# )?${key}=`, "m"));
-        expect(bindings).toHaveProperty(key);
-      }
-    },
-  );
+  it.each(allSources().map((s) => [s.id, s] as const))("%s can be set up", (_, source) => {
+    for (const [key, schema] of Object.entries((source.settings ?? {}) as Record<string, z.ZodType>)) {
+      expect(schema.meta(), key).toMatchObject({ title: expect.stringMatching(/^[A-Z]/), description: expect.stringMatching(/\.$/) });
+    }
+    const example = readFileSync(".dev.vars.example", "utf8");
+    const { bindings } = JSON.parse(readFileSync("package.json", "utf8")).cloudflare;
+    for (const key of Object.keys(source.secrets ?? {})) {
+      expect(example).toMatch(new RegExp(`^(# )?${key}=`, "m"));
+      expect(bindings).toHaveProperty(key);
+    }
+  });
+
+  it("nothing but passwords and keys is asked for as a secret", () => {
+    const keys = allSources().flatMap((s) => Object.keys(s.secrets ?? {}));
+    const { bindings } = JSON.parse(readFileSync("package.json", "utf8")).cloudflare;
+    expect(Object.keys(bindings).sort()).toEqual(["API_TOKEN", "EDITOR_PASSWORD", "FRAME_PASSWORD", ...keys].sort());
+  });
 });
 
 describe.each(widgets.map((w) => [w.type, w] as const))("%s", (_, w) => {
@@ -92,7 +100,7 @@ describe.each(widgets.map((w) => [w.type, w] as const))("%s", (_, w) => {
 
   it("draws when nothing can be fetched, and when nothing is set up", async () => {
     await draw(alone(w), { fetch: down });
-    await draw(alone(w), { config: parseConfig({ TIMEZONE: "Europe/Stockholm" }), state: undefined });
+    await draw(alone(w), { config: configFor(emptySettings()), state: undefined });
   });
 
   it("draws in a box that is far too small", async () => {
@@ -105,7 +113,7 @@ describe.each(widgets.map((w) => [w.type, w] as const))("%s", (_, w) => {
     const board = { frame: "L", orientation: "portrait" } as const;
     const background = await saveBackground(store, {
       pixels: new Uint8Array(photoBytes(board)).fill((Code.green << 4) | Code.green),
-      source: new Uint8Array([0xff, 0xd8]),
+      photo: await savePhoto(store, new Uint8Array([0xff, 0xd8])),
       edit: { zoom: 1, x: 0.5, y: 0.5, fade: 0, contrast: 1, colour: 1 },
       board,
     });
@@ -176,37 +184,29 @@ describe("large type", () => {
 });
 
 describe("a countdown", () => {
-  const agents = { ...emptyState(), countdowns: [{ id: "x", title: "Sportlov", date: "2026-12-12" }] };
+  const occasions = [
+    { id: "sportlov", title: "Sportlov", date: "2026-12-12" },
+    { id: "julafton", title: "Julafton", date: "2026-12-24" },
+  ];
   // The text is drawn as outlines, so boards are compared instead of read.
-  const svg = async (options: object, countdowns = false) => {
+  const svg = async (options: object, countdowns = occasions) => {
     const layout = { rows: [{ height: 190, widgets: [{ type: "countdown", ...options }] }] };
-    const r = await renderDashboard(world({ state: new MemoryStateStore(countdowns ? agents : emptyState()) }), { layout });
+    const r = await renderDashboard(world({ state: new MemoryStateStore({ ...emptyState(), countdowns }) }), { layout });
     expect(r.layoutProblems).toEqual([]);
     return r.svg;
   };
 
-  it("counts to the date in its options, and then to no other", async () => {
-    const own = await svg({ title: "Julafton", date: "2026-12-24" });
-    expect(own).not.toBe(await svg({}));
-    expect(own).not.toBe(await svg({ title: "Julafton", date: "2026-12-25" }));
-    expect(await svg({ title: "Julafton", date: "2026-12-24" }, true)).toBe(own);
-    // Agents' countdown looks just the same as one of its own.
-    expect(await svg({}, true)).toBe(await svg({ title: "Sportlov", date: "2026-12-12" }));
+  it("counts to the nearest occasion, or to the one it is set to and no other", async () => {
+    const [sportlov, julafton] = occasions;
+    expect(await svg({})).toBe(await svg({}, [sportlov]));
+    expect(await svg({ occasion: "julafton" })).toBe(await svg({}, [julafton]));
+    expect(await svg({ occasion: "julafton" })).not.toBe(await svg({}));
   });
 
-  it("writes the date out when the occasion has no name", async () => {
-    expect(await svg({ date: "2026-12-24" })).toBe(await svg({ title: "torsdag 24 december", date: "2026-12-24" }));
-  });
-
-  it("shows the day itself, and nothing once it has passed", async () => {
-    const nothing = await svg({});
-    expect(await svg({ title: "Idag", date: "2026-12-09" })).not.toBe(nothing);
-    expect(await svg({ title: "Igår", date: "2026-12-08" }, true)).toBe(nothing);
-  });
-
-  it("takes only real dates", () => {
-    const { problems } = parseLayout({ rows: [{ height: 190, widgets: [{ type: "countdown", date: "2026-02-30" }] }] });
-    expect(problems).toHaveLength(1);
+  it("shows the day itself, and nothing once it has passed or been removed", async () => {
+    const nothing = await svg({}, []);
+    expect(await svg({}, [{ id: "idag", title: "Idag", date: "2026-12-09" }])).not.toBe(nothing);
+    expect(await svg({ occasion: "x" }, [{ id: "x", title: "Igår", date: "2026-12-08" }, ...occasions])).toBe(nothing);
   });
 });
 
@@ -229,28 +229,27 @@ describe("birthdays", () => {
     expect(next("2026-12-24", "2026-12-09")).toEqual({ name: "Alva", days: 15 });
   });
 
-  const codes = async (options: object, now = FIXTURE_NOW) => {
+  const codes = async (people: Person[], options: object = {}, now = FIXTURE_NOW) => {
     const layout = {
       rows: [
         { height: 190, widgets: [{ type: "birthdays", ...options }] },
         { height: "fill", widgets: [{ type: "space" }] },
       ],
     };
-    const r = await renderDashboard(world({ now }), { layout });
+    const r = await renderDashboard(world({ now, config: fixtureConfig({ people }) }), { layout });
     expect(r.layoutProblems).toEqual([]);
     return r;
   };
   const share = (all: Uint8Array, code: number) => all.filter((c) => c === code).length / (190 * 1088);
-  const born = (name: string, date = "2015-12-09") => ({ birthdays: [{ name, date }] });
+  const born = (name: string, birthday = "2015-12-09"): Person => ({ name, birthday });
 
   it("congratulate in type alone, with the age when it is wanted", async () => {
-    // Farmor is nobody on the board, so the only colour there can be is the accent.
-    const today = await codes(born("Farmor"));
+    const today = await codes([born("Farmor")]);
     for (const code of [Code.blue, Code.green, Code.yellow]) expect(share(today.codes, code)).toBe(0);
     for (const code of [Code.black, Code.red]) expect(share(today.codes, code)).toBeLessThan(0.1);
     expect(share(today.codes, Code.red)).toBeGreaterThan(0);
     expect(share(today.codes, Code.black)).toBeGreaterThan(0);
-    expect(share((await codes({ ...born("Farmor"), age: false })).codes, Code.black)).toBe(0);
+    expect(share((await codes([born("Farmor")], { age: false })).codes, Code.black)).toBe(0);
   });
 
   it("leave the photo as it is around the text on the day, without a box", async () => {
@@ -258,37 +257,50 @@ describe("birthdays", () => {
     const board = { frame: "L", orientation: "portrait" } as const;
     const background = await saveBackground(store, {
       pixels: new Uint8Array(photoBytes(board)).fill((Code.green << 4) | Code.green),
-      source: new Uint8Array([0xff, 0xd8]),
+      photo: await savePhoto(store, new Uint8Array([0xff, 0xd8])),
       edit: { zoom: 1, x: 0.5, y: 0.5, fade: 0, contrast: 1, colour: 1 },
       board,
     });
     const rows = [
-      { height: 190, widgets: [{ type: "birthdays", box: false, ...born("Alva") }] },
+      { height: 190, widgets: [{ type: "birthdays", box: false }] },
       { height: "fill", widgets: [{ type: "space" }] },
     ];
-    const r = await renderDashboard(world({ store }), { layout: { background, rows } });
+    const r = await renderDashboard(world({ store, config: fixtureConfig({ people: [born("Alva")] }) }), { layout: { background, rows } });
     expect(r.layoutProblems).toEqual([]);
     expect(r.codes.filter((c) => c !== Code.green).length / (190 * 1088)).toBeLessThan(0.25);
   });
 
   it("give the same picture all day", async () => {
-    const at = (time: string) => codes(born("Noah"), new Date(`2026-12-09T${time}:00Z`));
+    const at = (time: string) => codes([born("Noah")], {}, new Date(`2026-12-09T${time}:00Z`));
     expect((await at("05:00")).etag).toBe((await at("16:00")).etag);
   });
 
   it("count down to the nearest one and no other, whatever order they are written in", async () => {
-    const [noah, alva, sam] = [
-      { name: "Noah", date: "2015-03-03" },
-      { name: "Alva", date: "2018-01-14" },
-      { name: "Sam", date: "1984-01-14" },
-    ];
-    const etag = async (...birthdays: object[]) => (await codes({ birthdays })).etag;
+    const [noah, alva, sam] = [born("Noah", "2015-03-03"), born("Alva", "2018-01-14"), born("Sam", "1984-01-14")];
+    const etag = async (...people: Person[]) => (await codes(people)).etag;
     const alone = await etag(alva);
-    expect(await etag(noah, alva)).toBe(alone);
+    expect(await etag(noah, { name: "Maja", color: "red" }, alva)).toBe(alone);
     expect(await etag(noah)).not.toBe(alone);
     // Two on the same day are shown together.
     expect(await etag(sam, noah, alva)).toBe(await etag(alva, sam));
     expect(await etag(alva, sam)).not.toBe(alone);
+    // Or only those that are chosen.
+    expect((await codes([noah, alva, sam], { who: ["noah"] })).etag).toBe(await etag(noah));
+  });
+});
+
+describe("a board for some of the people", () => {
+  const svg = async (type: string, who: string[]) => {
+    const layout = { rows: [{ height: "fill", widgets: [{ type, who }] }] };
+    const r = await renderDashboard(world(), { layout });
+    expect(r.layoutProblems).toEqual([]);
+    return r.svg;
+  };
+  it.each(["people", "upcoming"])("leaves the others out, whatever case the name is in (%s)", async (type) => {
+    const alva = await svg(type, ["Alva"]);
+    expect(alva).not.toBe(await svg(type, []));
+    expect(alva).not.toBe(await svg(type, ["Noah"]));
+    expect(alva).toBe(await svg(type, ["alva"]));
   });
 });
 

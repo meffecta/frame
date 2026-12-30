@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { Resvg } from "@resvg/resvg-wasm";
 import { describe, expect, it } from "vitest";
-import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
+import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { parseConfig } from "../src/config";
 import { quantize } from "../src/device/quantize";
 import { widgets } from "../src/layout/schema";
 import { renderDashboard } from "../src/pipeline";
@@ -12,7 +11,7 @@ import { type BoardState, emptyState, MemoryStateStore } from "../src/state/stat
 import { MemoryStore } from "../src/store";
 
 const assets = loadNodeAssets();
-const config = parseConfig(FIXTURE_CONFIG);
+const config = fixtureConfig();
 const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 const agent: BoardState = { ...emptyState(), ...json("fixtures/agent.json") };
 
@@ -38,7 +37,7 @@ const cramped = {
     { height: 120, widgets: [{ type: "upcoming" }, { type: "notes" }, { type: "list" }] },
     {
       height: 100,
-      widgets: ["2018-12-09", "2018-12-10"].map((date) => ({ type: "birthdays", birthdays: [{ name: long.slice(0, 30), date }] })),
+      widgets: ["Sam", long.slice(0, 30)].map((name) => ({ type: "birthdays", who: [name] })),
     },
     {
       height: 120,
@@ -71,15 +70,15 @@ describe("text from outside", () => {
       if (!String(a[0]).endsWith(".ics")) return res;
       return new Response((await res.text()).replace(/^SUMMARY:.*$/gm, () => `SUMMARY:${hostile.replaceAll(";", "\\;")}`));
     };
-    const own: Record<string, object> = {
-      text: { text: hostile.slice(0, 80) },
-      birthdays: { birthdays: [{ name: "</svg><script>EVIL</script>", date: "2018-12-09" }] },
-    };
+    const own: Record<string, object> = { text: { text: hostile.slice(0, 80) } };
     const rows = Object.keys(widgets)
       .filter((type) => type !== "space")
       .map((type) => ({ height: 88, widgets: [{ type, ...own[type] }] }));
     const board = (r: typeof rows) => ({ margin: 0, gap: 0, rows: r });
-    const people = { ...config, people: config.people.map((p) => ({ ...p, name: p.name === "Maja" ? hostile : p.name })) };
+    const people = {
+      ...config,
+      people: config.people.map((p) => (p.name === "Maja" ? { ...p, name: hostile, birthday: "2018-12-09" } : p)),
+    };
     for (const part of [rows.slice(0, 9), rows.slice(9), [{ height: 1400, widgets: [{ type: "people" }] }]]) {
       const ctx = { config: people, now: FIXTURE_NOW, store: new MemoryStore(), fetch, assets, state: new MemoryStateStore(state) };
       const { svg, layoutProblems } = await renderDashboard(ctx, { layout: board(part) });
@@ -108,7 +107,14 @@ describe("dropMasks", () => {
     ["every widget, cramped", cramped, crowded, FIXTURE_NOW],
   ])("does not change a pixel: %s", async (_name, layout, state, now) => {
     const r = await renderDashboard(
-      { config, now, store: new MemoryStore(), fetch: fixtureFetch, assets, state: new MemoryStateStore(state) },
+      {
+        config: { ...config, people: [...config.people, { name: long.slice(0, 30), birthday: "2018-12-09" }] },
+        now,
+        store: new MemoryStore(),
+        fetch: fixtureFetch,
+        assets,
+        state: new MemoryStateStore(state),
+      },
       { layout },
     );
     expect(dropMasks(r.svg)).not.toBe(r.svg);

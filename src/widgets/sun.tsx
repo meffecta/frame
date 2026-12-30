@@ -15,7 +15,7 @@ export const sun = defineWidget({
   group: "Day and weather",
   description: "Sunrise, sunset and hours of daylight, with the change since yesterday.",
   options: { align: align(["left", "right", "center"], "right") },
-  requires: (config) => (config.location ? undefined : "set LATITUDE and LONGITUDE"),
+  requires: (config) => (config.location ? undefined : "set the place"),
   row: { height: 120 },
   words: {
     en: {

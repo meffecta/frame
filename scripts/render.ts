@@ -6,25 +6,27 @@
  *   pnpm render --layout layouts/minimal.json
  *   pnpm render --layout layout-landscape.json   # the frame on its side
  *   pnpm render --state fixtures/agent.json  # notes, lists, meals (default offline); --state none for an empty board
- *   pnpm render --live                       # real sources, config from .dev.vars
+ *   pnpm render --content frame-2026-12-09.json   # real sources, with a file exported in the editor (git-ignored)
  *
  * Writes out/frame.bmp (what the frame gets), out/preview.png (approximate
  * panel colours) and out/preview-device.png (pure palette).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
-import { parseConfig, type RawConfig } from "../src/config";
+import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
+import { configFor } from "../src/config";
 import { encodePreviewPng } from "../src/device/png";
+import { fromBackup } from "../src/editor/backup";
+import { FIRST } from "../src/frames";
 import { parseLayout } from "../src/layout/schema";
-import { renderDashboard } from "../src/pipeline";
+import { keysOf, renderDashboard } from "../src/pipeline";
 import { type BoardState, emptyState, MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
 import { loadNodeAssets } from "./node-assets";
 
 const { values } = parseArgs({
   options: {
-    live: { type: "boolean", default: false },
+    content: { type: "string" },
     now: { type: "string" },
     out: { type: "string", default: "out" },
     name: { type: "string", default: "preview" },
@@ -34,26 +36,30 @@ const { values } = parseArgs({
   },
 });
 
-function readDevVars(): RawConfig {
-  if (!existsSync(".dev.vars")) throw new Error("--live needs a .dev.vars file (copy .dev.vars.example)");
-  const vars: Record<string, string> = {};
-  for (const line of readFileSync(".dev.vars", "utf8").split("\n")) {
-    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);
-    if (m) vars[m[1]] = m[2].replace(/^"(.*)"$/, "$1");
+/** A file exported in the editor. */
+function exported(path: string): BoardState {
+  try {
+    return { ...emptyState(), ...fromBackup(JSON.parse(readFileSync(path, "utf8")), emptyState(), []).content, frames: {} };
+  } catch (e) {
+    console.error(`${path}: ${(e as Error).message}`);
+    process.exit(1);
   }
-  return vars;
 }
 
-const raw = values.live ? readDevVars() : FIXTURE_CONFIG;
-const config = parseConfig(raw);
-const now = values.now ? new Date(values.now) : values.live ? new Date() : FIXTURE_NOW;
+const own = values.content === undefined ? undefined : exported(values.content);
+const live = own !== undefined;
+const config = own ? configFor(own.settings, process.env) : fixtureConfig();
+const now = values.now ? new Date(values.now) : live ? new Date() : FIXTURE_NOW;
 const store = new MemoryStore();
 if (values.battery) {
-  await store.put("device:telemetry", JSON.stringify({ receivedAt: now.toISOString(), batteryMv: Number(values.battery) }));
+  await store.put(keysOf(FIRST).telemetry, JSON.stringify({ receivedAt: now.toISOString(), batteryMv: Number(values.battery) }));
 }
 
-const statePath = values.state ?? (values.live ? "none" : "fixtures/agent.json");
-const state: BoardState = statePath === "none" ? emptyState() : { ...emptyState(), ...JSON.parse(readFileSync(statePath, "utf8")) };
+const statePath = values.state ?? (live ? undefined : "fixtures/agent.json");
+const state: BoardState = {
+  ...(own ?? emptyState()),
+  ...(statePath && statePath !== "none" ? JSON.parse(readFileSync(statePath, "utf8")) : {}),
+};
 
 let layout: unknown;
 if (values.layout) {
@@ -66,7 +72,7 @@ if (values.layout) {
 }
 
 const result = await renderDashboard(
-  { config, now, store, fetch: values.live ? fetch : fixtureFetch, assets: loadNodeAssets(), state: new MemoryStateStore(state) },
+  { config, now, store, fetch: live ? fetch : fixtureFetch, assets: loadNodeAssets(), state: new MemoryStateStore(state) },
   { layout },
 );
 

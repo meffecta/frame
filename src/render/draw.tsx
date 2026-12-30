@@ -49,9 +49,7 @@ export function drawWidget({ widget: options, rect }: Placed, ctx: RenderContext
 export function whatIsMissing(options: AnyWidget, config: Config, off: (r: SourceRequest) => string | undefined): string | undefined {
   const widget = widgetFor(options.type);
   const reason = widget.requires(config) ?? Object.values(widget.needs(options)).flatMap((r) => off(r) ?? [])[0];
-  if (reason) return capital(reason);
-  if (!widget.agents) return undefined;
-  return config.apiToken ? "Your assistants fill this in" : "Set API_TOKEN, so that an assistant can fill it in";
+  return reason && capital(reason);
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

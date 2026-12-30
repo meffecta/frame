@@ -1,4 +1,4 @@
-import { Dot, defineWidget, Empty, LINE_H, Line, T, tight, z } from "../kit";
+import { among, Dot, defineWidget, Empty, LINE_H, Line, T, tight, who, z } from "../kit";
 
 /** Width of a character as a share of the type size, at a guess: text cannot be measured before layout. */
 const CHAR = 0.55;
@@ -30,21 +30,9 @@ export const birthdays = defineWidget({
   type: "birthdays",
   name: "Birthdays",
   group: "Family",
-  description: "Days left to the next birthday in the family. On the day it congratulates.",
+  description: "Days left to the next birthday among the people under Content. On the day it congratulates.",
   options: {
-    birthdays: z
-      .array(
-        z
-          .object({
-            name: z.string().min(1).max(30).describe("Whose birthday it is.").meta({ title: "Name" }),
-            date: z.iso.date().describe("The day they were born.").meta({ title: "Born" }),
-          })
-          .strict(),
-      )
-      .max(40)
-      .default([])
-      .describe("Everyone's name and date of birth, in any order.")
-      .meta({ title: "Birthdays" }),
+    who: who("the birthdays"),
     age: z.boolean().default(true).describe("Say how old they turn.").meta({ title: "Age" }),
   },
   row: { height: 190 },
@@ -84,15 +72,16 @@ export const birthdays = defineWidget({
   },
   render({ options, rect, ctx, t }) {
     const { config, today, accent } = ctx;
-    const all = options.birthdays.map((b) => nextBirthday(b, today));
+    const all = config.people.flatMap(({ name, birthday, color }) =>
+      birthday && among(options.who, name) ? [{ ...nextBirthday({ name, date: birthday }, today), color }] : [],
+    );
     if (all.length === 0) return <Empty text={t.none} />;
     // One day at a time. Those who share it are shown together.
     const days = Math.min(...all.map((b) => b.days));
     const next = all.filter((b) => b.days === days).sort((a, b) => a.name.localeCompare(b.name, config.locale));
-    const colorOf = (name: string) => config.people.find((p) => p.name.toLocaleLowerCase() === name.toLocaleLowerCase())?.color;
     const says = (b: Birthday) => (options.age && b.age ? t.turns(b.name, b.age) : t.birthday(b.name));
 
-    const color = next.length === 1 ? colorOf(next[0].name) : undefined;
+    const color = next.length === 1 ? next[0].color : undefined;
     const names = new Intl.ListFormat(config.locale, { type: "conjunction" }).format(next.map((b) => b.name));
     const alone = next.length === 1 ? next[0] : undefined;
 

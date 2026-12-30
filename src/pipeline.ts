@@ -1,9 +1,10 @@
 import { backgroundPixels } from "./backgrounds";
-import type { Config } from "./config";
+import { type Config, withFrame } from "./config";
 import { encodeBmp4 } from "./device/bmp";
 import { orientationOf, toPanel } from "./device/orientation";
-import { type Board, Color, FRAMES, type FrameModel, PANELS, pixelsOf } from "./device/spec";
-import { frameOf, type Telemetry } from "./device/telemetry";
+import { type Board, Color, PANELS, pixelsOf } from "./device/spec";
+import { modelOf, type Telemetry } from "./device/telemetry";
+import { FIRST, type Frame, type Frames, frameIn, frameName, framesOf, nameFor, newFrame } from "./frames";
 import { sha256 } from "./hash";
 import { say } from "./kit/words";
 import { resolveLayout } from "./layout/default";
@@ -17,20 +18,17 @@ import { strings } from "./render/i18n";
 import { type Ground, type RenderAssets, rasterize } from "./render/renderer";
 import { type Answers, collect, type SourceState } from "./sources/collect";
 
-import { type BoardState, emptyState, type StateStore } from "./state/state";
+import { emptyState, type StateStore } from "./state/state";
 import { getJson, putJson, type Store } from "./store";
 import { localParts } from "./time";
 
-/** Where things about one frame are kept. */
-export function keysOf(frame: FrameModel) {
-  const of = (key: string) => (frame === "L" ? key : `${key}:${frame}`);
-  return {
-    image: of("frame:bmp"),
-    status: of("frame:status"),
-    telemetry: of("device:telemetry"),
-    settingsRead: of("device:settings"),
-  };
-}
+/** Where things about one frame are kept, by its name. */
+export const keysOf = (name: string) => ({
+  image: `frame:${name}:image`,
+  status: `frame:${name}:status`,
+  telemetry: `frame:${name}:telemetry`,
+  settingsRead: `frame:${name}:settings`,
+});
 
 export interface FrameMeta {
   etag: string;
@@ -58,11 +56,11 @@ export interface PipelineContext {
   config: Config;
   now: Date;
   store: Store;
-  /** Which frame it is for. Omitted: the one that called last. */
-  frame?: FrameModel;
+  /** Name of the frame it is for. Omitted: the one that called last. */
+  frame?: string;
   fetch: typeof fetch;
   assets: RenderAssets;
-  /** What agents have put on the board. Omitted: nothing. */
+  /** What has been put on the board, and the frames. Omitted: nothing, and one frame. */
   state?: StateStore;
   /** Which version of the code is running. A new one draws again even when the board has not changed. */
   build?: string;
@@ -80,53 +78,81 @@ export interface RenderOptions {
 /** A frame that has not called for this long is not drawn for any more. */
 const GONE_MS = 30 * 86_400_000;
 
+/** A frame, and how it stands. */
+export interface Standing extends Board {
+  name: string;
+}
+type Lookup = Pick<PipelineContext, "store" | "now" | "state" | "frame">;
+
+const allFrames = async ({ state }: Pick<PipelineContext, "state">): Promise<Frames> => framesOf((await state?.get())?.frames ?? {});
+const telemetryOf = ({ store }: Pick<PipelineContext, "store">, name: string) => getJson<Telemetry>(store, keysOf(name).telemetry);
+
+/** Names of the frames that call, the one that called last first. Before any has called: the first there is. */
+export async function framesInUse(ctx: Lookup): Promise<string[]> {
+  const names = Object.keys(await allFrames(ctx));
+  const calls = await Promise.all(names.map(async (name) => ({ name, at: Date.parse((await telemetryOf(ctx, name))?.receivedAt ?? "") })));
+  const seen = calls.filter((c) => !Number.isNaN(c.at)).sort((a, b) => b.at - a.at);
+  return seen.length > 0 ? seen.filter((s, i) => i === 0 || ctx.now.getTime() - s.at < GONE_MS).map((s) => s.name) : [names[0]];
+}
+
 /**
- * The frames that use this deployment, the one that called last first. A
- * household can have one of each. Before any has called: the L.
+ * The name of the frame that is calling. One that calls for the first time is
+ * added; if none has called before, it takes over what has been arranged so far.
  */
-export async function framesInUse({ store, now }: Pick<PipelineContext, "store" | "now">): Promise<FrameModel[]> {
-  const calls = await Promise.all(FRAMES.map((f) => getJson<Telemetry>(store, keysOf(f).telemetry)));
-  const seen = calls.flatMap((t) => (t ? [{ frame: frameOf(t), at: Date.parse(t.receivedAt) }] : [])).sort((a, b) => b.at - a.at);
-  return seen.length > 0 ? seen.filter((s, i) => i === 0 || now.getTime() - s.at < GONE_MS).map((s) => s.frame) : ["L"];
+export async function identify(ctx: Lookup & { state: StateStore }, user: string, telemetry: Telemetry): Promise<string> {
+  const { frames } = await ctx.state.get();
+  const model = modelOf(telemetry);
+  const wanted = frameName(user);
+  const names = Object.keys(framesOf(frames));
+  const waiting = names.length === 1 && names[0] === FIRST && !(await telemetryOf(ctx, FIRST));
+  const name = waiting ? wanted : nameFor(frames, wanted, model);
+  if (frameIn(frames, name)?.model === model) return name;
+  await ctx.state.apply(
+    { op: "add_frame", frame: name, model, ...(waiting ? { replaces: FIRST } : {}) },
+    ctx.now.toISOString().slice(0, 10),
+  );
+  return name;
 }
 
 /**
  * The frame and which way up it stands: what it said the last time it asked
  * for the image, or as the image already is when it did not say.
  */
-export async function currentBoard(ctx: Pick<PipelineContext, "config" | "store" | "now" | "frame">): Promise<Board> {
-  const { config, store } = ctx;
-  const frame = ctx.frame ?? (await framesInUse(ctx))[0];
+export async function currentBoard(ctx: Lookup): Promise<Standing> {
+  const name = ctx.frame ?? (await framesInUse(ctx))[0];
+  const { model, autoRotation } = frameIn(await allFrames(ctx), name) ?? newFrame("L");
   // The frame has been told not to turn, so it is not to turn from here either.
-  if (config.frameSettings.autoRotation === false) return { frame, orientation: "portrait" };
-  const said = orientationOf((await getJson<Telemetry>(store, keysOf(frame).telemetry))?.orientation);
-  return { frame, orientation: said ?? (await getJson<RenderStatus>(store, keysOf(frame).status))?.orientation ?? "portrait" };
+  if (autoRotation === false) return { name, frame: model, orientation: "portrait" };
+  const said = orientationOf((await telemetryOf(ctx, name))?.orientation);
+  const drawn = (await getJson<RenderStatus>(ctx.store, keysOf(name).status))?.orientation;
+  return { name, frame: model, orientation: said ?? drawn ?? "portrait" };
 }
 
 /** Every frame in use and how it stands, the one that called last first. */
-export async function boardsInUse(ctx: Pick<PipelineContext, "config" | "store" | "now">): Promise<Board[]> {
+export async function boardsInUse(ctx: Lookup): Promise<Standing[]> {
   return Promise.all((await framesInUse(ctx)).map((frame) => currentBoard({ ...ctx, frame })));
 }
 
-async function chooseLayout(ctx: PipelineContext, layouts: BoardState["layouts"], wanted: unknown) {
-  if (wanted === undefined) return resolveLayout(layouts, await currentBoard(ctx));
+function chooseLayout(standing: Standing, layouts: Frame["layouts"], wanted: unknown) {
+  if (wanted === undefined) return resolveLayout(layouts, standing);
   const { layout, problems } = parseLayout(wanted);
-  return layout
-    ? { layout, custom: true, problems: [] }
-    : { ...resolveLayout({}, { frame: ctx.frame ?? "L", orientation: "portrait" }), problems };
+  return layout ? { layout, custom: true, problems: [] } : { ...resolveLayout({}, { ...standing, orientation: "portrait" }), problems };
 }
 
 /** Load what the layout needs and lay the board out as SVG. This is the cheap part of a render. */
 async function compose(ctx: PipelineContext, options: RenderOptions = {}) {
-  const { config, now } = ctx;
-  const t = strings(config.locale);
+  const { now } = ctx;
   const state = (await ctx.state?.get()) ?? emptyState();
-  const resolved = await chooseLayout(ctx, state.layouts, options.layout);
+  const standing = await currentBoard(ctx);
+  const own = frameIn(framesOf(state.frames), standing.name) ?? newFrame(standing.frame);
+  const config = withFrame(ctx.config, own);
+  const t = strings(config.locale);
+  const resolved = chooseLayout(standing, own.layouts, options.layout);
   const { layout } = resolved;
   const { background, frame, orientation } = layout;
   const board: Board = { frame, orientation };
   const [telemetry, answers, photo] = await Promise.all([
-    getJson<Telemetry>(ctx.store, keysOf(frame).telemetry),
+    telemetryOf(ctx, standing.name),
     collect(requestsOf(layout, config), ctx),
     background && !options.open ? backgroundPixels(ctx.store, background, board) : undefined,
   ]);

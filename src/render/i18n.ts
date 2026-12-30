@@ -3,7 +3,7 @@ import { languageOf } from "../kit/words";
 /**
  * Words that more than one part of the board uses and Intl cannot produce.
  * Weekday/month names, "today"/"tomorrow" and number formats come from Intl
- * using LOCALE. A widget's own words are in its own file.
+ * using the locale. A widget's own words are in its own file.
  */
 export interface Strings {
   everyone: string;

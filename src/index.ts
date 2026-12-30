@@ -1,4 +1,4 @@
-import { parseConfig } from "./config";
+import { parseAccess } from "./access";
 import { checkAuth, checkBearer, checkHttps, ONLY_HTTPS } from "./worker/auth";
 import type { Env } from "./worker/frame-do";
 
@@ -21,7 +21,7 @@ export default {
     if (pathname === "/favicon.ico") return new Response(null, { status: 404 });
 
     const forAgents = pathname === "/mcp" || pathname === "/api" || pathname.startsWith("/api/");
-    const refused = (forAgents ? checkBearer : checkAuth)(request, parseConfig(env));
+    const refused = (forAgents ? checkBearer : checkAuth)(request, parseAccess(env));
     if (refused) return refused;
     if (!forAgents && fromElsewhere(request)) return new Response("Refused: this came from another site\n", { status: 403 });
     const page = pathname === "/editor" || (pathname.startsWith("/editor/") && !pathname.startsWith("/editor/api/"));

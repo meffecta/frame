@@ -7,7 +7,7 @@ import { localDateKey, localParts } from "../time";
  * Weather from MET Norway (the API behind yr.no), locationforecast 2.0 "compact".
  * Terms: https://api.met.no/doc/TermsOfService — requires an identifying
  * User-Agent with contact info, honouring Expires, and If-Modified-Since.
- * Coordinates are rounded to 4 decimals in config (their caching requirement).
+ * Coordinates are rounded to 4 decimals in src/content.ts (their caching requirement).
  */
 
 export interface WeatherPoint {
@@ -42,14 +42,19 @@ interface CachedResponse {
 const BASE = "https://api.met.no/weatherapi/locationforecast/2.0/compact";
 
 const settings = {
-  MET_USER_AGENT: z.string().describe("Who is asking, with contact info, which met.no requires. E.g. `my-frame/1.0 you@example.com`."),
+  contact: z
+    .string()
+    .regex(/^[\x20-\x7e]+$/)
+    .max(200)
+    .describe("Your email address or website. MET Norway, where the forecast comes from, requires a way to reach whoever asks.")
+    .meta({ title: "Contact for the weather service" }),
 };
 
 export const weather = defineSource({
   id: "weather",
   name: { en: "Weather", sv: "Väder", nb: "Vær", de: "Wetter" },
   settings,
-  requires: (config) => (config.location ? undefined : "set LATITUDE and LONGITUDE"),
+  requires: (config) => (config.location ? undefined : "set the place"),
   async load(ctx): Promise<WeatherData> {
     const body = await fetchForecast(ctx);
     return summarize(JSON.parse(body) as MetResponse, ctx.now, ctx.config.timezone);
@@ -59,13 +64,13 @@ export const weather = defineSource({
 /** An unused forecast is forgotten after this long. */
 const KEEP_S = 7 * 86_400;
 
-async function fetchForecast({ config, now, store, fetch, settings }: SourceContext<{ MET_USER_AGENT: string }>): Promise<string> {
+async function fetchForecast({ config, now, store, fetch, settings }: SourceContext<{ contact: string }>): Promise<string> {
   const { lat, lon } = config.location!;
   const cacheKey = `${lat},${lon}`;
   const cached = await getJson<CachedResponse>(store, cacheKey);
   if (cached?.expires && cached.expires > now.getTime()) return cached.body;
 
-  const headers: Record<string, string> = { "User-Agent": settings.MET_USER_AGENT };
+  const headers: Record<string, string> = { "User-Agent": `frame (${settings.contact})` };
   if (cached?.lastModified) headers["If-Modified-Since"] = cached.lastModified;
   const res = await fetch(`${BASE}?lat=${lat}&lon=${lon}`, { headers });
 

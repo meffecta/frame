@@ -28,7 +28,7 @@ export const quote = defineWidget({
   name: "Quote of the day",
   group: "Other",
   description:
-    "A quote and who said it, a new one every day, as large as the box allows. Follows LOCALE: German, Swedish (mostly proverbs), or else English.",
+    "A quote and who said it, a new one every day, as large as the box allows. Follows the language of the board: German, Swedish (mostly proverbs), or else English.",
   options: {
     align: align(["left", "center", "right"], "left"),
   },

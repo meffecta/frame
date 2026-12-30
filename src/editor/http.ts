@@ -1,34 +1,51 @@
 import { z } from "zod";
 import kitchen from "../../layouts/kitchen.json";
 import minimal from "../../layouts/minimal.json";
-import photo from "../../layouts/photo.json";
+import photoLayout from "../../layouts/photo.json";
 import photoSmall from "../../layouts/photo-7.json";
 import photoSmallLandscape from "../../layouts/photo-7-landscape.json";
 import photoLandscape from "../../layouts/photo-landscape.json";
-import today from "../../layouts/today.json";
+import today_ from "../../layouts/today.json";
 import todayLandscape from "../../layouts/today-landscape.json";
-import { callTool, type ToolContext } from "../agent/tools";
-import { BackgroundError, backgroundEdit, backgroundSource, PhotoEdit, saveBackground } from "../backgrounds";
+import { callTool, type ToolContext, wakeAfter } from "../agent/tools";
+import {
+  BackgroundError,
+  backgroundIds,
+  backgroundOrigin,
+  PhotoEdit,
+  photoSource,
+  photos,
+  removePhoto,
+  saveBackground,
+  savePhoto,
+} from "../backgrounds";
 import type { Config } from "../config";
+import type { Settings } from "../content";
 import { sleepSecondsUntilNextWake } from "../device/schedule";
-import { BOARDS, type Board, boardKey } from "../device/spec";
-import { type AnySource, readSettings } from "../kit/source";
+import { BOARDS, boardKey, ORIENTATIONS, type Orientation } from "../device/spec";
+import type { Telemetry } from "../device/telemetry";
+import { type Frame, FrameOptions, frameName, framesOf, labelOf, Model } from "../frames";
+import { type AnySource, readSettings, titleOf } from "../kit/source";
 import { DEFAULT_LAYOUTS, resolveLayout } from "../layout/default";
 import { type AnyWidget, type Layout, layoutJsonSchema, parseLayout } from "../layout/schema";
+import { currentBoard, keysOf } from "../pipeline";
 import { whatIsMissing } from "../render/draw";
-import type { Store } from "../store";
-import { localParts } from "../time";
-import { fresh, widgets } from "../widgets/index";
+import { type Op, StateError } from "../state/state";
+import { getJson, type Store } from "../store";
+import { localDateKey } from "../time";
+import { allSources, fresh, widgets } from "../widgets/index";
+import { BackupError, backupOf, fromBackup } from "./backup";
+import { ContentInput, type ContentView, contentToStore, contentView } from "./content";
 
 /**
- * What the layout editor (editor/, served at /editor) talks to. Behind a
- * login that the frame does not have. Saving goes through the same tools agents use, so a
- * layout is checked in one place.
+ * What the editor (editor/, served at /editor) talks to. Behind a login that
+ * no frame has. A layout is saved with the same tool agents use, so it is
+ * checked in one place.
  */
 export interface EditorContext extends ToolContext {
   store: Store;
   /** The layout as a PNG, with today's data. With `photo`: transparent where the photo is to show. */
-  preview(layout: unknown, photo: boolean): Promise<Uint8Array>;
+  preview(layout: unknown, photo: boolean, frame: string): Promise<Uint8Array>;
 }
 
 /** A widget as the editor knows it. All of it comes from the widget's own file. */
@@ -44,68 +61,200 @@ export interface ShelfItem {
   missing?: string;
 }
 
+/** A frame as the editor knows it. */
+export interface FrameView {
+  /** The user name it logs in with. */
+  name: string;
+  label: string;
+  model: Frame["model"];
+  options: FrameOptions;
+  /** How it stands now. */
+  stands: Orientation;
+  /** When it last fetched its image. Undefined: never. */
+  lastCall?: string;
+  batteryMv?: number;
+  /** When it shows what is saved now, local time. */
+  nextWake: string;
+  layouts: Record<Orientation, Layout>;
+}
+
+/** A setting of a data source, to be made into a form. */
+export interface SourceForm {
+  id: string;
+  title: string;
+  /** JSON Schema of its settings. */
+  schema: object;
+}
+
 export interface EditorState {
-  /** The frames in use and how each stands now, the one that called last first. */
-  inUse: Board[];
-  /** By `boardKey`. */
-  layouts: Record<string, Layout>;
+  /** The one that called last first. */
+  frames: FrameView[];
+  content: ContentView;
+  sources: SourceForm[];
+  /** Ids, the newest first. */
+  photos: string[];
   shelf: ShelfItem[];
   schema: object;
   /** Layouts to start from, each for one board: the bundled one first, then the examples. */
   presets: Layout[];
-  /** When the frame shows what is saved now, local time. */
-  nextWake: string;
 }
 
-const PreviewInput = z.object({ layout: z.unknown(), photo: z.boolean().default(false) }).strict();
-const LayoutInput = z.object({ layout: z.record(z.string(), z.unknown()) }).strict();
+const Name = z.string().min(1).max(40);
+const PreviewInput = z.object({ frame: Name, layout: z.unknown(), photo: z.boolean().default(false) }).strict();
+const LayoutInput = z.object({ frame: Name, layout: z.record(z.string(), z.unknown()) }).strict();
+const ContentChange = z.object({ content: ContentInput, before: z.record(z.string(), z.unknown()) }).strict();
+const NewFrame = z.object({ name: Name, model: Model }).strict();
+const FrameChange = z.object({ name: Name, options: FrameOptions }).strict();
+const OldFrame = z.object({ name: Name }).strict();
 
 const fail = (error: string, status = 422) => Response.json({ error }, { status });
+const said = (e: z.ZodError) =>
+  e.issues
+    .slice(0, 4)
+    .map((i) => `${i.path.slice(1).join(" ") || "input"}: ${i.message}`)
+    .join("; ");
 
 export async function handleEditor(request: Request, url: URL, ctx: EditorContext): Promise<Response> {
   const path = url.pathname.replace(/^\/editor\/api\//, "");
-  const asked = /^backgrounds\/([0-9a-f]{24})(\/photo\.jpg)?$/.exec(path);
-
-  if (request.method === "GET" && path === "state") return Response.json(await state(ctx));
-
-  if (request.method === "POST" && path === "preview") {
-    const input = PreviewInput.safeParse(await body(request));
-    if (!input.success) return fail("Expected { layout, photo }", 400);
-    const parsed = parseLayout(input.data.layout);
-    if (!parsed.layout) return fail(parsed.problems.join("; "));
-    const png = await ctx.preview(parsed.layout, input.data.photo);
-    return new Response(png as BodyInit, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
-  }
-
-  if (request.method === "PUT" && path === "layout") {
-    const input = LayoutInput.safeParse(await body(request));
-    if (!input.success) return fail("Expected { layout }", 400);
-    const r = await callTool("set_layout", input.data, ctx);
-    return r.ok ? Response.json(await state(ctx)) : fail(r.error);
-  }
-
-  if (request.method === "POST" && path === "backgrounds") return addBackground(request, ctx);
-  if (request.method === "GET" && asked) {
-    const [, id, jpeg] = asked;
-    if (!jpeg) {
-      const edit = await backgroundEdit(ctx.store, id);
-      return edit ? Response.json({ edit }) : fail("No such photo", 404);
+  const called = `${request.method} ${path}`;
+  const photo = /^photos\/([0-9a-f]{24})$/.exec(path)?.[1];
+  const background = /^backgrounds\/([0-9a-f]{24})$/.exec(path)?.[1];
+  try {
+    if (called === "GET state") return Response.json(await state(ctx));
+    if (called === "POST preview") {
+      const input = PreviewInput.safeParse(await body(request));
+      if (!input.success) return fail("Expected { frame, layout, photo }", 400);
+      const parsed = parseLayout(input.data.layout);
+      if (!parsed.layout) return fail(parsed.problems.join("; "));
+      const png = await ctx.preview(parsed.layout, input.data.photo, input.data.frame);
+      return new Response(png as BodyInit, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
     }
-    const source = await backgroundSource(ctx.store, id);
-    if (!source) return fail("No such photo", 404);
-    return new Response(source as BodyInit, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" } });
+    if (called === "PUT layout") {
+      const input = LayoutInput.safeParse(await body(request));
+      if (!input.success) return fail("Expected { frame, layout }", 400);
+      const r = await callTool("set_layout", input.data, ctx);
+      return r.ok ? Response.json(await state(ctx)) : fail(r.error);
+    }
+    if (called === "PUT content") return await saveContent(await body(request), ctx);
+    if (called === "GET export") {
+      const name = `frame-${today(ctx)}.json`;
+      return new Response(`${JSON.stringify(backupOf(await ctx.state.get()), null, 2)}\n`, {
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Disposition": `attachment; filename="${name}"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+    if (called === "POST import") {
+      const { content, lost } = fromBackup(await body(request), await ctx.state.get(), await backgroundIds(ctx.store));
+      const bad = badSetting(content.settings);
+      if (bad) return fail(bad);
+      await ctx.state.apply({ op: "restore", content }, today(ctx));
+      await ctx.refresh();
+      return Response.json({ state: await state(ctx), lost });
+    }
+    if (path === "frames") {
+      const op = await frameOp(request.method, await body(request));
+      return op ? await apply(op, ctx) : fail("Not found", 404);
+    }
+
+    if (called === "POST photos") {
+      return Response.json({ id: await savePhoto(ctx.store, new Uint8Array(await request.arrayBuffer())) });
+    }
+    if (photo && request.method === "GET") {
+      const source = await photoSource(ctx.store, photo);
+      if (!source) return fail("No such photo", 404);
+      return new Response(source as BodyInit, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" } });
+    }
+    if (photo && request.method === "DELETE") {
+      await removePhoto(ctx.store, photo, await backgroundsInUse(ctx));
+      return Response.json(await state(ctx));
+    }
+    if (called === "POST backgrounds") return Response.json({ id: await addBackground(await request.formData(), ctx) });
+    if (background && request.method === "GET") {
+      const origin = await backgroundOrigin(ctx.store, background);
+      return origin ? Response.json(origin) : fail("No such photo", 404);
+    }
+    return fail("Not found", 404);
+  } catch (e) {
+    if (e instanceof BackgroundError || e instanceof BackupError || e instanceof StateError) return fail(e.message);
+    if (e instanceof z.ZodError) return fail(said(e));
+    if (e instanceof SyntaxError || e instanceof TypeError) return fail("The request could not be read", 400);
+    throw e;
   }
-  return fail("Not found", 404);
+}
+
+const today = (ctx: EditorContext) => localDateKey(ctx.now, ctx.config.timezone);
+
+/** Make a change, redraw what it touches, and say how things are now. */
+async function apply(op: Op, ctx: EditorContext): Promise<Response> {
+  await ctx.state.apply(op, today(ctx));
+  await ctx.refresh();
+  return Response.json(await state(ctx));
+}
+
+/** Nothing is overwritten that the one who saves has not seen: agents write here too. */
+async function saveContent(sent: unknown, ctx: EditorContext): Promise<Response> {
+  const { content, before } = ContentChange.parse(sent);
+  const stored = await ctx.state.get();
+  const now = contentView(stored, today(ctx));
+  for (const key of Object.keys(content) as (keyof ContentInput)[]) {
+    if (canonical(before[key]) !== canonical(now[key])) {
+      return fail("Someone else has changed this since you opened it. Reload the page to see it.", 409);
+    }
+  }
+  let toStore: ReturnType<typeof contentToStore>;
+  try {
+    toStore = contentToStore(content, stored);
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+  const bad = toStore.settings && badSetting(toStore.settings);
+  if (bad) return fail(bad);
+  return apply({ op: "set_content", content: toStore }, ctx);
+}
+
+/** A setting that its data source would not take. */
+function badSetting({ sources }: Settings): string | undefined {
+  for (const source of allSources()) {
+    for (const [key, schema] of Object.entries((source.settings ?? {}) as Record<string, z.ZodType>)) {
+      const value = sources[source.id]?.[key];
+      if (value && !schema.safeParse(value).success) return `${titleOf(key, schema)} is not valid`;
+    }
+  }
+  return undefined;
+}
+
+/** The same text for the same content, in whatever order its keys come. */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_, x) =>
+    x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
+  );
+
+function frameOp(method: string, sent: unknown): Op | undefined {
+  if (method === "POST") {
+    const { name, model } = NewFrame.parse(sent);
+    return { op: "add_frame", frame: frameName(name), model };
+  }
+  if (method === "PUT") {
+    const { name, options } = FrameChange.parse(sent);
+    return { op: "set_frame", frame: name, options };
+  }
+  if (method === "DELETE") return { op: "remove_frame", frame: OldFrame.parse(sent).name };
+  return undefined;
 }
 
 async function state(ctx: EditorContext): Promise<EditorState> {
-  const { layouts } = await ctx.state.get();
+  const stored = await ctx.state.get();
   const { config } = ctx;
-  const wake = new Date(ctx.now.getTime() + sleepSecondsUntilNextWake(ctx.now, config.wakeTimes, config.timezone) * 1000 + 30_000);
-  const p = localParts(wake, config.timezone);
   return {
-    inUse: await ctx.boards(),
-    layouts: Object.fromEntries(BOARDS.map((b) => [boardKey(b), resolveLayout(layouts, b).layout])),
+    frames: await frameViews(ctx),
+    content: contentView(stored, today(ctx)),
+    sources: allSources().flatMap((s) =>
+      s.settings ? [{ id: s.id, title: s.name.en, schema: z.toJSONSchema(z.object(s.settings), { io: "input" }) }] : [],
+    ),
+    photos: await photos(ctx.store),
     shelf: widgets.map((w) => {
       const options = fresh(w) as AnyWidget;
       const { type, name, group, surface, row } = w;
@@ -114,44 +263,54 @@ async function state(ctx: EditorContext): Promise<EditorState> {
     schema: layoutJsonSchema(),
     presets: [
       ...BOARDS.map((b) => DEFAULT_LAYOUTS[b.frame][b.orientation]),
-      ...[today, todayLandscape, photo, photoLandscape, kitchen, minimal, photoSmall, photoSmallLandscape].flatMap(
+      ...[today_, todayLandscape, photoLayout, photoLandscape, kitchen, minimal, photoSmall, photoSmallLandscape].flatMap(
         (l) => parseLayout(l).layout ?? [],
       ),
     ],
-    nextWake: `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`,
   };
 }
+
+async function frameViews(ctx: EditorContext): Promise<FrameView[]> {
+  const { frames } = await ctx.state.get();
+  const views = Object.entries(framesOf(frames)).map(async ([name, frame]): Promise<FrameView> => {
+    const { model, layouts, ...options } = frame;
+    const telemetry = await getJson<Telemetry>(ctx.store, keysOf(name).telemetry);
+    const { orientation } = await currentBoard({ ...ctx, frame: name });
+    const wake = sleepSecondsUntilNextWake(ctx.now, options.wakeTimes, ctx.config.timezone);
+    return {
+      name,
+      label: labelOf(name, frame),
+      model,
+      options,
+      stands: orientation,
+      lastCall: telemetry?.receivedAt,
+      batteryMv: telemetry?.batteryMv,
+      nextWake: wakeAfter(ctx.now, wake, ctx.config.timezone).local,
+      layouts: Object.fromEntries(
+        ORIENTATIONS.map((o) => [o, resolveLayout(layouts, { frame: model, orientation: o }).layout]),
+      ) as FrameView["layouts"],
+    };
+  });
+  return (await Promise.all(views)).sort((a, b) => (b.lastCall ?? "").localeCompare(a.lastCall ?? ""));
+}
+
+const backgroundsInUse = async (ctx: EditorContext) =>
+  (await frameViews(ctx)).flatMap((f) => ORIENTATIONS.map((o) => f.layouts[o].background));
 
 function off(source: AnySource, config: Config): string | undefined {
   const r = readSettings(source, config);
   return "missing" in r ? r.missing : undefined;
 }
 
-async function addBackground(request: Request, ctx: EditorContext): Promise<Response> {
-  try {
-    const form = await request.formData();
-    const bytes = async (name: string) => {
-      const part = form.get(name) as unknown;
-      if (!(part instanceof Blob)) throw new BackgroundError(`Missing "${name}"`);
-      return new Uint8Array(await part.arrayBuffer());
-    };
-    const edit = PhotoEdit.safeParse(JSON.parse(String(form.get("edit"))));
-    if (!edit.success) throw new BackgroundError("The crop is not valid");
-    const board = BOARDS.find((b) => boardKey(b) === form.get("board"));
-    if (!board) throw new BackgroundError(`Expected a board: ${BOARDS.map(boardKey).join(", ")}`);
-    const { layouts } = await ctx.state.get();
-    const photo = { pixels: await bytes("pixels"), source: await bytes("source"), edit: edit.data, board };
-    const id = await saveBackground(
-      ctx.store,
-      photo,
-      BOARDS.map((b) => resolveLayout(layouts, b).layout.background),
-    );
-    return Response.json({ id });
-  } catch (e) {
-    if (e instanceof BackgroundError) return fail(e.message);
-    if (e instanceof SyntaxError || e instanceof TypeError) return fail("Expected a form with pixels, source and edit", 400);
-    throw e;
-  }
+async function addBackground(form: FormData, ctx: EditorContext): Promise<string> {
+  const pixels = form.get("pixels") as unknown;
+  if (!(pixels instanceof Blob)) throw new BackgroundError('Missing "pixels"');
+  const edit = PhotoEdit.safeParse(JSON.parse(String(form.get("edit"))));
+  if (!edit.success) throw new BackgroundError("The crop is not valid");
+  const board = BOARDS.find((b) => boardKey(b) === form.get("board"));
+  if (!board) throw new BackgroundError(`Expected a board: ${BOARDS.map(boardKey).join(", ")}`);
+  const made = { pixels: new Uint8Array(await pixels.arrayBuffer()), photo: String(form.get("photo")), edit: edit.data, board };
+  return saveBackground(ctx.store, made, await backgroundsInUse(ctx));
 }
 
 async function body(request: Request): Promise<unknown> {

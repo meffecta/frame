@@ -16,12 +16,12 @@ interface Departure {
 export const departures = defineSource({
   id: "departures",
   name: { en: "Departures", sv: "Avgångar" },
-  settings: {
+  secrets: {
     DEPARTURES_KEY: z.string().describe("Key from transit.example."),
   },
-  async load({ fetch, settings }, { stop }: { stop: string }): Promise<Departure[]> {
+  async load({ fetch, secrets }, { stop }: { stop: string }): Promise<Departure[]> {
     const res = await fetch(`https://transit.example/stops/${encodeURIComponent(stop)}`, {
-      headers: { Authorization: `Bearer ${settings.DEPARTURES_KEY}` },
+      headers: { Authorization: `Bearer ${secrets.DEPARTURES_KEY}` },
     });
     if (!res.ok) throw new Error(`transit.example HTTP ${res.status}`);
     const body = (await res.json()) as { departures: Departure[] };

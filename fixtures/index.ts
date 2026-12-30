@@ -6,26 +6,36 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { RawConfig } from "../src/config";
+import { type Config, configFor } from "../src/config";
+import { Settings } from "../src/content";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** 09:20 local on Wednesday 2026-12-09, just after yr-compact.json was issued. */
 export const FIXTURE_NOW = new Date("2026-12-09T08:20:00Z");
 
-export const FIXTURE_CONFIG: RawConfig & Record<string, string> = {
-  TIMEZONE: "Europe/Stockholm",
-  LOCALE: "sv-SE",
-  LATITUDE: "59.9139",
-  LONGITUDE: "10.7522",
-  LOCATION_NAME: "Oslo",
-  WAKE_TIMES: "06:00,12:00,17:00",
-  MET_USER_AGENT: "eink-frame-fixture/0.1",
-  CALENDARS: "Familj|black|https://fixture.invalid/family.ics; Sam|green|https://fixture.invalid/sam.ics",
-  PEOPLE: "Alva|red; Noah|blue; Sam|green; Maja|yellow",
-  CALENDAR_DAYS: "7",
-  ELECTRICITY_AREA: "SE3",
-};
+/** What would be under Content. */
+export const FIXTURE_SETTINGS: Settings = Settings.parse({
+  timezone: "Europe/Stockholm",
+  locale: "sv-SE",
+  place: { lat: 59.9139, lon: 10.7522, name: "Oslo" },
+  people: [
+    { name: "Alva", color: "red", birthday: "2018-01-14" },
+    { name: "Noah", color: "blue", birthday: "2015-06-02" },
+    { name: "Sam", color: "green", birthday: "1984-12-24" },
+    { name: "Maja", color: "yellow" },
+    { name: "Farmor", birthday: "1951-03-30" },
+  ],
+  calendars: [
+    { id: "c1", name: "Familj", color: "black", url: "https://fixture.invalid/family.ics" },
+    { id: "c2", name: "Sam", color: "green", url: "https://fixture.invalid/sam.ics" },
+  ],
+  sources: { weather: { contact: "fixture@example.com" }, electricity: { area: "SE3" } },
+});
+
+/** The fixture world's config, with other settings where a test wants them. */
+export const fixtureConfig = (over: Partial<Settings> = {}, secrets: Config["secrets"] = {}): Config =>
+  configFor({ ...FIXTURE_SETTINGS, ...over }, secrets);
 
 export function fixtureFile(name: string): string {
   return readFileSync(join(here, name), "utf8");

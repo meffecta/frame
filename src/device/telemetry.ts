@@ -37,5 +37,5 @@ export function parseTelemetry(headers: Headers, now: Date): Telemetry | undefin
   return present ? t : undefined;
 }
 
-/** Which frame it is. Older firmware does not say, and ran on the L. */
-export const frameOf = (t: Telemetry | undefined): FrameModel => FRAMES.find((f) => PANELS[f].display === t?.display) ?? "L";
+/** Which model it is. Older firmware does not say, and ran on the L. */
+export const modelOf = (t: Telemetry | undefined): FrameModel => FRAMES.find((f) => PANELS[f].display === t?.display) ?? "L";

@@ -38,7 +38,7 @@ export const almanac = defineSource({
   id: "almanac",
   name: { en: "Almanac", sv: "Almanacka", nb: "Almanakk", de: "Kalender" },
   quiet: true,
-  requires: (config) => (config.locale.toLowerCase().startsWith("sv") ? undefined : "only with LOCALE=sv-SE"),
+  requires: (config) => (config.locale.toLowerCase().startsWith("sv") ? undefined : "only when the language is Swedish"),
   async load(ctx): Promise<AlmanacData> {
     const wanted = Array.from({ length: DAYS_AHEAD }, (_, i) => addDays(ctx.today, i));
     const months = [...new Set(wanted.map((d) => d.slice(0, 7)))];

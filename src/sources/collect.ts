@@ -49,8 +49,8 @@ export async function collect(requests: SourceRequest[], ctx: CollectContext): P
 
 async function answer({ source, params, key }: SourceRequest, ctx: CollectContext): Promise<Answer> {
   const { config, now } = ctx;
-  const settings = readSettings(source, config);
-  if ("missing" in settings) return { source, status: { state: "off", reason: settings.missing } };
+  const own = readSettings(source, config);
+  if ("missing" in own) return { source, status: { state: "off", reason: own.missing } };
 
   const today = localDateKey(now, config.timezone);
   const lastKey = `cache:last:${key}`;
@@ -68,11 +68,11 @@ async function answer({ source, params, key }: SourceRequest, ctx: CollectContex
   const started = Date.now();
   try {
     const store = scoped(ctx.store, `cache:${source.id}:`);
-    const own: SourceContext<Record<string, unknown>> = {
+    const asked: SourceContext<Record<string, unknown>, Record<string, unknown>> = {
       config,
       now,
       today,
-      settings: settings.values,
+      ...own,
       fetch: ctx.fetch,
       store,
       async remember<T>(name: string, seconds: number, load: () => Promise<T>): Promise<T> {
@@ -83,7 +83,7 @@ async function answer({ source, params, key }: SourceRequest, ctx: CollectContex
         return value;
       },
     };
-    const data = await withTimeout(source.load(own, params), source.timeoutMs ?? 10_000);
+    const data = await withTimeout(source.load(asked, params), source.timeoutMs ?? 10_000);
     const loadedAt = now.toISOString();
     await putJson(ctx.store, lastKey, { data, loadedAt } satisfies Kept, MAX_AGE_S);
     return { source, status: { state: "ok", loadedAt, ms: Date.now() - started }, data };

@@ -1,13 +1,13 @@
-import type { ComponentChildren } from "preact";
-import { useId, useState } from "preact/hooks";
-import { Color, sizeOf } from "../src/device/spec";
+import { sizeOf } from "../src/device/spec";
 import { place } from "../src/layout/engine";
 import type { Layout } from "../src/layout/schema";
 import { FONTS } from "../src/render/fonts";
+import { photoUrl } from "./api";
+import { Choice, Option, Range, Switch } from "./fields";
 import type { Photo } from "./images";
 import { allows, heights, inkOf, type Spot, type Target } from "./model";
 import { PLAIN } from "./photo";
-import { complete, type Entry, type Prop, type Shelf, type ShelfItem, type WidgetSchema } from "./widgets";
+import type { Choices, Shelf, ShelfItem, Source, WidgetSchema } from "./widgets";
 
 /** The widgets to add: click one, or pull it onto the frame. */
 export function ShelfPanel({
@@ -45,255 +45,33 @@ export function ShelfPanel({
   );
 }
 
-function Field({ label, help, children }: { label: string; help?: string; children: (id: string) => ComponentChildren }) {
-  const id = useId();
-  return (
-    <div class="field">
-      <label for={id}>{label}</label>
-      {children(id)}
-      {help ? <p class="help">{help}</p> : null}
-    </div>
-  );
-}
-
-function Switch({ label, help, value, onChange }: { label: string; help?: string; value: boolean; onChange(v: boolean): void }) {
-  return (
-    <div class="field">
-      <label class="switch">
-        <input type="checkbox" checked={value} onChange={(e) => onChange(e.currentTarget.checked)} />
-        <span>{label}</span>
-      </label>
-      {help ? <p class="help">{help}</p> : null}
-    </div>
-  );
-}
-
-function Choice<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-  swatches,
-}: {
-  label: string;
-  options: readonly T[];
-  /** Undefined: none of them. */
-  value: T | undefined;
-  onChange(v: T): void;
-  swatches?: boolean;
-}) {
-  const name = useId();
-  return (
-    <fieldset class="field choice">
-      <legend>{label}</legend>
-      <div class={swatches ? "swatches" : "segments"}>
-        {options.map((o) => (
-          <label key={o} title={swatches ? capital(o) : undefined}>
-            <input type="radio" name={name} checked={o === value} onChange={() => onChange(o)} aria-label={capital(o)} />
-            {swatches ? <i class={o} /> : <span>{capital(o)}</span>}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
-function Range({
-  label,
-  help,
-  value,
-  min,
-  max,
-  step,
-  show,
-  onChange,
-}: {
-  label: string;
-  help?: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  show?: string;
-  onChange(v: number): void;
-}) {
-  return (
-    <Field label={label} help={help}>
-      {(id) => (
-        <div class="range">
-          <input
-            id={id}
-            type="range"
-            min={min}
-            max={max}
-            step={step}
-            value={value}
-            onInput={(e) => onChange(Number(e.currentTarget.value))}
-          />
-          <output for={id}>{show ?? value}</output>
-        </div>
-      )}
-    </Field>
-  );
-}
-
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const isColours = (values: string[]) => values.every((v) => v in Color);
-
-/** A list with a line for each entry. An entry goes on the frame when all of it is filled in. */
-function Entries({
-  label,
-  help,
-  prop,
-  value,
-  onChange,
-}: {
-  label: string;
-  help?: string;
-  prop: Prop;
-  value: Entry[];
-  onChange(v: Entry[]): void;
-}) {
-  const fields = prop.items!.properties!;
-  const [entries, setEntries] = useState(value);
-  // Changed from elsewhere, by undo for one: what is on the frame counts.
-  const shown = JSON.stringify(complete(entries, fields)) === JSON.stringify(value) ? entries : value;
-  const change = (next: Entry[]) => {
-    setEntries(next);
-    const done = complete(next, fields);
-    if (JSON.stringify(done) !== JSON.stringify(value)) onChange(done);
-  };
-  const empty = Object.fromEntries(Object.keys(fields).map((key) => [key, ""]));
-  return (
-    <fieldset class="field entries">
-      <legend>{label}</legend>
-      {shown.map((entry, i) => (
-        <div class="entry" key={i}>
-          {Object.entries(fields).map(([key, field]) => {
-            const own = {
-              "aria-label": `${field.title ?? capital(key)}, ${i + 1}`,
-              value: entry[key],
-              onInput: (e: { currentTarget: HTMLInputElement }) => {
-                const text = e.currentTarget.value;
-                change(shown.map((x, j) => (j === i ? { ...x, [key]: text } : x)));
-              },
-            };
-            return field.format === "date" ? (
-              <input key={key} type="date" max="9999-12-31" title={field.title} {...own} />
-            ) : (
-              <input key={key} type="text" maxLength={field.maxLength} placeholder={field.title} {...own} />
-            );
-          })}
-          <button
-            type="button"
-            aria-label={`Remove ${Object.values(entry)[0] || `line ${i + 1}`}`}
-            onClick={() => change(shown.filter((_, j) => j !== i))}
-          >
-            ×
-          </button>
-        </div>
-      ))}
-      <button type="button" class="more" disabled={shown.length >= (prop.maxItems ?? 100)} onClick={() => change([...shown, empty])}>
-        Add
-      </button>
-      {help ? <p class="help">{help}</p> : null}
-    </fieldset>
-  );
-}
-
-function Option({ name, prop, value, onChange }: { name: string; prop: Prop; value: unknown; onChange(v: unknown): void }) {
-  const label = prop.title ?? capital(name);
-  if (prop.type === "boolean") return <Switch label={label} help={prop.description} value={value === true} onChange={onChange} />;
-  if (prop.items?.properties)
-    return <Entries label={label} help={prop.description} prop={prop} value={(value as Entry[] | undefined) ?? []} onChange={onChange} />;
-  if (prop.enum)
-    return <Choice label={label} options={prop.enum} value={String(value)} onChange={onChange} swatches={isColours(prop.enum)} />;
-  if (prop.anyOf) {
-    return (
-      <Field label={label} help={prop.description}>
-        {(id) => (
-          <select id={id} value={String(value)} onChange={(e) => onChange(Number(e.currentTarget.value))}>
-            {prop.anyOf!.map((o) => (
-              <option key={o.const} value={o.const}>
-                {o.const}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-    );
-  }
-  if (prop.type === "integer") {
-    return (
-      <Range
-        label={label}
-        help={prop.description}
-        value={Number(value)}
-        min={prop.minimum!}
-        max={prop.maximum!}
-        step={1}
-        onChange={onChange}
-      />
-    );
-  }
-  if (prop.format === "date") {
-    return (
-      <Field label={label} help={prop.description}>
-        {(id) => (
-          <input
-            id={id}
-            type="date"
-            max="9999-12-31"
-            value={String(value ?? "")}
-            onInput={(e) => onChange(e.currentTarget.value || undefined)}
-          />
-        )}
-      </Field>
-    );
-  }
-  return (
-    <Field label={label} help={prop.description}>
-      {(id) => (
-        <input
-          id={id}
-          type="text"
-          value={String(value ?? "")}
-          maxLength={prop.maxLength}
-          onInput={(e) => {
-            const text = e.currentTarget.value;
-            const ok = text ? !prop.pattern || new RegExp(prop.pattern).test(text) : prop.default === undefined && !prop.minLength;
-            e.currentTarget.setAttribute("aria-invalid", String(!ok));
-            if (ok) onChange(text || undefined);
-          }}
-        />
-      )}
-    </Field>
-  );
-}
-
 /** Settings for the chosen widget and the row it is in. */
 export function WidgetPanel({
   layout,
   spot,
   item,
   schema,
+  choices,
   photo,
   onWidget,
   onRow,
   onMove,
   onRemove,
   onClose,
+  onContent,
 }: {
   layout: Layout;
   spot: Spot;
   item: ShelfItem;
   schema: WidgetSchema;
+  choices: Choices;
   photo: boolean;
   onWidget(change: Record<string, unknown>, key: string): void;
   onRow(change: { height?: number | "fill"; bleed?: boolean; rule?: boolean }): void;
   onMove(t: Target): void;
   onRemove(): void;
   onClose(): void;
+  onContent(part: Source): void;
 }) {
   const row = layout.rows[spot.row];
   const widget = row.widgets[spot.at];
@@ -319,7 +97,15 @@ export function WidgetPanel({
       <p class="hint">{schema.description}</p>
       {missing ? <p class="note">{missing}</p> : null}
       {own.map(([key, prop]) => (
-        <Option key={`${widget.type}.${key}`} name={key} prop={prop} value={widget[key]} onChange={(v) => onWidget({ [key]: v }, key)} />
+        <Option
+          key={`${widget.type}.${key}`}
+          name={key}
+          prop={prop}
+          choices={choices}
+          onContent={onContent}
+          value={widget[key]}
+          onChange={(v) => onWidget({ [key]: v }, key)}
+        />
       ))}
       {widget.ink ? (
         <Choice
@@ -371,29 +157,40 @@ export function WidgetPanel({
 export function PagePanel({
   layout,
   photo,
+  photos,
   presets,
+  others,
   shelf,
   adjusting,
   onAdjust,
   onFile,
+  onPick,
   onPhoto,
   onPage,
   onInk,
   onPreset,
+  onCopyFrom,
   onCopy,
 }: {
   layout: Layout;
   photo?: Photo;
+  /** The ids of those that are kept. */
+  photos: string[];
   presets: Layout[];
+  /** What other frames of the same kind show, this way up. */
+  others: { label: string; layout: Layout }[];
   shelf: Shelf;
   adjusting: boolean;
   onAdjust(on: boolean): void;
   onFile(f: File): void;
+  /** One of the photos that are kept. */
+  onPick(id: string): void;
   onPhoto(p: Photo | undefined): void;
   onPage(change: Partial<Pick<Layout, "margin" | "gap" | "theme" | "boxes">>, key: string): void;
   /** The text colour of all widgets. */
   onInk(ink: "black" | "white"): void;
   onPreset(l: Layout): void;
+  onCopyFrom(l: Layout): void;
   onCopy(): void;
 }) {
   const tone = (change: Partial<Photo["edit"]>) => photo && onPhoto({ ...photo, id: undefined, edit: { ...photo.edit, ...change } });
@@ -411,8 +208,19 @@ export function PagePanel({
             e.currentTarget.value = "";
           }}
         />
-        {photo ? "Choose another photo" : "Choose a photo, or drop one on the frame"}
+        {photo ? "Add another photo" : "Add a photo, or drop one on the frame"}
       </label>
+      {photos.length > 0 ? (
+        <ul class="photos">
+          {photos.map((id, i) => (
+            <li key={id}>
+              <button type="button" aria-pressed={photo?.source === id} aria-label={`Photo ${i + 1}`} onClick={() => onPick(id)}>
+                <img src={photoUrl(id)} alt="" loading="lazy" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {photo ? (
         <>
           <button type="button" class={adjusting ? "wide on" : "wide"} aria-pressed={adjusting} onClick={() => onAdjust(!adjusting)}>
@@ -496,6 +304,19 @@ export function PagePanel({
           </button>
         ))}
       </div>
+      {others.length > 0 ? (
+        <>
+          <h3>Copy from another frame</h3>
+          <div class="presets">
+            {others.map(({ label, layout: l }) => (
+              <button type="button" key={label} onClick={() => onCopyFrom(l)}>
+                <Plan layout={l} shelf={shelf} />
+                {label}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
       <button type="button" class="wide" onClick={onCopy}>
         Copy as a file
       </button>

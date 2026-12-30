@@ -12,9 +12,10 @@ import {
   MiniWeather,
   startOfLocalDay,
   T,
+  who,
   z,
 } from "../kit";
-import { familyBoard, type UpcomingItem } from "../render/board";
+import { boardOf, type UpcomingItem } from "../render/board";
 import { almanac } from "../sources/almanac";
 import { calendar } from "../sources/calendar";
 import { weather } from "../sources/weather";
@@ -26,6 +27,7 @@ export const upcoming = defineWidget({
   group: "Family",
   description: "The days after tomorrow, one line each.",
   options: {
+    who: who("what is coming up"),
     title: heading("'Kommande' / 'Coming up'"),
     weather: z.boolean().default(true).describe("Show each day's forecast next to the date."),
   },
@@ -35,7 +37,7 @@ export const upcoming = defineWidget({
   words: { en: { heading: "Coming up" }, sv: { heading: "Kommande" }, nb: { heading: "Kommende" }, de: { heading: "Demnächst" } },
   render({ options, data, rect, ctx, t }) {
     const { config } = ctx;
-    const board = familyBoard(ctx, data.calendar);
+    const board = boardOf(ctx, data.calendar, options.who);
     const fmt = new Intl.DateTimeFormat(config.locale, { weekday: "short", day: "numeric", timeZone: config.timezone });
     const lines = Math.max(0, Math.floor((rect.h - HEAD_H) / LINE_H));
     const days = board.upcoming.slice(0, lines);

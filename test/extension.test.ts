@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { departures, departuresWidget } from "../examples/departures";
-import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
+import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { parseConfig } from "../src/config";
 import { Code } from "../src/device/spec";
 import { defineWidget, type Widget } from "../src/kit/widget";
 import { collect } from "../src/sources/collect";
@@ -58,7 +57,7 @@ const { renderDashboard } = await import("../src/pipeline");
 const { parseLayout } = await import("../src/layout/schema");
 
 const assets = loadNodeAssets();
-const env = { ...FIXTURE_CONFIG, DEPARTURES_KEY: "a-secret-key" };
+const key = { DEPARTURES_KEY: "a-secret-key" };
 const answer = {
   departures: [
     { line: "4", to: "Harbour", time: "09:12", cancelled: false },
@@ -66,7 +65,7 @@ const answer = {
   ],
 };
 /** Counts what is asked for, and answers transit.example itself. */
-function world(vars: Record<string, string> = env) {
+function world(secrets: Record<string, string> = key) {
   const asked: string[] = [];
   const fetching: typeof fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -75,7 +74,7 @@ function world(vars: Record<string, string> = env) {
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer a-secret-key");
     return Response.json(answer);
   };
-  return { asked, ctx: { config: parseConfig(vars), now: FIXTURE_NOW, store: new MemoryStore(), fetch: fetching, assets } };
+  return { asked, ctx: { config: fixtureConfig({}, secrets), now: FIXTURE_NOW, store: new MemoryStore(), fetch: fetching, assets } };
 }
 const board = (...items: object[]) => ({
   rows: [
@@ -113,7 +112,7 @@ describe("a new widget with a source of its own", () => {
   });
 
   it("says which setting is missing, without asking", async () => {
-    const { ctx, asked } = world(FIXTURE_CONFIG);
+    const { ctx, asked } = world({});
     const r = await renderDashboard(ctx, { layout: board({ type: "departures", stop: "Central" }) });
     expect(Object.values(r.sources)).toEqual([{ state: "off", reason: "set DEPARTURES_KEY" }]);
     expect(asked).toEqual([]);

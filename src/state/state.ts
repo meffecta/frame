@@ -1,10 +1,13 @@
-import { type Board, boardKey } from "../device/spec";
-import type { CustomLayouts } from "../layout/default";
+import { emptySettings, type Settings } from "../content";
+import type { FrameModel, Orientation } from "../device/spec";
+import { type FrameOptions, type Frames, frameIn, framesOf, MAX_FRAMES, newFrame } from "../frames";
 import { addDays } from "../time";
 
 /**
- * What agents put on the board through the API: notes, lists, the meal plan,
- * countdowns and (optionally) a replacement layout. One small JSON document.
+ * Everything that is set while the system runs: the content all frames share
+ * (settings, notes, lists, the meal plan and occasions to count down to), and
+ * the frames with their layouts. One small JSON document. Notes, lists, meals,
+ * occasions and layouts can be changed by agents too.
  * `applyOp` is the only way it changes, so the Durable Object, tests and
  * `pnpm render --state` all behave the same.
  */
@@ -31,13 +34,14 @@ export interface Countdown {
 
 export interface BoardState {
   rev: number;
+  /** People, calendars, place and the like. Holds the calendars' addresses: never hand it out whole. */
+  settings: Settings;
   notes: Note[];
   lists: Record<string, NamedList>;
   /** Dinner per local date. */
   meals: Record<string, string>;
   countdowns: Countdown[];
-  /** Layouts set through the API or the editor, for either frame and either way it can stand. Unset: the bundled one. */
-  layouts: CustomLayouts;
+  frames: Frames;
 }
 
 export const LIMITS = {
@@ -48,12 +52,12 @@ export const LIMITS = {
   itemText: 40,
   mealText: 60,
   mealDays: 21,
-  countdowns: 6,
+  countdowns: 20,
   title: 40,
 } as const;
 
 export function emptyState(): BoardState {
-  return { rev: 0, notes: [], lists: {}, meals: {}, countdowns: [], layouts: {} };
+  return { rev: 0, settings: emptySettings(), notes: [], lists: {}, meals: {}, countdowns: [], frames: {} };
 }
 
 export type Op =
@@ -66,8 +70,16 @@ export type Op =
   | { op: "set_meals"; meals: { date: string; text: string }[] }
   | { op: "set_countdown"; title: string; date: string }
   | { op: "remove_countdown"; id: string }
-  | { op: "set_layout"; board: Board; layout: unknown }
-  | { op: "reset_layout"; board: Board };
+  /** From the editor: these parts of the content as they are to be, checked by the caller. */
+  | { op: "set_content"; content: Partial<Pick<BoardState, "settings" | "notes" | "lists" | "meals" | "countdowns">> }
+  /** From a file: all of the content, and the frames. Checked by the caller. */
+  | { op: "restore"; content: Omit<BoardState, "rev"> }
+  /** A frame that is new. With `replaces`, it takes over what was arranged before any frame had called. */
+  | { op: "add_frame"; frame: string; model: FrameModel; replaces?: string }
+  | { op: "set_frame"; frame: string; options: FrameOptions }
+  | { op: "remove_frame"; frame: string }
+  | { op: "set_layout"; frame: string; orientation: Orientation; layout: unknown }
+  | { op: "reset_layout"; frame: string; orientation: Orientation };
 
 export class StateError extends Error {}
 
@@ -185,15 +197,47 @@ export function applyOp(input: BoardState, op: Op, today: string): { state: Boar
       result = { removed: op.id };
       break;
     }
+    case "set_content":
+    case "restore":
+      Object.assign(state, op.content);
+      state.countdowns.sort((a, b) => a.date.localeCompare(b.date));
+      break;
+    case "add_frame": {
+      const { [op.replaces ?? ""]: before, ...others } = op.replaces ? framesOf(state.frames) : state.frames;
+      if (frameIn(others, op.frame)) throw new StateError(`There is a frame called "${op.frame}" already`);
+      if (Object.keys(others).length >= MAX_FRAMES) throw new StateError(`There can be at most ${MAX_FRAMES} frames`);
+      // A layout made for the other model does not fit.
+      const layouts = before?.model === op.model ? before.layouts : {};
+      state.frames = { ...others, [op.frame]: { ...newFrame(op.model), ...before, model: op.model, layouts } };
+      result = { frame: op.frame };
+      break;
+    }
+    case "set_frame": {
+      const { model, layouts } = known(state, op.frame);
+      state.frames[op.frame] = { ...op.options, model, layouts };
+      break;
+    }
+    case "remove_frame":
+      known(state, op.frame);
+      delete state.frames[op.frame];
+      break;
     case "set_layout":
-      state.layouts[boardKey(op.board)] = op.layout;
+      known(state, op.frame).layouts[op.orientation] = op.layout;
       break;
     case "reset_layout":
-      delete state.layouts[boardKey(op.board)];
+      delete known(state, op.frame).layouts[op.orientation];
       break;
   }
   state.rev = input.rev + 1;
   return { state, result };
+}
+
+/** The frame, or an error. The one that is there before any has called counts, and is written down now. */
+function known(state: BoardState, name: string) {
+  state.frames = framesOf(state.frames);
+  const frame = frameIn(state.frames, name);
+  if (!frame) throw new StateError(`No frame called "${name}". Frames: ${Object.keys(state.frames).join(", ")}`);
+  return frame;
 }
 
 function dedupe(items: string[]): string[] {

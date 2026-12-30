@@ -1,5 +1,6 @@
 import { applyOp, type BoardState, emptyState, type Op, type StateStore } from "../state/state";
 import type { Store } from "../store";
+import { STATE } from "./migrate";
 
 interface Entry {
   value: string | Uint8Array;
@@ -47,17 +48,21 @@ export class DurableStore implements Store {
   }
 }
 
-/** What agents have put on the board. Read, change and write happen in one go, so no two calls can overwrite each other. */
+/** The content and the frames. Read, change and write happen in one go, so no two calls can overwrite each other. */
 export class DurableStateStore implements StateStore {
   constructor(private kv: SyncKvStorage) {}
 
+  read(): BoardState {
+    return { ...emptyState(), ...this.kv.get<BoardState>(STATE) };
+  }
+
   async get(): Promise<BoardState> {
-    return { ...emptyState(), ...this.kv.get<BoardState>("state") };
+    return this.read();
   }
 
   async apply(op: Op, today: string) {
-    const r = applyOp(await this.get(), op, today);
-    this.kv.put("state", r.state);
+    const r = applyOp(this.read(), op, today);
+    this.kv.put(STATE, r.state);
     return r;
   }
 }

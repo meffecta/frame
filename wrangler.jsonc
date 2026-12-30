@@ -6,11 +6,11 @@
   "workers_dev": true,
   "observability": { "enabled": true },
 
-  // Re-render every 15 minutes; the frame itself only fetches at WAKE_TIMES.
+  // Re-render every 15 minutes; a frame itself only fetches when it wakes.
   "triggers": { "crons": ["*/15 * * * *"] },
 
-  // Everything runs in one Durable Object: rendering, the stored image, caches and
-  // what agents put on the board. On the Free plan it gets 30 s of CPU per request
+  // Everything runs in one Durable Object: rendering, the stored images, caches and
+  // everything that is set in the editor. On the Free plan it gets 30 s of CPU per request
   // where a Worker gets 10 ms, so no paid plan is needed. Don't add "limits" here:
   // the Free plan refuses it.
   "durable_objects": { "bindings": [{ "name": "FRAME", "class_name": "FrameObject" }] },
@@ -29,7 +29,8 @@
     { "type": "Data", "globs": ["**/*.woff"], "fallthrough": false }
   ]
 
-  // All settings (see .dev.vars.example) are deliberately NOT in this file so
-  // personal data never lands in git. Upload them as secrets:
+  // The passwords (see .dev.vars.example) are secrets:
   //   pnpm cf secret bulk .dev.vars
+  // Everything else is set in the editor and kept in the Durable Object, so that
+  // personal data never lands in git.
 }

@@ -3,7 +3,7 @@ import type { ColorName } from "./device/spec";
 import type { CalendarEvent } from "./sources/calendar";
 
 /**
- * Which family member(s) an event is about. Rules, in order:
+ * Which of the people an event is about. Rules, in order:
  *  1. A calendar named after a person belongs to that person.
  *  2. Otherwise, people whose names appear in the title as words
  *     ("Alva: gympapåse", "Fotboll Noah", "Alvas kalas").
@@ -27,9 +27,14 @@ export interface Assigned {
   reminder: boolean;
 }
 
-/** Rows to draw: configured people (or one per calendar when none are configured), then "everyone". */
+/** Those who have a row on the board: the ones with a colour. The others are there for their birthdays. */
+export const withRow = (people: Config["people"]): { name: string; color: ColorName }[] =>
+  people.flatMap(({ name, color }) => (color ? [{ name, color }] : []));
+
+/** Rows to draw: the people (or one per calendar when there are none), then "everyone". */
 export function lanesFor(config: Config, everyoneLabel: string): Lane[] {
-  const people = config.people.length > 0 ? config.people : config.calendars.map((c) => ({ name: c.name, color: c.color }));
+  const own = withRow(config.people);
+  const people = own.length > 0 ? own : config.calendars;
   return [...people.map((p) => ({ id: p.name, name: p.name, color: p.color })), { id: EVERYONE, name: everyoneLabel, color: "black" }];
 }
 

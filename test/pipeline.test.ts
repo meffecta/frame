@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch } from "../fixtures/index";
+import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { parseConfig } from "../src/config";
+import { parseAccess } from "../src/access";
 import { Code } from "../src/device/spec";
 import { keysOf, refresh, renderDashboard } from "../src/pipeline";
 import { MemoryStateStore } from "../src/state/state";
 import { MemoryStore } from "../src/store";
-import { checkAuth, checkHttps, passwordUsed } from "../src/worker/auth";
+import { checkAuth, checkHttps, passwordUsed, userOf } from "../src/worker/auth";
 
 const assets = loadNodeAssets();
-const config = parseConfig(FIXTURE_CONFIG);
+const config = fixtureConfig();
 
 describe("renderDashboard", () => {
   it("renders the fixture world to a frame-sized image using only panel codes", async () => {
@@ -39,7 +39,7 @@ describe("refresh", () => {
     const store = new MemoryStore();
     const first = await refresh({ config, now: FIXTURE_NOW, store, fetch: fixtureFetch, assets });
     expect(first.changed).toBe(true);
-    expect((await store.getBytes(keysOf("L").image))?.metadata).toMatchObject({ etag: first.etag });
+    expect((await store.getBytes(keysOf("frame").image))?.metadata).toMatchObject({ etag: first.etag });
     const second = await refresh({ config, now: FIXTURE_NOW, store, fetch: fixtureFetch, assets });
     expect(second.changed).toBe(false);
     expect(second.renderedAt).toBe(first.renderedAt);
@@ -57,7 +57,7 @@ describe("refresh", () => {
     await state.apply({ op: "add_note", text: "Köp mjölk" }, "2026-12-09");
     const noted = await refresh(ctx);
     expect(noted).toMatchObject({ drawn: true, changed: true });
-    expect((await ctx.store.getBytes(keysOf("L").image))?.metadata).toMatchObject({ etag: noted.etag });
+    expect((await ctx.store.getBytes(keysOf("frame").image))?.metadata).toMatchObject({ etag: noted.etag });
   });
 
   it("draws again for a new version of the code, and when forced", async () => {
@@ -71,14 +71,14 @@ describe("refresh", () => {
 
 describe("checkAuth", () => {
   const req = (auth?: string) => new Request("https://x/frame.bmp", { headers: auth ? { Authorization: auth } : {} });
-  const withAuth = parseConfig({ FRAME_USER: "frame", FRAME_PASSWORD: "s3cret-enough" });
+  const withAuth = parseAccess({ FRAME_PASSWORD: "s3cret-enough" });
 
   it("refuses to serve anything when no password is configured", () => {
-    expect(checkAuth(req(), parseConfig({}))?.status).toBe(503);
+    expect(checkAuth(req(), parseAccess({}))?.status).toBe(503);
   });
   it("takes no password shorter than 12 characters", () => {
     const at = (password: string) => {
-      const short = parseConfig({ TIMEZONE: "UTC", FRAME_PASSWORD: password });
+      const short = parseAccess({ FRAME_PASSWORD: password });
       return [checkAuth(req(`Basic ${btoa(`frame:${password}`)}`), short)?.status, short.problems.length];
     };
     expect(at("elevenchars")).toEqual([503, 1]);
@@ -92,15 +92,22 @@ describe("checkAuth", () => {
     expect(checkAuth(req(`Basic ${btoa("frame:s3cret-enough")}`), withAuth)).toBeUndefined();
   });
 
+  it("takes any user name: it says which frame is calling, and opens nothing by itself", () => {
+    expect(checkAuth(req(`Basic ${btoa("kitchen:s3cret-enough")}`), withAuth)).toBeUndefined();
+    expect(checkAuth(req(`Basic ${btoa("kitchen:")}`), withAuth)?.status).toBe(401);
+    expect(userOf(req(`Basic ${btoa("Kitchen:s3cret-enough")}`))).toBe("Kitchen");
+    expect(userOf(req(`Basic ${btoa(String.fromCharCode(...new TextEncoder().encode("Kök:pass")))}`))).toBe("Kök");
+    expect(userOf(req())).toBe("");
+  });
+
   it("accepts the old and the new password while the frame is changing over, and tells them apart", () => {
-    const both = parseConfig({ FRAME_USER: "frame", FRAME_PASSWORD: "s3cret-enough", FRAME_NEW_PASSWORD: "n3w-and-long" });
+    const both = parseAccess({ FRAME_PASSWORD: "s3cret-enough", FRAME_NEW_PASSWORD: "n3w-and-long" });
     const old = req(`Basic ${btoa("frame:s3cret-enough")}`);
     const changed = req(`Basic ${btoa("frame:n3w-and-long")}`);
     expect(checkAuth(old, both)).toBeUndefined();
     expect(checkAuth(changed, both)).toBeUndefined();
     expect(passwordUsed(old, both)).toBe("current");
     expect(passwordUsed(changed, both)).toBe("new");
-    expect(checkAuth(req(`Basic ${btoa("other:n3w-and-long")}`), both)?.status).toBe(401);
     expect(checkAuth(changed, withAuth)?.status).toBe(401);
   });
 
@@ -108,7 +115,7 @@ describe("checkAuth", () => {
     const at = (path: string, password: string, env: object = {}) =>
       checkAuth(
         new Request(`https://x${path}`, { headers: { Authorization: `Basic ${btoa(`frame:${password}`)}` } }),
-        parseConfig({ TIMEZONE: "UTC", FRAME_PASSWORD: "for-the-frame", EDITOR_PASSWORD: "for-the-editor", ...env }),
+        parseAccess({ FRAME_PASSWORD: "for-the-frame", EDITOR_PASSWORD: "for-the-editor", ...env }),
       )?.status;
     const EDITOR = ["/editor", "/editor/", "/editor/editor.js", "/editor/api/state", "/editor/api/layout", "/editor/api/backgrounds/x"];
 
@@ -139,7 +146,7 @@ describe("checkAuth", () => {
   });
 
   it("stays shut when only the new password is set", () => {
-    const onlyNew = parseConfig({ FRAME_NEW_PASSWORD: "n3w-and-long" });
+    const onlyNew = parseAccess({ FRAME_NEW_PASSWORD: "n3w-and-long" });
     expect(checkAuth(req(`Basic ${btoa("frame:n3w-and-long")}`), onlyNew)?.status).toBe(503);
   });
 });

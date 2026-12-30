@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { changesTo, type Draft, draftOf, isChanged } from "../editor/content";
+import { FIXTURE_SETTINGS } from "../fixtures/index";
+import { ContentInput, type ContentView, contentToStore, contentView } from "../src/editor/content";
+import { type BoardState, emptyState } from "../src/state/state";
+
+const TODAY = "2026-12-09";
+const stored: BoardState = {
+  ...emptyState(),
+  settings: FIXTURE_SETTINGS,
+  notes: [{ id: "n1", text: "Water the plants", until: "2026-12-12" }],
+  lists: { shopping: { items: ["Milk", "Eggs"] } },
+  meals: { "2026-12-10": "Tacos" },
+  countdowns: [{ id: "trip", title: "The trip", date: "2027-03-01" }],
+};
+const opened: ContentView = contentView(stored, TODAY);
+const filledIn = (change: (d: Draft) => Partial<Draft>) => {
+  const draft = draftOf(opened);
+  return { ...draft, ...change(draft) };
+};
+const sent = (change: (d: Draft) => Partial<Draft>) => changesTo(opened, filledIn(change)).content;
+
+describe("the content as it is filled in", () => {
+  it("sends nothing when nothing has been changed", () => {
+    expect(isChanged(opened, draftOf(opened))).toBe(false);
+    expect(changesTo(opened, draftOf(opened))).toEqual({ content: {}, before: {} });
+  });
+
+  it("sends only the part that was changed, and how it was", () => {
+    const { content, before } = changesTo(
+      opened,
+      filledIn(() => ({ meals: { "2026-12-10": "Soup" } })),
+    );
+    expect(content).toEqual({ meals: { "2026-12-10": "Soup" } });
+    expect(before).toEqual({ meals: opened.meals });
+  });
+
+  it("is stored as it was filled in, and a calendar keeps the address it has", () => {
+    const content = ContentInput.parse(
+      sent((d) => ({
+        people: [...d.people, { name: " Lisa ", birthday: "2018-01-14" }],
+        calendars: [...d.calendars, { id: "c9", name: "Work", color: "red", url: " webcal://calendar.example/x.ics " }],
+        notes: [...d.notes, { text: "Call", person: "Lisa", until: "" }],
+      })),
+    );
+    const now = contentToStore(content, stored);
+    expect(now.settings?.people.at(-1)).toEqual({ name: "Lisa", birthday: "2018-01-14" });
+    expect(now.settings?.calendars.map((c) => c.url)).toEqual([
+      ...stored.settings.calendars.map((c) => c.url),
+      "https://calendar.example/x.ics",
+    ]);
+    expect(now.notes).toEqual([...stored.notes, { id: "n2", text: "Call", person: "Lisa" }]);
+    expect(now.settings).toMatchObject({ place: stored.settings.place, timezone: stored.settings.timezone });
+  });
+
+  it("leaves out lines with nothing in them", () => {
+    expect(
+      sent((d) => ({
+        people: [...d.people, { name: " ", birthday: "" }],
+        calendars: [...d.calendars, { id: "c9", name: "", color: "black", url: "" }],
+        countdowns: [...d.countdowns, { title: "", date: "" }],
+        notes: [...d.notes, { text: "", person: "", until: "" }],
+        lists: [...d.lists, { title: "", items: "\n" }],
+      })),
+    ).toEqual({});
+  });
+
+  it.each<[string, (d: Draft) => Partial<Draft>]>([
+    ["One of the people has no name", () => ({ people: [{ name: "", birthday: "2018-01-14" }] })],
+    ['The calendar "Work" has no address', () => ({ calendars: [{ id: "c9", name: "Work", color: "red", url: "" }] })],
+    ['"Easter" has no date', () => ({ countdowns: [{ title: "Easter", date: "" }] })],
+    ["One of the lists has no name", () => ({ lists: [{ title: "", items: "Milk" }] })],
+    ["The place needs its longitude, a number such as 59.33", () => ({ place: { name: "", lat: "59,33", lon: "" } })],
+  ])("says what is missing: %s", (message, change) => {
+    expect(() => sent(change)).toThrow(message);
+  });
+
+  it("takes a decimal comma, and names a new list after its title", () => {
+    expect(sent(() => ({ place: { name: "", lat: "59,33", lon: "18.07" } })).settings?.place).toEqual({ lat: 59.33, lon: 18.07 });
+    const lists = sent((d) => ({
+      lists: [
+        ...d.lists,
+        { title: "Åka skidor!", items: "Pjäxor\n\n Vantar " },
+        { title: "Shopping", items: "" },
+        { title: "買い物", items: "" },
+      ],
+    })).lists;
+    expect(lists).toEqual({
+      shopping: { items: ["Milk", "Eggs"] },
+      "aka-skidor": { title: "Åka skidor!", items: ["Pjäxor", "Vantar"] },
+      "shopping-2": { title: "Shopping", items: [] },
+      list: { title: "買い物", items: [] },
+    });
+  });
+});

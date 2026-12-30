@@ -1,10 +1,9 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { describe, expect, it } from "vitest";
-import { FIXTURE_CONFIG, FIXTURE_NOW } from "../fixtures/index";
+import { FIXTURE_NOW, fixtureConfig } from "../fixtures/index";
 import { handleMcp } from "../src/agent/mcp";
 import { type ToolContext, tools } from "../src/agent/tools";
-import { parseConfig } from "../src/config";
 import { MemoryStateStore } from "../src/state/state";
 
 /**
@@ -16,10 +15,10 @@ describe("MCP with the official client library", () => {
   it("connects, lists the tools and calls them", async () => {
     const state = new MemoryStateStore();
     const ctx: ToolContext = {
-      config: parseConfig(FIXTURE_CONFIG),
+      config: fixtureConfig(),
       now: FIXTURE_NOW,
       state,
-      boards: async () => [{ frame: "L", orientation: "portrait" }],
+      boards: async () => [{ name: "frame", frame: "L", orientation: "portrait" }],
       refresh: async () => ({ changed: true, problems: [] }),
       tryLayout: async () => [],
     };

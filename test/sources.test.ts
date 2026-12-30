@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FIXTURE_CONFIG, FIXTURE_NOW, fixtureFetch, fixtureFile } from "../fixtures/index";
-import { parseConfig } from "../src/config";
+import { FIXTURE_NOW, FIXTURE_SETTINGS, fixtureConfig, fixtureFetch, fixtureFile } from "../fixtures/index";
+import { Calendar } from "../src/content";
 import type { SourceRequest } from "../src/kit/source";
 import { almanac } from "../src/sources/almanac";
 import { buildAgenda, calendar, expandIcs } from "../src/sources/calendar";
@@ -12,7 +12,7 @@ import { type MetResponse, summarize, weather } from "../src/sources/weather";
 import { MemoryStore } from "../src/store";
 import { addDays } from "../src/time";
 
-const config = parseConfig(FIXTURE_CONFIG);
+const config = fixtureConfig();
 const tz = config.timezone;
 /** Load one source as the board does. */
 async function load<T>(request: SourceRequest<T>, over: Partial<Parameters<typeof collect>[1]> = {}): Promise<T> {
@@ -83,9 +83,8 @@ describe("calendar", () => {
   });
 
   it("keeps working when one feed fails", async () => {
-    const broken = parseConfig({
-      ...FIXTURE_CONFIG,
-      CALENDARS: `${FIXTURE_CONFIG.CALENDARS}; Borta|green|https://fixture.invalid/missing.ics`,
+    const broken = fixtureConfig({
+      calendars: [...FIXTURE_SETTINGS.calendars, { id: "c3", name: "Borta", color: "green", url: "https://fixture.invalid/missing.ics" }],
     });
     const r = await load(calendar(), { config: broken });
     expect(r.events.length).toBeGreaterThan(0);
@@ -98,19 +97,18 @@ describe("calendar", () => {
       (what: () => Response): typeof fetch =>
       async (...a) =>
         String(a[0]) === secret ? what() : fixtureFetch(...a);
-    const both = parseConfig({ ...FIXTURE_CONFIG, CALENDARS: `${FIXTURE_CONFIG.CALENDARS}; Hemlig|green|${secret}` });
+    const both = fixtureConfig({
+      calendars: [...FIXTURE_SETTINGS.calendars, { id: "c3", name: "Hemlig", color: "green", url: secret }],
+    });
     const refused = failing(() => {
       throw new TypeError(`Failed to parse URL from ${secret}`);
     });
     expect((await load(calendar(), { config: both, fetch: refused })).warnings).toEqual(["Hemlig: no answer"]);
     const page = failing(() => new Response(`<html>${secret}</html>`));
     expect((await load(calendar(), { config: both, fetch: page })).warnings).toEqual(["Hemlig: not a calendar"]);
-    const { calendars, problems } = parseConfig({
-      TIMEZONE: "UTC",
-      CALENDARS: "Hemlig|green|https://calendar.example:99999/private-SECRET",
-    });
-    expect(calendars).toEqual([]);
-    expect(problems.join()).not.toMatch(/SECRET/);
+    const r = Calendar.safeParse({ id: "c3", name: "Hemlig", color: "green", url: "https://calendar.example:99999/private-SECRET" });
+    expect(r.success).toBe(false);
+    expect(r.error!.message).not.toMatch(/SECRET/);
   });
 });
 
@@ -120,7 +118,7 @@ describe("a calendar that somebody else has written in", () => {
   const feed = (...events: string[]) => ["BEGIN:VCALENDAR", "VERSION:2.0", ...events, "END:VCALENDAR", ""].join("\r\n");
   const from = Date.parse("2026-12-09T00:00:00Z");
   const expand = (...events: string[]) =>
-    expandIcs(feed(...events), { name: "Familj", color: "black", url: "" }, from, from + 7 * 86_400_000, "Europe/Stockholm");
+    expandIcs(feed(...events), { id: "c1", name: "Familj", color: "black", url: "" }, from, from + 7 * 86_400_000, "Europe/Stockholm");
   const GOOD = [event("Simskola", "DTSTART:20261209T160000Z"), event("Frukost", "DTSTART:20150101T060000Z", "RRULE:FREQ=DAILY")];
   const titles = (events: { title: string }[]) => [...new Set(events.map((e) => e.title))].sort();
 
@@ -179,7 +177,7 @@ describe("almanac", () => {
   });
 
   it("is only for Swedish frames, and says nothing elsewhere", () => {
-    expect(almanac.spec.requires?.(parseConfig({ LOCALE: "en-GB" }))).toBeTruthy();
+    expect(almanac.spec.requires?.(fixtureConfig({ locale: "en-GB" }))).toBeTruthy();
     expect(almanac.spec.requires?.(config)).toBeUndefined();
     expect(almanac.spec.quiet).toBe(true);
   });
@@ -194,16 +192,16 @@ describe("electricity", () => {
     expect(e.hours[0]).toBeCloseTo((quarters.reduce((sum, q) => sum + q.SEK_per_kWh, 0) / 4) * 100, 1);
   });
 
-  it("needs a bidding zone, in any case of letters", async () => {
+  it("needs a bidding zone", async () => {
     const status = async (area?: string) => {
-      const c = parseConfig({ ...FIXTURE_CONFIG, ELECTRICITY_AREA: area ?? "" });
+      const c = fixtureConfig({ sources: area ? { electricity: { area } } : {} });
       return (await collect([electricity()], { config: c, now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch })).get(
         "electricity",
       )!.status;
     };
-    expect(await status()).toEqual({ state: "off", reason: "set ELECTRICITY_AREA" });
-    expect(await status("NO1")).toEqual({ state: "off", reason: "ELECTRICITY_AREA is not valid" });
-    expect(await status("se3")).toMatchObject({ state: "ok" });
+    expect(await status()).toEqual({ state: "off", reason: "set electricity area" });
+    expect(await status("NO1")).toEqual({ state: "off", reason: "electricity area is not valid" });
+    expect(await status("SE3")).toMatchObject({ state: "ok" });
   });
 
   it("does not pass off yesterday's prices as today's", async () => {
@@ -236,19 +234,27 @@ describe("collect", () => {
   });
 
   it("says which setting is missing", async () => {
-    const bare = { config: parseConfig({ TIMEZONE: "UTC" }), now: FIXTURE_NOW, store: new MemoryStore(), fetch: fixtureFetch };
+    const bare = {
+      config: fixtureConfig({ place: undefined, calendars: [] }),
+      now: FIXTURE_NOW,
+      store: new MemoryStore(),
+      fetch: fixtureFetch,
+    };
     const r = await collect([weather(), calendar()], bare);
-    expect(r.get("weather")!.status).toEqual({ state: "off", reason: "set LATITUDE and LONGITUDE" });
-    expect(r.get("calendar")!.status).toEqual({ state: "off", reason: "set CALENDARS" });
-    const anonymous = { ...bare, config: parseConfig({ ...FIXTURE_CONFIG, MET_USER_AGENT: " " }) };
-    expect((await collect([weather()], anonymous)).get("weather")!.status).toEqual({ state: "off", reason: "set MET_USER_AGENT" });
+    expect(r.get("weather")!.status).toEqual({ state: "off", reason: "set the place" });
+    expect(r.get("calendar")!.status).toEqual({ state: "off", reason: "add a calendar" });
+    const anonymous = { ...bare, config: fixtureConfig({ sources: { weather: { contact: " " } } }) };
+    expect((await collect([weather()], anonymous)).get("weather")!.status).toEqual({
+      state: "off",
+      reason: "set contact for the weather service",
+    });
   });
 });
 
 describe("quote of the day", () => {
   const answer = (quote: string, authorName = "Seneca", authorId = 7) => Response.json({ quote, authorName, authorId });
 
-  const speaking = (LOCALE: string) => parseConfig({ ...FIXTURE_CONFIG, LOCALE });
+  const speaking = (locale: string) => fixtureConfig({ locale });
   const english = speaking("en-GB");
 
   it("comes in the board's language, and in English when there is none in it", async () => {

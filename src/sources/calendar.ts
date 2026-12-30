@@ -1,5 +1,5 @@
 import ICAL from "ical.js";
-import type { CalendarConfig } from "../config";
+import type { Calendar } from "../content";
 import type { ColorName } from "../device/spec";
 import { defineSource } from "../kit/source";
 import { addDays, localParts, startOfLocalDay, zonedTimeToUtc } from "../time";
@@ -34,7 +34,7 @@ export const calendar = defineSource({
   id: "calendar",
   name: { en: "Calendar", sv: "Kalender", nb: "Kalender", de: "Kalender" },
   timeoutMs: 15_000,
-  requires: (config) => (config.calendars.length === 0 ? "set CALENDARS" : undefined),
+  requires: (config) => (config.calendars.length === 0 ? "add a calendar" : undefined),
   async load({ config, today, fetch }): Promise<CalendarData> {
     const from = startOfLocalDay(today, config.timezone).getTime();
     const to = startOfLocalDay(addDays(today, config.calendarDays), config.timezone).getTime();
@@ -95,7 +95,7 @@ for (const name of ["check_contracting_rules", "increment_generic", "increment_m
 }
 
 /** The feed without the events that ical.js cannot read, which otherwise refuses all of it. */
-function parse(ics: string, cal: CalendarConfig): { root: ICAL.Component; skipped: number } {
+function parse(ics: string, cal: Calendar): { root: ICAL.Component; skipped: number } {
   let skipped = 0;
   const read = (text: string) => new ICAL.Component(ICAL.parse(text));
   try {
@@ -120,7 +120,7 @@ function parse(ics: string, cal: CalendarConfig): { root: ICAL.Component; skippe
 /** Expand one .ics feed into concrete events overlapping [fromMs, toMs), and count the events that could not be read. */
 export function expandIcs(
   ics: string,
-  cal: CalendarConfig,
+  cal: Calendar,
   fromMs: number,
   toMs: number,
   tz: string,
@@ -199,7 +199,7 @@ export function expandIcs(
   return { events: out, skipped };
 }
 
-function toEvent(item: ICAL.Event, start: ICAL.Time, end: ICAL.Time | null, cal: CalendarConfig, tz: string): CalendarEvent {
+function toEvent(item: ICAL.Event, start: ICAL.Time, end: ICAL.Time | null, cal: Calendar, tz: string): CalendarEvent {
   const base = {
     title: item.summary?.trim() || "(no title)",
     location: item.location?.trim() || undefined,

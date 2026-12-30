@@ -55,10 +55,10 @@ It is now on the editor's shelf, with a form for its options.
 | `type` | What a layout file calls it. Lower case. Changing it later breaks people's layouts. |
 | `name`, `group` | What the editor calls it, and under which heading. |
 | `description` | One or two sentences. Shown in the editor and the reference, and read by agents that write layouts. |
-| `options` | Its settings, as [zod](https://zod.dev) types. Give each a `.describe()`, and a `.default()` if it can have one. `.meta({ title })` is its label in the editor. `heading`, `align` and `colour` in the kit are ready-made. |
+| `options` | Its settings, as [zod](https://zod.dev) types. Give each a `.describe()`, and a `.default()` if it can have one. `.meta({ title })` is its label in the editor. `heading`, `align`, `colour` and `who` in the kit are ready-made. See [What belongs in an option](#what-belongs-in-an-option). |
 | `sample` | Options a new one gets in the editor. Every option without a default needs one here. |
 | `needs`, `uses` | Sources it cannot do without, and sources it can. See below. |
-| `requires` | For a setting it reads itself: `(config) => config.location ? undefined : "set LATITUDE and LONGITUDE"`. |
+| `requires` | For a setting it reads itself: `(config) => config.location ? undefined : "set the place"`. |
 | `agents` | `true` when agents fill it in through the API. |
 | `surface` | `"paper"` (the default) for black on white. `"filled"` when it paints its whole box itself, like `hours`. |
 | `row` | The row it gets when it is added in the editor: `height` in pixels, and `bleed` to run edge to edge. |
@@ -66,6 +66,18 @@ It is now on the editor's shelf, with a form for its options.
 | `render` | Draws it. See [Drawing](#drawing). |
 
 `span`, and for widgets on paper `ink` and `box`, are added to every widget. White text and standing on a photo are taken care of.
+
+### What belongs in an option
+
+An option is a choice about this one widget: how it looks, or which of several things it shows. What it shows is **content**, which all frames share and which is set in one place in the editor. So a widget has no list of birthdays in it; it reads `ctx.config.people` and has an option for whose.
+
+An option that picks from the content is marked with `FROM`, and the editor then offers what there is:
+
+| `.meta({ [FROM]: … })` | the option is | the value |
+|---|---|---|
+| `"people"` | a list of texts. `who("the birthdays")` in the kit makes one | names. Empty: everyone |
+| `"lists"` | a text | the list's id |
+| `"countdowns"` | a text | the occasion's id |
 
 ## A source
 
@@ -75,12 +87,12 @@ Create `src/sources/departures.ts`:
 export const departures = defineSource({
   id: "departures",
   name: { en: "Departures", sv: "Avgångar" },
-  settings: {
+  secrets: {
     DEPARTURES_KEY: z.string().describe("Key from transit.example."),
   },
-  async load({ fetch, settings }, { stop }: { stop: string }): Promise<Departure[]> {
+  async load({ fetch, secrets }, { stop }: { stop: string }): Promise<Departure[]> {
     const res = await fetch(`https://transit.example/stops/${encodeURIComponent(stop)}`, {
-      headers: { Authorization: `Bearer ${settings.DEPARTURES_KEY}` },
+      headers: { Authorization: `Bearer ${secrets.DEPARTURES_KEY}` },
     });
     if (!res.ok) throw new Error(`transit.example HTTP ${res.status}`);
     const body = (await res.json()) as { departures: Departure[] };
@@ -88,6 +100,11 @@ export const departures = defineSource({
   },
 });
 ```
+
+A source can have two kinds of values that the owner has to give:
+
+- **`secrets`**: a key or a password, in capitals. A secret of the Worker, uploaded with the passwords.
+- **`settings`**: anything else, such as an area or a contact address. Set in the editor under **Content → Place and language**, in a form made from the zod types. Give each a `.describe()` and a `.meta({ title })`.
 
 There is no list of sources. A source is found through the widgets that ask for it:
 
@@ -97,17 +114,17 @@ There is no list of sources. A source is found through the widgets that ask for 
 
 In `render`, `data.next` is then a `Departure[]`, typed. Two widgets that ask for the same stop share one answer, and another stop is another request. A source that takes no parameters is asked for with `weather()`.
 
-- **`needs`**: always there when `render` is called. When the source has nothing to give, the box says why ("Set DEPARTURES_KEY") and `render` is not called.
+- **`needs`**: always there when `render` is called. When the source has nothing to give, the box says why and `render` is not called.
 - **`uses`**: may be `undefined`, and the widget draws without it.
 
 What `load` gets:
 
 | | |
 |---|---|
-| `settings` | The source's own settings, checked against its `settings`. Without a valid value `load` is not called, and the board and the editor say what to set. |
+| `settings`, `secrets` | The values of the source's own, checked. Without a valid value `load` is not called, and the board and the editor say what to set. |
 | `fetch` | Use this one and not the global. In tests and `pnpm render` it answers from `fixtures/`. |
 | `now`, `today` | The clock, and the local date as `YYYY-MM-DD`. |
-| `config` | The household's settings: time zone, language, location. |
+| `config` | What is set for all frames: time zone, language, place, people. |
 | `remember(key, seconds, load)` | Fetch something once and keep it, for what never changes, such as yesterday's prices. |
 | `store` | Storage of its own, for `ETag`s and the like. `src/sources/weather.ts` uses it. |
 
@@ -117,7 +134,7 @@ What `load` gets:
 
 Then:
 
-1. Add the settings to `.dev.vars.example`, and to `cloudflare.bindings` in `package.json` so that the deploy button asks for them.
+1. If it has `secrets`, add them to `.dev.vars.example`, and to `cloudflare.bindings` in `package.json` so that the deploy button asks for them. Its `settings` need nothing more: the editor makes a form of them.
 2. Save a real answer in `fixtures/` with made-up names in it, and serve it from `fixtureFetch` in `fixtures/index.ts`. Without that, `pnpm render` shows the widget without data.
 3. Write tests for whatever `load` works out.
 4. Describe it in [integrations.md](integrations.md): where the data comes from, its terms, and what the settings are.
@@ -139,4 +156,4 @@ A widget that throws gets a message in its own box, and the rest of the board is
 
 ## What is tested without you doing anything
 
-[`test/widgets.test.ts`](../test/widgets.test.ts) draws every widget in the list: on both frames, whichever way they stand, with its sources down, with nothing set up, in a box that is far too small, and on a photo. It checks that names are unique, that everything has a description and that every setting is in `.dev.vars.example`.
+[`test/widgets.test.ts`](../test/widgets.test.ts) draws every widget in the list: on both frames, whichever way they stand, with its sources down, with nothing set up, in a box that is far too small, and on a photo. It checks that names are unique, that everything has a description and that every secret is in `.dev.vars.example`.

@@ -7,8 +7,7 @@
  * widget or a bundled layout changes. A new widget appears on the site by itself.
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { FIXTURE_CONFIG, fixtureFetch, fixtureFile } from "../fixtures/index";
-import { parseConfig } from "../src/config";
+import { FIXTURE_SETTINGS, fixtureConfig, fixtureFetch, fixtureFile } from "../fixtures/index";
 import { encodePreviewPng } from "../src/device/png";
 import { Code } from "../src/device/spec";
 import { place } from "../src/layout/engine";
@@ -81,10 +80,16 @@ const siteFetch: typeof fetch = async (input, init) => {
   return fixtureFetch(input, init);
 };
 
-const config = parseConfig({
-  ...FIXTURE_CONFIG,
-  LOCALE: "en-GB",
-  CALENDARS: "Family|black|https://fixture.invalid/family.ics; Sam|green|https://fixture.invalid/sam.ics",
+const config = fixtureConfig({
+  locale: "en-GB",
+  people: [
+    { name: "Alva", color: "red", birthday: "2019-05-21" },
+    { name: "Noah", color: "blue", birthday: "2016-12-16" },
+    { name: "Sam", color: "green" },
+    { name: "Maja", color: "yellow" },
+    { name: "Grandma", birthday: "1952-02-02" },
+  ],
+  calendars: FIXTURE_SETTINGS.calendars.map((c) => (c.name === "Sam" ? c : { ...c, name: "Family" })),
 });
 const assets = loadNodeAssets();
 mkdirSync("site/boards", { recursive: true });
@@ -155,14 +160,7 @@ const SAMPLES: Partial<Record<WidgetType, { height?: number; [option: string]: u
   forecast: { height: 180, days: 5 },
   people: { height: 640 },
   countdown: { height: 130 },
-  birthdays: {
-    height: 190,
-    birthdays: [
-      { name: "Noah", date: "2016-12-16" },
-      { name: "Grandma", date: "1952-02-02" },
-      { name: "Alva", date: "2019-05-21" },
-    ],
-  },
+  birthdays: { height: 190 },
   electricity: { height: 150 },
   text: { height: 80, text: "Shoes off, please", weight: 600 },
 };

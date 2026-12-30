@@ -1,0 +1,159 @@
+import type { Person } from "../src/content";
+import type { ContentInput, ContentView } from "../src/editor/content";
+
+/**
+ * The content as it is being filled in: text in fields, with lines that are
+ * not complete yet. Pure, so that what is sent can be tested.
+ */
+type Colour = NonNullable<Person["color"]>;
+
+export interface Draft {
+  people: { name: string; color?: Colour; birthday: string }[];
+  /** `host` for one whose address is stored, `url` for a new address. */
+  calendars: { id: string; name: string; color: Colour; host?: string; url?: string }[];
+  calendarDays: number;
+  timezone: string;
+  locale: string;
+  place: { name: string; lat: string; lon: string };
+  sources: Record<string, Record<string, string>>;
+  countdowns: { id?: string; title: string; date: string }[];
+  notes: { id?: string; text: string; person: string; until: string }[];
+  /** One item to a line. Without a key: it gets one from its title. */
+  lists: { key?: string; title: string; items: string }[];
+  meals: Record<string, string>;
+}
+
+export function draftOf({ settings, notes, lists, meals, countdowns }: ContentView): Draft {
+  const { people, calendars, calendarDays, timezone, locale, place, sources } = settings;
+  return {
+    people: people.map(({ name, color, birthday }) => ({ name, color, birthday: birthday ?? "" })),
+    calendars,
+    calendarDays,
+    timezone: timezone ?? "",
+    locale,
+    place: { name: place?.name ?? "", lat: place ? String(place.lat) : "", lon: place ? String(place.lon) : "" },
+    sources,
+    countdowns,
+    notes: notes.map(({ id, text, person, until }) => ({ id, text, person: person ?? "", until: until ?? "" })),
+    lists: Object.entries(lists).map(([key, { title, items }]) => ({ key, title: title ?? "", items: items.join("\n") })),
+    meals,
+  };
+}
+
+/** Something is missing, said so that the one who fills it in knows where. */
+export class Incomplete extends Error {}
+
+const number = (text: string, what: string) => {
+  const n = Number(text.trim().replace(",", "."));
+  if (!text.trim() || !Number.isFinite(n)) throw new Incomplete(`The place needs its ${what}, a number such as 59.33`);
+  return n;
+};
+
+/** Lines with nothing in them are left out. Throws `Incomplete` for one that is half filled in. */
+function contentOf(d: Draft): Required<ContentInput> {
+  const required = (value: string, message: string) => {
+    if (!value.trim()) throw new Incomplete(message);
+    return value.trim();
+  };
+  const { name, lat, lon } = d.place;
+  return {
+    settings: {
+      ...(d.timezone ? { timezone: d.timezone } : {}),
+      locale: d.locale,
+      ...(lat.trim() || lon.trim()
+        ? { place: { ...(name.trim() ? { name: name.trim() } : {}), lat: number(lat, "latitude"), lon: number(lon, "longitude") } }
+        : {}),
+      people: d.people
+        .filter((p) => p.name.trim() || p.birthday)
+        .map((p) => ({
+          name: required(p.name, "One of the people has no name"),
+          ...(p.color ? { color: p.color } : {}),
+          ...(p.birthday ? { birthday: p.birthday } : {}),
+        })),
+      calendars: d.calendars
+        .filter((c) => c.host || c.name.trim() || c.url?.trim())
+        .map(({ id, name, color, host, url }) => ({
+          id,
+          name: required(name, "One of the calendars has no name"),
+          color,
+          ...(url?.trim() ? { url: url.trim() } : host ? {} : { url: required("", `The calendar "${name.trim()}" has no address`) }),
+        })),
+      calendarDays: d.calendarDays,
+      sources: Object.fromEntries(
+        Object.entries(d.sources).map(([id, values]) => [
+          id,
+          Object.fromEntries(Object.entries(values).flatMap(([key, v]) => (v.trim() ? [[key, v.trim()]] : []))),
+        ]),
+      ),
+    },
+    countdowns: d.countdowns
+      .filter((c) => c.title.trim() || c.date)
+      .map(({ id, title, date }) => ({
+        ...(id ? { id } : {}),
+        title: required(title, "One of the occasions has no name"),
+        date: required(date, `"${title.trim()}" has no date`),
+      })),
+    notes: d.notes
+      .filter((n) => n.text.trim())
+      .map(({ id, text, person, until }) => ({
+        ...(id ? { id } : {}),
+        text: text.trim(),
+        ...(person ? { person } : {}),
+        ...(until ? { until } : {}),
+      })),
+    lists: listsOf(d.lists),
+    meals: Object.fromEntries(Object.entries(d.meals).flatMap(([date, text]) => (text.trim() ? [[date, text.trim()]] : []))),
+  };
+}
+
+function listsOf(lists: Draft["lists"]): Required<ContentInput>["lists"] {
+  const out: Required<ContentInput>["lists"] = {};
+  const taken = new Set(lists.flatMap((l) => l.key ?? []));
+  for (const { key, title, items } of lists) {
+    const lines = items
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!key && !title.trim() && lines.length === 0) continue;
+    if (!key && !title.trim()) throw new Incomplete("One of the lists has no name");
+    out[key ?? keyFor(title, taken)] = { ...(title.trim() ? { title: title.trim() } : {}), items: lines };
+  }
+  return out;
+}
+
+/** What a new list is called by widgets and agents: its title in plain letters. */
+function keyFor(title: string, taken: Set<string>): string {
+  const plain = title
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 28);
+  const base = plain || "list";
+  let key = base;
+  for (let n = 2; taken.has(key); n++) key = `${base}-${n}`;
+  taken.add(key);
+  return key;
+}
+
+const PARTS = ["settings", "notes", "lists", "meals", "countdowns"] as const;
+
+/**
+ * What to send: the parts that differ from what was opened, and how those were
+ * then, so that nothing an agent wrote in the meantime is lost.
+ */
+export function changesTo(opened: ContentView, draft: Draft): { content: ContentInput; before: Partial<ContentView> } {
+  const now = contentOf(draft);
+  const then = contentOf(draftOf(opened));
+  const changed = PARTS.filter((part) => JSON.stringify(now[part]) !== JSON.stringify(then[part]));
+  return {
+    content: Object.fromEntries(changed.map((part) => [part, now[part]])),
+    before: Object.fromEntries(changed.map((part) => [part, opened[part]])),
+  };
+}
+
+export const isChanged = (opened: ContentView, draft: Draft) => JSON.stringify(draftOf(opened)) !== JSON.stringify(draft);
+
+/** An id for a new calendar. It never changes, and says nothing. */
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join("");
