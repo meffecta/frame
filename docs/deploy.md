@@ -111,7 +111,7 @@ The first image appears within a minute. After that, the frame wakes at 06:00, 1
 
 ### Several frames
 
-All frames have the same addresses and the same password. The user name is what tells them apart, so give each its own. A new one shows up in the editor by itself the first time it calls. To arrange it before that, use **Frames → Settings → Add a frame**, with the same user name.
+All frames have the same addresses and the same password. The editor shows what to enter, under **Frames → Settings**. The user name is what tells them apart, so give each its own. A new one shows up in the editor by itself the first time it calls. To arrange it before that, use **Frames → Settings → Add a frame**, with the same user name.
 
 Two frames of the same model with the same user name show the same picture. That is also a way to have two alike.
 

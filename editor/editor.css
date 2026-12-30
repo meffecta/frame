@@ -143,9 +143,10 @@ button:disabled {
   width: auto;
   max-width: 220px;
   margin: 0;
-  padding: 5px 10px;
+  padding: 5px 34px 5px 10px;
   border-color: #ffffff66;
-  background: var(--ink);
+  background-color: var(--ink);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23fff' stroke-width='1.5'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E");
 }
 .which + .pick {
   margin-left: 8px;
@@ -468,6 +469,15 @@ select {
   border-radius: 4px;
   background: #fff;
 }
+/* The browser's own chevron touches the border. */
+select {
+  appearance: none;
+  padding-right: 32px;
+  background:
+    #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%231f2226' stroke-width='1.5'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E")
+    no-repeat right 12px center / 12px;
+}
 .more,
 .drop {
   border: 1px solid #9ba6a4;
@@ -480,6 +490,15 @@ select {
   text-decoration: none;
   margin-top: 12px;
   padding: 6px 16px;
+}
+.risky {
+  border-color: var(--red);
+  color: var(--red);
+  font-weight: 500;
+}
+.risky:hover {
+  background: var(--red);
+  color: #fff;
 }
 .link {
   margin-top: 4px;
@@ -820,6 +839,41 @@ input[aria-invalid="true"] {
   border-color: #9ba6a4;
   color: var(--red);
 }
+/* Beside the line and not in it, so that lines with and without one look alike. */
+.lines > li {
+  position: relative;
+}
+.grip {
+  position: absolute;
+  left: -28px;
+  top: 0;
+  width: 24px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+}
+.grip svg {
+  display: block;
+  width: 10px;
+  margin: auto;
+  fill: #9ba6a4;
+}
+.grip:hover svg,
+.held .grip svg {
+  fill: var(--ink);
+}
+.held .grip {
+  cursor: grabbing;
+}
+.lines > .held > :is(input, select, .colour, .kept) {
+  outline: 2px solid var(--blue);
+  outline-offset: -1px;
+  border-radius: 4px;
+}
 .colour {
   position: relative;
 }
@@ -928,6 +982,25 @@ input[aria-invalid="true"] {
 }
 .facts dd {
   margin: 0;
+}
+.form .hint a {
+  color: var(--blue);
+}
+.connection {
+  grid-template-columns: max-content 1fr;
+}
+.connection dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.connection .link {
+  margin: 0;
+  padding: 0;
+}
+.address {
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 .form > .times {
   max-width: none;
@@ -1038,6 +1111,10 @@ input[aria-invalid="true"] {
   }
   .lines:not(.list) > li > :first-child {
     grid-column: 1 / 3;
+  }
+  .grip {
+    left: -19px;
+    width: 18px;
   }
   .lines:not(.list) > li > .drop {
     grid-area: 1 / 3;

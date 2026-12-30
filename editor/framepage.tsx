@@ -23,7 +23,7 @@ export function FrameList({ frames, chosen, onChoose, onAdd }: ListProps) {
         ))}
         <li>
           <button type="button" aria-current={chosen === undefined ? "page" : undefined} onClick={onAdd}>
-            Add a frame
+            <span aria-hidden="true">+ </span>Add a frame
           </button>
         </li>
       </ul>
@@ -51,6 +51,52 @@ const KEEP = "as it is";
 const SETTING = [KEEP, "on", "off"] as const;
 const shown = (v: boolean | undefined) => (v === undefined ? KEEP : v ? "on" : "off");
 const meant = (v: (typeof SETTING)[number]) => (v === KEEP ? undefined : v === "on");
+
+const FIRMWARE = "https://paperlesspaper.github.io/paperlesspaper-firmware-offline/";
+
+/** What makes a frame call this service, under the names its own settings page has for it. */
+function Connection({ user }: { user: string }) {
+  const [copied, setCopied] = useState<string>();
+  const address = (label: string, path: string) => {
+    const url = `${location.origin}${path}`;
+    const copy = () =>
+      navigator.clipboard.writeText(url).then(
+        () => setCopied(url),
+        () => setCopied(undefined),
+      );
+    return (
+      <>
+        <dt>{label}</dt>
+        <dd>
+          <span class="address">{url}</span>
+          <button type="button" class="link" aria-label={`Copy the ${label}`} onClick={copy}>
+            {copied === url ? "Copied" : "Copy"}
+          </button>
+        </dd>
+      </>
+    );
+  };
+  return (
+    <>
+      <h3>What to enter in the frame</h3>
+      <p class="hint">
+        On the frame's{" "}
+        <a href={FIRMWARE} target="_blank" rel="noreferrer">
+          own settings page
+        </a>
+        , in Chrome or Edge, over Bluetooth. The addresses and the password are the same for all frames.
+      </p>
+      <dl class="facts connection">
+        {address("Download URL", "/frame.bmp")}
+        {address("Settings JSON URL", "/settings.json")}
+        <dt>HTTP user</dt>
+        <dd>{user || "The user name above"}</dd>
+        <dt>HTTP password</dt>
+        <dd>The one stored as FRAME_PASSWORD</dd>
+      </dl>
+    </>
+  );
+}
 
 /** What is set for one frame. What it shows is arranged elsewhere (arrange.tsx). */
 export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Props) {
@@ -189,6 +235,8 @@ export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Pr
           />
           <p class="help">"As it is" leaves what is set in the frame itself.</p>
 
+          <Connection user={frame.name} />
+
           <h3>Moving to another address</h3>
           <p class="hint">
             Only when this service gets a new address. The frame is told once and calls there from then on. If the address is wrong, the
@@ -223,7 +271,7 @@ export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Pr
               </button>
             </div>
           ) : (
-            <button type="button" class="more" onClick={() => setAsking(true)}>
+            <button type="button" class="more risky" onClick={() => setAsking(true)}>
               Remove this frame
             </button>
           )}
@@ -257,8 +305,8 @@ export function NewFrame({ nav, list, onAdded }: { nav: ComponentChildren; list:
         <form class="form" onSubmit={add}>
           <h2>Add a frame</h2>
           <p class="hint">
-            Give the new frame the same address and password as the others, and a user name of its own. It then shows up here by itself, the
-            first time it calls. Add it here if you want to arrange it before that.
+            A new frame shows up here by itself, the first time it calls. Give it a user name of its own. Add it here if you want to arrange
+            it before that.
           </p>
           <Field label="User name" help="Exactly as in the frame's own settings, for example kitchen.">
             {(id) => (
@@ -278,6 +326,7 @@ export function NewFrame({ nav, list, onAdded }: { nav: ComponentChildren; list:
           <button type="submit" class="more" disabled={!name.trim() || busy}>
             Add the frame
           </button>
+          <Connection user={name.trim()} />
         </form>
       </main>
     </div>

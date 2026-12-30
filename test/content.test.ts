@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changesTo, type Draft, draftOf, isChanged } from "../editor/content";
+import { changesTo, type Draft, draftOf, isChanged, moved } from "../editor/content";
 import { FIXTURE_SETTINGS } from "../fixtures/index";
 import { ContentInput, type ContentView, contentToStore, contentView } from "../src/editor/content";
 import { type BoardState, emptyState } from "../src/state/state";
@@ -51,6 +51,14 @@ describe("the content as it is filled in", () => {
     ]);
     expect(now.notes).toEqual([...stored.notes, { id: "n2", text: "Call", person: "Lisa" }]);
     expect(now.settings).toMatchObject({ place: stored.settings.place, timezone: stored.settings.timezone });
+  });
+
+  it("keeps the order the lines are put in", () => {
+    expect([0, 1, 2].map((to) => moved(["a", "b", "c"], 0, to).join(""))).toEqual(["abc", "bac", "bca"]);
+    expect(moved(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
+    const last = stored.settings.people.length - 1;
+    const now = contentToStore(ContentInput.parse(sent((d) => ({ people: moved(d.people, last, 0) }))), stored);
+    expect(now.settings?.people).toEqual(moved(stored.settings.people, last, 0));
   });
 
   it("leaves out lines with nothing in them", () => {

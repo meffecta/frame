@@ -155,5 +155,11 @@ export function changesTo(opened: ContentView, draft: Draft): { content: Content
 
 export const isChanged = (opened: ContentView, draft: Draft) => JSON.stringify(draftOf(opened)) !== JSON.stringify(draft);
 
+/** The list with one of its entries in another place. */
+export function moved<T>(list: T[], from: number, to: number): T[] {
+  const others = list.filter((_, i) => i !== from);
+  return [...others.slice(0, to), list[from], ...others.slice(to)];
+}
+
 /** An id for a new calendar. It never changes, and says nothing. */
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join("");

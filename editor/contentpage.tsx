@@ -1,8 +1,8 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { LIMITS } from "../src/state/state";
 import { api, type ContentView, type EditorState, EXPORT, photoUrl } from "./api";
-import { changesTo, type Draft, draftOf, isChanged, newId } from "./content";
+import { changesTo, type Draft, draftOf, isChanged, moved, newId } from "./content";
 import { Choice, capital, Field, Option, Range } from "./fields";
 import { readPhoto } from "./images";
 import { type Said, Top, useGuard } from "./top";
@@ -137,6 +137,7 @@ function Lines<T>({
   fresh,
   add,
   name,
+  sortable,
   onChange,
   children,
 }: {
@@ -147,19 +148,78 @@ function Lines<T>({
   fresh(): T;
   add: string;
   name(item: T): string;
+  /** The order means something, and can be changed. */
+  sortable?: boolean;
   onChange(list: T[]): void;
   children(item: T, change: (c: Partial<T>) => void, label: (what: string) => string): ComponentChildren;
 }) {
+  const lines = useRef<HTMLUListElement>(null);
+  const [held, setHeld] = useState<number>();
+  /** So that the arrow keys go on with the line that was moved. */
+  const focusGrip = (i: number) => lines.current!.children[i].querySelector<HTMLElement>(".grip")?.focus();
+  /** Follow the pointer. The line changes places with those it passes, so it is always shown where it would land. */
+  const pull = (e: PointerEvent, from: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    let at = from;
+    let now = list;
+    setHeld(at);
+    focusGrip(at);
+    const onMove = (m: PointerEvent) => {
+      const middles = [...lines.current!.children].map((li) => {
+        const { top, height } = li.getBoundingClientRect();
+        return top + height / 2;
+      });
+      const to = middles.filter((y, i) => i !== at && y < m.clientY).length;
+      if (to === at) return;
+      now = moved(now, at, to);
+      at = to;
+      setHeld(at);
+      onChange(now);
+      focusGrip(at);
+    };
+    const onEnd = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      setHeld(undefined);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+  };
+  const nudge = (e: KeyboardEvent, from: number) => {
+    const to = from + (e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0);
+    if (to === from) return;
+    e.preventDefault();
+    if (to < 0 || to >= list.length) return;
+    onChange(moved(list, from, to));
+    focusGrip(to);
+  };
   return (
     <>
-      <ul class={`lines ${kind}`}>
+      <ul class={`lines ${kind}`} ref={lines}>
         {list.map((item, i) => (
-          <li key={i}>
+          <li key={i} class={held === i ? "held" : undefined}>
             {children(
               item,
               (c) => onChange(list.map((x, j) => (j === i ? { ...x, ...c } : x))),
               (what) => `${what}, ${name(item) || `line ${i + 1}`}`,
             )}
+            {sortable && list.length > 1 ? (
+              <button
+                type="button"
+                class="grip"
+                title="Pull to change the order"
+                aria-label={`Move ${name(item) || `line ${i + 1}`}. Pull it, or use the up and down arrows.`}
+                onPointerDown={(e) => pull(e, i)}
+                onKeyDown={(e) => nudge(e, i)}
+              >
+                <svg viewBox="0 0 10 16" aria-hidden="true">
+                  {[2, 8, 14].flatMap((y) => [2, 8].map((x) => <circle key={`${x}.${y}`} cx={x} cy={y} r="1.5" />))}
+                </svg>
+              </button>
+            ) : null}
             <button
               type="button"
               class="drop"
@@ -226,11 +286,12 @@ function People({ draft, set }: FormProps) {
     <>
       <p class="hint">
         Someone with a colour gets a row of their own among the calendars. What is in a calendar with their name, or has their name in its
-        title, goes there. Leave the colour out for someone who is only here for their birthday.
+        title, goes there. The rows come in this order. Leave the colour out for someone who is only here for their birthday.
       </p>
       {draft.people.length > 0 ? <Heads kind="person">{["Name", "Colour", "Birthday"]}</Heads> : null}
       <Lines
         kind="person"
+        sortable
         list={draft.people}
         max={40}
         add="Add a person"
@@ -260,6 +321,7 @@ function Calendars({ draft, set }: FormProps) {
       {draft.calendars.length > 0 ? <Heads kind="calendar">{["Name", "Colour", "Address"]}</Heads> : null}
       <Lines
         kind="calendar"
+        sortable
         list={draft.calendars}
         max={20}
         add="Add a calendar"
@@ -345,6 +407,7 @@ function Notes({ draft, set }: FormProps) {
       {draft.notes.length > 0 ? <Heads kind="memo">{["Note", "For", "Last day"]}</Heads> : null}
       <Lines
         kind="memo"
+        sortable
         list={draft.notes}
         max={LIMITS.notes}
         add="Add a note"
