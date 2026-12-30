@@ -1,5 +1,5 @@
-import type { ComponentChildren } from "preact";
-import { useId } from "preact/hooks";
+import type { ComponentChildren, InputHTMLAttributes } from "preact";
+import { useId, useRef } from "preact/hooks";
 import { Color } from "../src/device/spec";
 import type { Choices, Prop, Source } from "./widgets";
 
@@ -11,6 +11,44 @@ export function Field({ label, help, children }: { label: string; help?: string;
       {children(id)}
       {help ? <p class="help">{help}</p> : null}
     </div>
+  );
+}
+
+/** On the buttons that clear or remove. */
+export const Cross = () => (
+  <svg class="cross" viewBox="0 0 10 10" aria-hidden="true">
+    <path d="m1 1 8 8M9 1 1 9" />
+  </svg>
+);
+
+type Plain = "id" | "value" | "maxLength" | "placeholder" | "autocomplete" | "autocapitalize" | "spellcheck" | "aria-label";
+interface TextProps extends Pick<InputHTMLAttributes, Plain> {
+  /** The input is there to be marked as invalid. */
+  onText(text: string, input: HTMLInputElement): void;
+}
+/** A line of text, with a button that clears it. */
+export function TextInput({ onText, placeholder, ...others }: TextProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const clear = () => {
+    input.current!.value = "";
+    input.current!.focus();
+    onText("", input.current!);
+  };
+  // The style sheet hides the button while the placeholder shows, so there always is one.
+  // The keyboard and screen readers have their own ways to clear a field.
+  return (
+    <span class="text">
+      <input
+        {...others}
+        ref={input}
+        type="text"
+        placeholder={placeholder || " "}
+        onInput={(e) => onText(e.currentTarget.value, e.currentTarget)}
+      />
+      <button type="button" class="clear" title="Clear" tabIndex={-1} aria-hidden="true" onClick={clear}>
+        <Cross />
+      </button>
+    </span>
   );
 }
 
@@ -234,15 +272,13 @@ export function Option({ name, prop, value, onChange, choices, onContent }: Opti
   return (
     <Field label={label} help={prop.description}>
       {(id) => (
-        <input
+        <TextInput
           id={id}
-          type="text"
           value={String(value ?? "")}
           maxLength={prop.maxLength}
-          onInput={(e) => {
-            const text = e.currentTarget.value;
+          onText={(text, input) => {
             const ok = text ? !prop.pattern || new RegExp(prop.pattern).test(text) : prop.default === undefined && !prop.minLength;
-            e.currentTarget.setAttribute("aria-invalid", String(!ok));
+            input.setAttribute("aria-invalid", String(!ok));
             if (ok) onChange(text || undefined);
           }}
         />

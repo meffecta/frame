@@ -165,6 +165,7 @@ export class FrameObject extends DurableObject<Env> {
     // Not spread, which would settle the config there and then.
     return Object.assign(this.toolContext(c), {
       store: c.store,
+      fetch: c.fetch,
       preview: async (layout: unknown, photo: boolean, frame: string) => {
         const { codes, width, height, cover } = await previewLayout({ ...c, frame, reuseMs: 30 * 60_000 }, layout, photo);
         return encodePreviewPng(codes, width, height, "panel", cover);

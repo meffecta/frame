@@ -36,6 +36,7 @@ import { localDateKey } from "../time";
 import { allSources, fresh, widgets } from "../widgets/index";
 import { BackupError, backupOf, fromBackup } from "./backup";
 import { ContentInput, type ContentView, contentToStore, contentView } from "./content";
+import { findPlaces, PlacesError } from "./places";
 
 /**
  * What the editor (editor/, served at /editor) talks to. Behind a login that
@@ -44,6 +45,7 @@ import { ContentInput, type ContentView, contentToStore, contentView } from "./c
  */
 export interface EditorContext extends ToolContext {
   store: Store;
+  fetch: typeof fetch;
   /** The layout as a PNG, with today's data. With `photo`: transparent where the photo is to show. */
   preview(layout: unknown, photo: boolean, frame: string): Promise<Uint8Array>;
 }
@@ -105,6 +107,7 @@ const LayoutInput = z.object({ frame: Name, layout: z.record(z.string(), z.unkno
 const ContentChange = z.object({ content: ContentInput, before: z.record(z.string(), z.unknown()) }).strict();
 const NewFrame = z.object({ name: Name, model: Model }).strict();
 const FrameChange = z.object({ name: Name, options: FrameOptions }).strict();
+const PlaceSearch = z.object({ name: z.string().trim().min(2).max(80) }).strict();
 const OldFrame = z.object({ name: Name }).strict();
 
 const fail = (error: string, status = 422) => Response.json({ error }, { status });
@@ -154,6 +157,11 @@ export async function handleEditor(request: Request, url: URL, ctx: EditorContex
       await ctx.refresh();
       return Response.json({ state: await state(ctx), lost });
     }
+    if (called === "POST places") {
+      const input = PlaceSearch.safeParse(await body(request));
+      if (!input.success) return fail("Write at least two letters of the name", 400);
+      return Response.json(await findPlaces(input.data.name, ctx.config.locale, ctx.fetch));
+    }
     if (path === "frames") {
       const op = await frameOp(request.method, await body(request));
       return op ? await apply(op, ctx) : fail("Not found", 404);
@@ -179,6 +187,7 @@ export async function handleEditor(request: Request, url: URL, ctx: EditorContex
     return fail("Not found", 404);
   } catch (e) {
     if (e instanceof BackgroundError || e instanceof BackupError || e instanceof StateError) return fail(e.message);
+    if (e instanceof PlacesError) return fail(e.message, 502);
     if (e instanceof z.ZodError) return fail(said(e));
     if (e instanceof SyntaxError || e instanceof TypeError) return fail("The request could not be read", 400);
     throw e;

@@ -10,6 +10,12 @@ Where the data on the board comes from. Each source is one file in [`src/sources
 - We honour `Expires` (no refetch before it) and send `If-Modified-Since`.
 - Symbol codes (`partlycloudy_day`, `lightrainshowersandthunder` …) map to our own flat icons in `src/render/icons.ts`. The yr artwork uses gradients and doesn't suit the panel.
 
+## Finding a place: Open-Meteo
+
+- https://open-meteo.com/en/docs/geocoding-api. No key. Free for non-commercial use, up to 10,000 searches a day; for a company's frame, fill in the numbers by hand or check their [terms](https://open-meteo.com/en/terms).
+- Used only when someone presses **Find** under **Content → Place and language**. The name is sent to them by the Worker, and nothing else.
+- The places are from [GeoNames](https://www.geonames.org) (CC BY 4.0). The editor names both next to what it found.
+
 ## The sun: computed locally
 
 `src/astro.ts` works out sunrise, sunset and the sun's altitude from the place and the date. No service is involved. Sunrise and sunset are within a few minutes of the almanac, which is tested for Stockholm at both solstices.

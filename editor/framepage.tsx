@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { FRAMES, PANELS } from "../src/device/spec";
 import { api, type EditorState, type FrameView } from "./api";
-import { Choice, Field, Range } from "./fields";
+import { Choice, Cross, Field, Range, TextInput } from "./fields";
 import { type Said, Top, useGuard } from "./top";
 
 const when = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -173,13 +173,12 @@ export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Pr
 
           <Field label="Name" help="What it is called here. Without one: its user name.">
             {(id) => (
-              <input
+              <TextInput
                 id={id}
-                type="text"
                 maxLength={40}
                 value={options.label ?? ""}
                 placeholder={frame.name}
-                onInput={(e) => set({ label: e.currentTarget.value || undefined })}
+                onText={(text) => set({ label: text || undefined })}
               />
             )}
           </Field>
@@ -201,7 +200,7 @@ export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Pr
                     disabled={wakeTimes.length === 1}
                     onClick={() => set({ wakeTimes: wakeTimes.filter((_, j) => j !== i) })}
                   >
-                    ×
+                    <Cross />
                   </button>
                 </li>
               ))}
@@ -244,15 +243,14 @@ export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Pr
           </p>
           <Field label="New address">
             {(id) => (
-              <input
+              <TextInput
                 id={id}
-                type="text"
                 maxLength={128}
                 autocomplete="off"
                 spellcheck={false}
                 value={options.downloadUrl ?? ""}
                 placeholder="https://…/frame.bmp"
-                onInput={(e) => set({ downloadUrl: e.currentTarget.value || undefined })}
+                onText={(text) => set({ downloadUrl: text || undefined })}
               />
             )}
           </Field>
@@ -310,16 +308,7 @@ export function NewFrame({ nav, list, onAdded }: { nav: ComponentChildren; list:
           </p>
           <Field label="User name" help="Exactly as in the frame's own settings, for example kitchen.">
             {(id) => (
-              <input
-                id={id}
-                type="text"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck={false}
-                maxLength={40}
-                value={name}
-                onInput={(e) => setName(e.currentTarget.value)}
-              />
+              <TextInput id={id} autocomplete="off" autocapitalize="off" spellcheck={false} maxLength={40} value={name} onText={setName} />
             )}
           </Field>
           <Choice label="Model" options={FRAMES} value={model} name={(m) => PANELS[m].name} onChange={(m) => setModel(m)} />

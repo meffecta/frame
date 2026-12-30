@@ -36,6 +36,7 @@ browser ──► /editor (Basic auth, EDITOR_PASSWORD)
                  ├─ POST /editor/api/backgrounds   the same, cropped for one board and in panel codes
                  ├─ PUT  /editor/api/layout        the same set_layout that agents use
                  ├─ PUT  /editor/api/content       the parts of the content that were changed
+                 ├─ POST /editor/api/places        where a town is, from Open-Meteo
                  ├─ POST, PUT, DELETE …/frames     add a frame, set it up, remove it
                  └─ GET …/export, POST …/import    all of it as one file
 ```

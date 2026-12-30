@@ -1,10 +1,11 @@
 import { type Board, boardKey } from "../src/device/spec";
 import type { ContentInput, ContentView } from "../src/editor/content";
 import type { EditorState, FrameView } from "../src/editor/http";
+import type { Place } from "../src/editor/places";
 import type { Layout } from "../src/layout/schema";
 import type { PhotoEdit } from "./photo";
 
-export type { ContentView, EditorState, FrameView };
+export type { ContentView, EditorState, FrameView, Place };
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
   let r: Response;
@@ -46,6 +47,7 @@ export const api = {
   addFrame: (name: string, model: FrameView["model"]) => change("frames", "POST", { name, model }),
   saveFrame: (name: string, options: FrameView["options"]) => change("frames", "PUT", { name, options }),
   removeFrame: (name: string) => change("frames", "DELETE", { name }),
+  findPlaces: async (name: string): Promise<Place[]> => (await call("places", json("POST", { name }))).json(),
   photo: async (id: string): Promise<Blob> => (await call(`photos/${id}`)).blob(),
   addPhoto: async (source: Blob): Promise<string> =>
     ((await (await call("photos", { method: "POST", body: source })).json()) as { id: string }).id,

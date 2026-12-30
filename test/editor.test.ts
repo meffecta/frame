@@ -514,6 +514,12 @@ describe("/editor/api", () => {
     expect([view.getUint32(16), view.getUint32(20)]).toEqual([width, height]);
   });
 
+  it("does not search for a place by less than two letters", async () => {
+    const { call, fetched } = setup();
+    for (const bad of [undefined, {}, { name: " a " }]) expect((await call("POST", "places", bad)).status).toBe(400);
+    expect(fetched()).toBe(0);
+  });
+
   it("gives a new text something to say", () => {
     const w: AnyWidget = make("text");
     expect(w).toMatchObject({ type: "text", text: "Your text", box: true, ink: "black" });

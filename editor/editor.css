@@ -469,6 +469,43 @@ select {
   border-radius: 4px;
   background: #fff;
 }
+input:is([type="text"], [type="date"], [type="time"]),
+select {
+  height: 38px;
+}
+/* A line of text and the button that clears it. */
+.text {
+  position: relative;
+  display: block;
+  margin-top: 4px;
+}
+.text input {
+  display: block;
+  margin: 0;
+  padding-right: 32px;
+}
+.text .clear {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  width: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.text input:placeholder-shown + .clear {
+  display: none;
+}
+.cross {
+  display: block;
+  width: 10px;
+  margin: auto;
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 1.5;
+}
+.clear:hover .cross {
+  stroke: var(--ink);
+}
 /* The browser's own chevron touches the border. */
 select {
   appearance: none;
@@ -823,21 +860,24 @@ input[aria-invalid="true"] {
   grid-area: 2 / 1 / 3 / 3;
   resize: vertical;
 }
-.lines :is(input, select, textarea) {
+.lines :is(input, select, textarea, .text) {
   margin-top: 0;
+}
+/* A line has a cross of its own, that removes it. So this one shows only where someone is. */
+.lines .text:not(:hover, :focus-within) .clear {
+  visibility: hidden;
 }
 .drop {
   height: 38px;
   width: 34px;
   border-color: transparent;
   background: none;
-  color: var(--soft);
-  font-size: 20px;
-  line-height: 1;
 }
 .drop:hover:not(:disabled) {
   border-color: #9ba6a4;
-  color: var(--red);
+}
+.drop:hover:not(:disabled) .cross {
+  stroke: var(--red);
 }
 /* Beside the line and not in it, so that lines with and without one look alike. */
 .lines > li {
@@ -869,7 +909,7 @@ input[aria-invalid="true"] {
 .held .grip {
   cursor: grabbing;
 }
-.lines > .held > :is(input, select, .colour, .kept) {
+.lines > .held > :is(input, select, .text, .colour, .kept) {
   outline: 2px solid var(--blue);
   outline-offset: -1px;
   border-radius: 4px;
@@ -916,6 +956,8 @@ input[aria-invalid="true"] {
 }
 .kept > span {
   flex: 1;
+}
+.kept > span:not(.text) {
   overflow: hidden;
   color: var(--soft);
   text-overflow: ellipsis;
@@ -935,11 +977,53 @@ input[aria-invalid="true"] {
   align-items: center;
   margin-top: 8px;
 }
-.meal input {
+.meal .text {
   margin: 0;
 }
 .meal:first-of-type {
   margin-top: 20px;
+}
+.find {
+  max-width: 420px;
+  margin-top: 20px;
+}
+.beside {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.beside .text {
+  flex: 1;
+  margin: 0;
+}
+.beside .more {
+  margin: 0;
+}
+.found {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.found li + li {
+  border-top: 1px solid var(--line);
+}
+.found button {
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.found button:hover {
+  background: var(--side);
+}
+.found small {
+  display: block;
+  color: var(--soft);
+  font-size: 14.5px;
+}
+.found + .help a {
+  color: inherit;
 }
 .pair {
   display: grid;

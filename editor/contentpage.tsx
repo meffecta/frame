@@ -1,9 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { LIMITS } from "../src/state/state";
-import { api, type ContentView, type EditorState, EXPORT, photoUrl } from "./api";
+import { api, type ContentView, type EditorState, EXPORT, type Place, photoUrl } from "./api";
 import { changesTo, type Draft, draftOf, isChanged, moved, newId } from "./content";
-import { Choice, capital, Field, Option, Range } from "./fields";
+import { Choice, Cross, capital, Field, Option, Range, TextInput } from "./fields";
 import { readPhoto } from "./images";
 import { type Said, Top, useGuard } from "./top";
 import type { Prop } from "./widgets";
@@ -226,7 +226,7 @@ function Lines<T>({
               aria-label={`Remove ${name(item) || `line ${i + 1}`}`}
               onClick={() => onChange(list.filter((_, j) => j !== i))}
             >
-              ×
+              <Cross />
             </button>
           </li>
         ))}
@@ -239,16 +239,7 @@ function Lines<T>({
 }
 
 function Text(p: { label: string; value: string; max: number; placeholder?: string; onChange(v: string): void }) {
-  return (
-    <input
-      type="text"
-      aria-label={p.label}
-      value={p.value}
-      maxLength={p.max}
-      placeholder={p.placeholder}
-      onInput={(e) => p.onChange(e.currentTarget.value)}
-    />
-  );
+  return <TextInput aria-label={p.label} value={p.value} maxLength={p.max} placeholder={p.placeholder} onText={p.onChange} />;
 }
 function Day(p: { label: string; value: string; onChange(v: string): void }) {
   return <input type="date" max="9999-12-31" aria-label={p.label} value={p.value} onInput={(e) => p.onChange(e.currentTarget.value)} />;
@@ -342,15 +333,14 @@ function Calendars({ draft, set }: FormProps) {
               </span>
             ) : (
               <span class="kept">
-                <input
-                  type="text"
+                <TextInput
                   autocomplete="off"
                   spellcheck={false}
                   aria-label={label("Address")}
                   value={c.url ?? ""}
                   maxLength={2000}
                   placeholder="https://…"
-                  onInput={(e) => change({ url: e.currentTarget.value })}
+                  onText={(url) => change({ url })}
                 />
                 {c.host ? (
                   <button type="button" aria-label={label("Keep the old address")} onClick={() => change({ url: undefined })}>
@@ -480,19 +470,18 @@ function Meals({ draft, set }: FormProps) {
     <>
       <p class="hint">What there is for dinner, two weeks ahead.</p>
       {days(draft.timezone, 14).map((date) => (
-        <label class="meal" key={date}>
-          <span>{dayName.format(Date.parse(date))}</span>
-          <input
-            type="text"
+        <div class="meal" key={date}>
+          <label for={date}>{dayName.format(Date.parse(date))}</label>
+          <TextInput
+            id={date}
             maxLength={LIMITS.mealText}
             value={draft.meals[date] ?? ""}
-            onInput={(e) => {
+            onText={(text) => {
               const { [date]: _, ...others } = draft.meals;
-              const text = e.currentTarget.value;
               set({ meals: Object.fromEntries(Object.entries(text ? { ...others, [date]: text } : others).sort()) });
             }}
           />
-        </label>
+        </div>
       ))}
     </>
   );
@@ -576,18 +565,92 @@ const nameOfLocale = (locale: string) => {
 };
 const ZONES = Intl.supportedValuesOf("timeZone");
 
+/** The name of the place, and a search for where that is. */
+function PlaceName({ name, onName, onFound }: { name: string; onName(name: string): void; onFound(p: Place): void }) {
+  const [found, setFound] = useState<Place[]>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const forget = () => {
+    setFound(undefined);
+    setProblem(undefined);
+  };
+  const find = async (e: Event) => {
+    e.preventDefault();
+    forget();
+    setBusy(true);
+    try {
+      const places = await api.findPlaces(name);
+      setFound(places);
+      if (places.length === 0) setProblem("Found no such place. Try a larger one nearby, or fill in the numbers yourself.");
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form class="find" onSubmit={find}>
+      <Field label="Name" help="Shown on the board. Can be left out.">
+        {(id) => (
+          <div class="beside">
+            <TextInput
+              id={id}
+              value={name}
+              maxLength={40}
+              onText={(text) => {
+                forget();
+                onName(text);
+              }}
+            />
+            <button type="submit" class="more" disabled={busy || name.trim().length < 2}>
+              {busy ? "Finding…" : "Find"}
+            </button>
+          </div>
+        )}
+      </Field>
+      <div role="status">
+        {problem ? <p class="help">{problem}</p> : null}
+        {found && found.length > 0 ? (
+          <>
+            <ul class="found">
+              {found.map((p) => (
+                <li key={`${p.lat},${p.lon}`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      forget();
+                      onFound(p);
+                    }}
+                  >
+                    {p.name}
+                    <small>{p.within}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p class="help">
+              From{" "}
+              <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+                Open-Meteo
+              </a>{" "}
+              and{" "}
+              <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">
+                GeoNames
+              </a>
+              .
+            </p>
+          </>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
 function General({ draft, set, sources }: FormProps & { sources: EditorState["sources"] }) {
   const { place, timezone, locale } = draft;
   const at = (change: Partial<Draft["place"]>) => set({ place: { ...place, ...change } });
   const input = (key: keyof Draft["place"], max: number, placeholder?: string) => (id: string) => (
-    <input
-      id={id}
-      type="text"
-      value={place[key]}
-      maxLength={max}
-      placeholder={placeholder}
-      onInput={(e) => at({ [key]: e.currentTarget.value })}
-    />
+    <TextInput id={id} value={place[key]} maxLength={max} placeholder={placeholder} onText={(text) => at({ [key]: text })} />
   );
   return (
     <>
@@ -616,10 +679,17 @@ function General({ draft, set, sources }: FormProps & { sources: EditorState["so
       </Field>
 
       <h3>Place</h3>
-      <p class="hint">For the weather and the sun. A map shows the numbers when you right-click a spot.</p>
-      <Field label="Name" help="Shown on the board. Can be left out.">
-        {input("name", 40)}
-      </Field>
+      <p class="hint">
+        For the weather and the sun. "Find" looks up the numbers for a town or village, and its time zone. For an exact spot, right-click it
+        on a map to see them.
+      </p>
+      <PlaceName
+        name={place.name}
+        onName={(name) => at({ name })}
+        onFound={(p) =>
+          set({ place: { name: p.name.slice(0, 40), lat: String(p.lat), lon: String(p.lon) }, timezone: p.timezone ?? timezone })
+        }
+      />
       <div class="pair">
         <Field label="Latitude">{input("lat", 12, "59.33")}</Field>
         <Field label="Longitude">{input("lon", 12, "18.07")}</Field>
