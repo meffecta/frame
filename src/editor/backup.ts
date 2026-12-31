@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Settings } from "../content";
+import { emptySettings, Settings } from "../content";
 import { FrameOptions, type Frames, frameIn, frameName, MAX_FRAMES, Model } from "../frames";
 import { place } from "../layout/engine";
 import { parseLayout } from "../layout/schema";
@@ -11,9 +11,10 @@ import { ContentInput, contentToStore } from "./content";
 
 /**
  * Everything that is set in the editor, as one file to keep or to take to
- * another deployment. The calendars' addresses are in it, so whoever has the
- * file can read the calendars. Photos are not: they are too large. Neither is
- * the address a frame is to move to, which an old file must not send it to.
+ * another deployment. The calendars' addresses and the WiFi passwords are in
+ * it, so whoever has the file can read the calendars and join the networks.
+ * Photos are not: they are too large. Neither is the address a frame is to
+ * move to, which an old file must not send it to.
  */
 const { notes, lists, meals, countdowns } = ContentInput.required().shape;
 const Backup = z
@@ -94,8 +95,10 @@ export function fromBackup(file: unknown, state: BoardState, backgrounds: string
     const wrong = misplaced(allLayouts, frame);
     if (wrong) throw new BackupError(msg('What "{name}" shows is not valid: {why}', { name, why: wrong }));
   }
+  // A network without a password in the file is open, whatever the one here with its id has.
+  const nothing = { ...state, settings: emptySettings() };
   return {
-    content: { ...contentToStore({ settings, ...content }, state), layouts: allLayouts, frames: allFrames } as Omit<BoardState, "rev">,
+    content: { ...contentToStore({ settings, ...content }, nothing), layouts: allLayouts, frames: allFrames } as Omit<BoardState, "rev">,
     lost,
   };
 }

@@ -252,6 +252,7 @@ export const editor: Record<Text, Entry> = {
   Lists: "Listen",
   Meals: "Mahlzeiten",
   Photos: "Fotos",
+  WiFi: "WLAN",
   "Place and language": "Ort und Sprache",
   "Export and import": "Export und Import",
   "Someone with a colour gets a row of their own among the calendars. What is in a calendar with their name, or has their name in its title, goes there. The rows come in this order. Leave the colour out for someone who is only here for their birthday.":
@@ -266,6 +267,15 @@ export const editor: Record<Text, Entry> = {
   "Keep the old": "Alte behalten",
   "Keep the old address": "Alte Adresse behalten",
   "Days ahead to fetch": "Wie viele Tage im Voraus geholt werden",
+  "With the QR code widget on a frame, guests join by pointing their phone at it. So can everyone else who sees the frame, and a guest network is the safest to use.":
+    "Mit dem Widget QR-Code auf einem Rahmen verbinden sich Gäste, indem sie ihr Handy darauf richten. Das können auch alle anderen, die den Rahmen sehen. Am sichersten ist deshalb ein Gastnetz.",
+  "The password is stored but never shown again here. Leave it empty for an open network.":
+    "Das Passwort wird gespeichert, hier aber nie wieder angezeigt. Lass es bei einem offenen Netz leer.",
+  "Name (SSID)": "Name (SSID)",
+  Password: "Passwort",
+  "Add a network": "Netz hinzufügen",
+  "Replace the password": "Passwort ersetzen",
+  "Keep the old password": "Altes Passwort behalten",
   "Days to count down to. One that has passed goes away by itself. Birthdays are under People.":
     "Tage, auf die heruntergezählt wird. Vergangene verschwinden von selbst. Geburtstage stehen unter Personen.",
   What: "Was",
@@ -325,10 +335,10 @@ export const editor: Record<Text, Entry> = {
   Longitude: "Längengrad",
 
   // Export and import
-  "Everything that is saved, in one file: the content, the layouts and the frames. Photos and passwords are not in it.":
-    "Alles Gespeicherte in einer Datei: die Inhalte, die Layouts und die Rahmen. Fotos und Passwörter sind nicht dabei.",
-  "The calendars' secret addresses are in it. Whoever has the file can read the calendars, so keep it like a password.":
-    "Die geheimen Adressen der Kalender sind dabei. Wer die Datei hat, kann die Kalender lesen. Bewahre sie auf wie ein Passwort.",
+  "Everything that is saved, in one file: the content, the layouts and the frames. Photos are not in it, nor the passwords for the editor and the frames.":
+    "Alles Gespeicherte in einer Datei: die Inhalte, die Layouts und die Rahmen. Fotos sind nicht dabei, ebenso wenig die Passwörter für den Editor und die Rahmen.",
+  "The calendars' secret addresses and the WiFi passwords are in it. Whoever has the file can read the calendars and join the networks, so keep it like a password.":
+    "Die geheimen Adressen der Kalender und die WLAN-Passwörter sind dabei. Wer die Datei hat, kann die Kalender lesen und sich mit den Netzen verbinden. Bewahre sie auf wie ein Passwort.",
   Export: "Exportieren",
   Import: "Importieren",
   "What is in the file takes the place of what is here. Layouts and frames that are not in the file stay as they are.":
@@ -359,6 +369,9 @@ export const editor: Record<Text, Entry> = {
   "The place needs its longitude, a number such as 18.07": "Der Ort braucht einen Längengrad, eine Zahl wie 13,40",
   "One of the people has no name": "Eine der Personen hat keinen Namen",
   "One of the calendars has no name": "Einer der Kalender hat keinen Namen",
+  "One of the WiFi networks has no name": "Eines der WLANs hat keinen Namen",
+  'The password for "{name}" is not 8 to 63 plain letters, digits and signs':
+    "Das Passwort für „{name}“ besteht nicht aus 8 bis 63 einfachen Buchstaben (ohne ä, ö, ü und ß), Ziffern und Zeichen",
   "One of the occasions has no name": "Einer der Anlässe hat keinen Namen",
   "One of the lists has no name": "Eine der Listen hat keinen Namen",
   'The calendar "{name}" has no address': "Der Kalender „{name}“ hat keine Adresse",
@@ -413,6 +426,14 @@ export const editor: Record<Text, Entry> = {
   "Heading. Defaults to 'Kom ihåg' / 'Remember'.": "Ohne Eintrag steht dort „Nicht vergessen“.",
   "Heading. Defaults to 'Middag' / 'Dinner'.": "Ohne Eintrag steht dort „Abendessen“.",
   "Heading. Defaults to 'Elpris' / 'Electricity'.": "Ohne Eintrag steht dort „Strompreis“.",
+  "What it says with the code. Without one: the network's name, or the address.":
+    "Was beim Code steht. Ohne Eintrag: der Name des Netzes oder die Adresse.",
+  Label: "Beschriftung",
+  "Place of the label": "Platz der Beschriftung",
+  "Where the label is. In a narrow box it goes under the code.":
+    "Wo die Beschriftung steht. In einem schmalen Kasten steht sie unter dem Code.",
+  Beside: "Daneben",
+  Under: "Darunter",
   "Heading. Defaults to the list's own title.": "Ohne Eintrag steht dort der Name der Liste.",
   Who: "Wer",
   "Only the days of these people. Empty: of everyone.": "Nur die Tage dieser Personen. Leer: die aller.",
@@ -434,6 +455,11 @@ export const editor: Record<Text, Entry> = {
     "Wie viele, wenn keiner gewählt ist: der nächste groß, die anderen als Zeilen darunter.",
   "Which list": "Welche Liste",
   "Which list to show.": "Welche Liste gezeigt wird.",
+  "What it opens, such as example.com. Without one it joins the WiFi network.":
+    "Was er öffnet, zum Beispiel example.com. Ohne Adresse verbindet er mit dem WLAN.",
+  "WiFi network": "WLAN",
+  "Which one, when there is no address. Without it: the first.": "Welches, wenn es keine Adresse gibt. Ohne Auswahl: das erste.",
+  "Where the code sits in its box.": "Wo der Code in seinem Kasten steht.",
   Occasion: "Anlass",
   "Which one. Without it: the nearest.": "Welcher. Ohne Auswahl: der nächste.",
   Age: "Alter",
@@ -479,6 +505,8 @@ export const editor: Record<Text, Entry> = {
     "Tage bis zum nächsten Geburtstag unter den Personen unter Inhalte. Am Tag selbst gratuliert es.",
   "Today's electricity spot price per hour, with the cheapest hours in green. Swedish price areas.":
     "Der Börsenstrompreis des Tages pro Stunde, mit den günstigsten Stunden in Grün. Für schwedische Strompreiszonen.",
+  "A code to point a phone at. It joins your WiFi, from Content, or opens an address.":
+    "Ein Code, auf den man das Handy richtet. Er verbindet mit deinem WLAN aus den Inhalten oder öffnet eine Adresse.",
   "A quote and who said it, a new one every day, as large as the box allows. Follows the language of the board: German, Swedish (mostly proverbs), or else English.":
     "Ein Zitat und von wem es stammt, jeden Tag ein neues, so groß, wie der Kasten es zulässt. Folgt der Sprache der Tafel: Deutsch, Schwedisch (meist Sprichwörter) oder sonst Englisch.",
   "A fixed line of text.": "Eine feste Zeile Text.",

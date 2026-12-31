@@ -91,6 +91,7 @@ const SAMPLES: Partial<Record<WidgetType, { height?: number; [option: string]: u
   countdown: { height: 130 },
   birthdays: { height: 190 },
   electricity: { height: 150 },
+  qr: { address: "frame.meffecta.com" },
   text: { height: 80, text: "", weight: 600 },
 };
 const MARGIN = 32;

@@ -24,6 +24,7 @@ const SECTIONS = {
   lists: "Lists",
   meals: "Meals",
   photos: "Photos",
+  networks: "WiFi",
   general: "Place and language",
   file: "Export and import",
 } as const;
@@ -94,6 +95,7 @@ export function ContentPage({ state, section, active, nav, onSection, onDirty, o
     lists: () => <Lists draft={draft} set={set} />,
     meals: () => <Meals draft={draft} set={set} />,
     photos: () => <Photos ids={state.photos} onState={onState} onSaid={setSaid} />,
+    networks: () => <Networks draft={draft} set={set} />,
     general: () => <General draft={draft} set={set} sources={state.sources} onLanguage={onLanguage} />,
     file: () => <Backup onSaid={setSaid} onRestored={onRestored} />,
   };
@@ -378,6 +380,60 @@ function Calendars({ draft, set }: FormProps) {
         step={1}
         onChange={(calendarDays) => set({ calendarDays })}
       />
+    </>
+  );
+}
+
+function Networks({ draft, set }: FormProps) {
+  return (
+    <>
+      <p class="hint">
+        {t(
+          "With the QR code widget on a frame, guests join by pointing their phone at it. So can everyone else who sees the frame, and a guest network is the safest to use.",
+        )}
+      </p>
+      <p class="hint">{t("The password is stored but never shown again here. Leave it empty for an open network.")}</p>
+      {draft.networks.length > 0 ? <Heads kind="network">{[t("Name (SSID)"), t("Password")]}</Heads> : null}
+      <Lines
+        kind="network"
+        list={draft.networks}
+        max={10}
+        add={t("Add a network")}
+        fresh={(): Draft["networks"][number] => ({ id: newId(), name: "", password: "" })}
+        name={(n) => n.name}
+        onChange={(networks) => set({ networks })}
+      >
+        {(n, change, label) => (
+          <>
+            <Text label={label(t("Name (SSID)"))} value={n.name} max={32} onChange={(name) => change({ name })} />
+            {n.secured && n.password === undefined ? (
+              <span class="kept">
+                <span>••••••••</span>
+                <button type="button" aria-label={label(t("Replace the password"))} onClick={() => change({ password: "" })}>
+                  {t("Replace")}
+                </button>
+              </span>
+            ) : (
+              <span class="kept">
+                <TextInput
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck={false}
+                  aria-label={label(t("Password"))}
+                  value={n.password ?? ""}
+                  maxLength={64}
+                  onText={(password) => change({ password })}
+                />
+                {n.secured ? (
+                  <button type="button" aria-label={label(t("Keep the old password"))} onClick={() => change({ password: undefined })}>
+                    {t("Keep the old")}
+                  </button>
+                ) : null}
+              </span>
+            )}
+          </>
+        )}
+      </Lines>
     </>
   );
 }
@@ -889,10 +945,14 @@ function Backup({ onSaid, onRestored }: { onSaid(s: Said | undefined): void; onR
   return (
     <>
       <p class="hint">
-        {t("Everything that is saved, in one file: the content, the layouts and the frames. Photos and passwords are not in it.")}
+        {t(
+          "Everything that is saved, in one file: the content, the layouts and the frames. Photos are not in it, nor the passwords for the editor and the frames.",
+        )}
       </p>
       <p class="hint">
-        {t("The calendars' secret addresses are in it. Whoever has the file can read the calendars, so keep it like a password.")}
+        {t(
+          "The calendars' secret addresses and the WiFi passwords are in it. Whoever has the file can read the calendars and join the networks, so keep it like a password.",
+        )}
       </p>
       <a class="more" href={EXPORT} download>
         {t("Export")}

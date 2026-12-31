@@ -60,7 +60,7 @@ It is now on the editor's shelf, with a form for its options.
 | `needs`, `uses` | Sources it cannot do without, and sources it can. See below. |
 | `requires` | For a setting it reads itself: `(config) => config.location ? undefined : "set the place"`. |
 | `agents` | `true` when agents fill it in through the API. |
-| `surface` | `"paper"` (the default) for black on white. `"filled"` when it paints its whole box itself, like `hours`. |
+| `surface` | `"paper"` (the default) for black on white. `"filled"` when it paints its whole box itself, like `hours`. `"sheet"` for what a camera is to read, like `qr`: black on solid white also on a photo, without `ink` and `box`. |
 | `row` | The row it gets when it is added in the editor: `height` in pixels, and `bleed` to run edge to edge. |
 | `words` | Its own words. English is required, and stands in for whatever another language lacks. The widget's name, description and options are shown in the editor, so they go in `languages/` too: [languages.md](languages.md). The tests name what is missing. |
 | `render` | Draws it. See [Drawing](#drawing). |
@@ -78,6 +78,7 @@ An option that picks from the content is marked with `FROM`, and the editor then
 | `"people"` | a list of texts. `who("the birthdays")` in the kit makes one | names. Empty: everyone |
 | `"lists"` | a text | the list's id |
 | `"countdowns"` | a text | the occasion's id |
+| `"networks"` | a text | the WiFi network's id |
 
 ## A source
 

@@ -1,4 +1,4 @@
-import type { Calendar, Person, Settings } from "./content";
+import type { Calendar, Network, Person, Settings } from "./content";
 import type { Wakes } from "./device/schedule";
 import type { Way } from "./device/spec";
 import { type Frame, wakesOf } from "./frames";
@@ -15,6 +15,8 @@ export interface Config {
   calendars: Calendar[];
   calendarDays: number;
   people: Person[];
+  /** The WiFi networks, with their passwords. Never write them out. */
+  networks: Network[];
   /** When the frame the board is for wakes. */
   wakeTimes: Wakes;
   lowBatteryMv: number;

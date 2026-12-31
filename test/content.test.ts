@@ -84,6 +84,7 @@ describe("the content as it is filled in", () => {
       sent((d) => ({
         people: [...d.people, { name: " ", birthday: "" }],
         calendars: [...d.calendars, { id: "c9", name: "", color: "black", url: "" }],
+        networks: [...d.networks, { id: "w9", name: "", password: "" }],
         countdowns: [...d.countdowns, { title: "", date: "" }],
         notes: [...d.notes, { text: "", person: "", until: "" }],
         lists: [...d.lists, { title: "", items: "\n" }],
@@ -94,6 +95,11 @@ describe("the content as it is filled in", () => {
   it.each<[string, (d: Draft) => Partial<Draft>]>([
     ["One of the people has no name", () => ({ people: [{ name: "", birthday: "2018-01-14" }] })],
     ['The calendar "Work" has no address', () => ({ calendars: [{ id: "c9", name: "Work", color: "red", url: "" }] })],
+    ["One of the WiFi networks has no name", () => ({ networks: [{ id: "w9", name: "", password: "long enough" }] })],
+    [
+      'The password for "Guests" is not 8 to 63 plain letters, digits and signs',
+      () => ({ networks: [{ id: "w9", name: "Guests", password: "short" }] }),
+    ],
     ['"Easter" has no date', () => ({ countdowns: [{ title: "Easter", date: "" }] })],
     ['"Bins" has no first day', () => ({ recurring: [{ text: "Bins", who: [], every: 1, unit: "day", days: [], from: "", until: "" }] })],
     ['"Bins" has no weekday', () => ({ recurring: [{ text: "Bins", who: [], every: 1, unit: "week", days: [], from: TODAY, until: "" }] })],

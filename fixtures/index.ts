@@ -30,6 +30,7 @@ export const FIXTURE_SETTINGS: Settings = Settings.parse({
     { id: "c1", name: "Familj", color: "black", url: "https://fixture.invalid/family.ics" },
     { id: "c2", name: "Sam", color: "green", url: "https://fixture.invalid/sam.ics" },
   ],
+  networks: [{ id: "w1", name: "Gäster", password: "fixture-password" }],
   sources: { weather: { contact: "fixture@example.com" }, electricity: { area: "SE3" } },
 });
 

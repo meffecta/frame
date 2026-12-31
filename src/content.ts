@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { colour } from "./kit/options";
+import { WIFI_PASSWORD } from "./qr";
 
 /**
  * What the frames can show, set in the editor under Content. It belongs to no
@@ -43,6 +44,18 @@ export const Calendar = z
   .strict();
 export type Calendar = z.output<typeof Calendar>;
 
+export const Network = z
+  .object({
+    /** Stays the same when it is renamed, so that the password can be kept without being shown. */
+    id: z.string().regex(/^[a-z0-9]{1,32}$/),
+    /** What the network calls itself (SSID). */
+    name: oneLine(32),
+    /** None: the network is open. Like a calendar's address it leaves here only in an export, and in the code on the frame. */
+    password: z.string().regex(WIFI_PASSWORD, "must be 8 to 63 plain letters, digits and signs").optional(),
+  })
+  .strict();
+export type Network = z.output<typeof Network>;
+
 const validZone = (timeZone: string) => {
   try {
     new Intl.DateTimeFormat("en", { timeZone });
@@ -81,6 +94,11 @@ export const Settings = z
       .array(Calendar)
       .max(20)
       .refine((l) => new Set(l.map((c) => c.id)).size === l.length, "two calendars have the same id")
+      .default([]),
+    networks: z
+      .array(Network)
+      .max(10)
+      .refine((l) => new Set(l.map((n) => n.id)).size === l.length, "two networks have the same id")
       .default([]),
     calendarDays: z.number().int().min(2).max(31).default(7),
     /** What the data sources have asked for, by the source's id. Checked by the source (src/kit/source.ts). */

@@ -276,6 +276,18 @@ Data: electricity (set electricity area).
 |---|---|---|---|
 | `title` | text, up to 40 characters |  | Heading. Defaults to 'Elpris' / 'Electricity'. |
 
+### `qr`
+
+A code to point a phone at. It joins your WiFi, from Content, or opens an address.
+
+| option | values | default | |
+|---|---|---|---|
+| `address` | text, up to 200 characters |  | What it opens, such as example.com. Without one it joins the WiFi network. |
+| `network` | text |  | Which one, when there is no address. Without it: the first. |
+| `label` | text, up to 60 characters |  | What it says with the code. Without one: the network's name, or the address. |
+| `labelPlace` | `"beside"` `"under"` `"none"` | `"beside"` | Where the label is. In a narrow box it goes under the code. |
+| `align` | `"left"` `"center"` `"right"` | `"left"` | Where the code sits in its box. |
+
 ### `quote`
 
 A quote and who said it, a new one every day, as large as the box allows. Follows the language of the board: German, Swedish (mostly proverbs), or else English.

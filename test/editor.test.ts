@@ -185,7 +185,7 @@ describe("the photo", () => {
 
 describe("a new widget", () => {
   const schemas = widgetSchemas(layoutJsonSchema());
-  const none = { people: [], countdowns: [], lists: [] };
+  const none = { people: [], countdowns: [], lists: [], networks: [] };
   const lists = [{ value: "packing", label: "Packing" }];
   it("shows a list there is, and is otherwise as it was made", () => {
     const list = make("list");
@@ -417,13 +417,40 @@ describe("/editor/api", () => {
   });
 
   describe("the content", () => {
+    /** As the editor sends it back: without what only says that there is an address or a password. */
+    const sendable = ({ calendars, networks, ...others }: EditorState["content"]["settings"]) => ({
+      ...others,
+      calendars: calendars.map(({ host: _, ...c }) => c),
+      networks: networks.map(({ secured: _, ...n }) => n),
+    });
+
+    it("never shows a WiFi password, and keeps it until there is another or none", async () => {
+      const { call, open, state } = setup();
+      const save = async (networks: object[]) => {
+        const { settings } = (await open()).content;
+        const r = await call("PUT", "content", { content: { settings: { ...sendable(settings), networks } }, before: { settings } });
+        expect(r.status).toBe(200);
+        expect(await r.text()).not.toMatch(/fixture-password|another one/);
+        return (await state.get()).settings.networks;
+      };
+      expect(JSON.stringify(await open())).not.toMatch(/fixture-password/);
+      expect((await open()).content.settings.networks).toEqual([{ id: "w1", name: "Gäster", secured: true }]);
+      const renamed = { id: "w1", name: "Guests" };
+      expect(await save([renamed, { id: "w2", name: "Open" }])).toEqual([
+        { ...renamed, password: "fixture-password" },
+        { id: "w2", name: "Open" },
+      ]);
+      expect(await save([{ ...renamed, password: "another one" }])).toEqual([{ ...renamed, password: "another one" }]);
+      expect(await save([{ ...renamed, password: "" }])).toEqual([renamed]);
+    });
+
     it("never shows a calendar's address, and keeps it when the calendar is renamed", async () => {
       const { call, open, state } = setup();
       const { content } = await open();
       expect(JSON.stringify(await open())).not.toMatch(/\.ics/);
       expect(content.settings.calendars[0]).toEqual({ id: "c1", name: "Familj", color: "black", host: "fixture.invalid" });
       const calendars = content.settings.calendars.map(({ host: _, ...c }) => ({ ...c, name: `${c.name} 2` }));
-      const settings = { ...content.settings, calendars };
+      const settings = { ...sendable(content.settings), calendars };
       const saved = await call("PUT", "content", { content: { settings }, before: { settings: content.settings } });
       expect(saved.status).toBe(200);
       expect(await saved.text()).not.toMatch(/\.ics/);
@@ -440,9 +467,13 @@ describe("/editor/api", () => {
       const { call, open } = setup();
       const { settings } = (await open()).content;
       const bad = { id: "c9", name: "New", color: "red", url: "ftp://calendar.example/SECRET" };
-      const r = await call("PUT", "content", { content: { settings: { ...settings, calendars: [bad] } }, before: { settings } });
+      const r = await call("PUT", "content", { content: { settings: { ...sendable(settings), calendars: [bad] } }, before: { settings } });
       expect(r.status).toBe(422);
       expect(await r.text()).not.toMatch(/SECRET/);
+      const short = { ...sendable(settings), networks: [{ id: "w9", name: "New", password: "SECRET" }] };
+      const refused = await call("PUT", "content", { content: { settings: short }, before: { settings } });
+      expect(refused.status).toBe(422);
+      expect(await refused.text()).not.toMatch(/SECRET/);
     });
 
     it("stores notes, lists, meals and occasions, and gives new ones an id", async () => {
@@ -516,6 +547,12 @@ describe("/editor/api", () => {
       expect(now.notes).toEqual(then.notes);
       expect(now.layouts).toEqual({ portrait: TODAY, evening: { ...TODAY, name: "Evening" } });
       expect(now.frames.kitchen).toMatchObject({ wakeTimes: ["07:00"], shows });
+
+      // One that is open in the file does not get the password of the one that is here.
+      const file = JSON.parse(text);
+      const open = { id: "w1", name: "Gäster" };
+      expect((await to.call("POST", "import", { ...file, settings: { ...file.settings, networks: [open] } })).status).toBe(200);
+      expect((await to.state.get()).settings.networks).toEqual([open]);
 
       // Back where it came from, the photo and the new address are still there.
       const back = (await (await from.call("POST", "import", JSON.parse(text))).json()) as { lost: number };

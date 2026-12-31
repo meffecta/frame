@@ -1,4 +1,4 @@
-import { applyOp, type BoardState, emptyState, type Op, STATE, type StateStore } from "../state/state";
+import { applyOp, type BoardState, type Op, STATE, type StateStore, whole } from "../state/state";
 import type { Store } from "../store";
 
 interface Entry {
@@ -52,7 +52,7 @@ export class DurableStateStore implements StateStore {
   constructor(private kv: SyncKvStorage) {}
 
   read(): BoardState {
-    return { ...emptyState(), ...this.kv.get<BoardState>(STATE) };
+    return whole(this.kv.get<BoardState>(STATE));
   }
 
   async get(): Promise<BoardState> {

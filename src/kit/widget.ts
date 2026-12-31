@@ -15,6 +15,8 @@ import type { WordTable } from "./words";
 /** Headings on the editor's shelf, in this order. */
 export const GROUPS = ["Day and weather", "Family", "Home", "Other"] as const;
 
+export type Surface = "paper" | "sheet" | "filled" | "clear";
+
 type Requests = Record<string, SourceRequest>;
 type DataOf<R> = R extends SourceRequest<infer T> ? T : never;
 
@@ -49,9 +51,10 @@ export interface WidgetSpec<S extends z.ZodRawShape, N, U, W> {
   agents?: boolean;
   /**
    * "paper" (the usual): black on white. White text, and standing on a photo, are taken care of.
+   * "sheet": black on solid white always, also on a photo, for what a camera is to read.
    * "filled": paints its whole box itself. "clear": draws nothing.
    */
-  surface?: "paper" | "filled" | "clear";
+  surface?: Surface;
   /** The row it gets when it is added in the editor. */
   row: { height: number; bleed?: boolean };
   /** Options it gets when it is added, besides the defaults. */
@@ -67,7 +70,7 @@ export interface Widget {
   group: (typeof GROUPS)[number];
   description: string;
   schema: z.ZodObject;
-  surface: "paper" | "filled" | "clear";
+  surface: Surface;
   row: { height: number; bleed: boolean };
   sample: Record<string, unknown>;
   agents: boolean;

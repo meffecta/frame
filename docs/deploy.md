@@ -75,6 +75,7 @@ Open `https://frame.<you>.workers.dev/editor` and log in with your `EDITOR_PASSW
 - **Place and language** first: the time zone, the language, and the place for the weather. MET Norway, where the forecast comes from, requires a way to reach whoever asks, so give your email address or website.
 - **People**: with a colour, a person gets a row of their own among the calendars. How events find their person is in [integrations.md](integrations.md#people).
 - **Calendars**: the address of each one.
+- **WiFi**: for the QR code widget, which lets a phone join. Whoever sees the frame, or its picture, can join too, so a guest network is the safest.
 
 **Google Calendar address.** Open Google Calendar → ⚙ Settings → click the calendar under *Settings for my calendars* → *Integrate calendar* → copy **Secret address in iCal format**.
 
@@ -149,7 +150,7 @@ If the old password has leaked, set the new one over Bluetooth instead: whoever 
 
 ## Keeping a copy
 
-**Content → Export and import** in the editor gives you one file with all content, all layouts and all frames with what each shows when. Photos and passwords are not in it. The calendars' secret addresses are, so keep the file like a password. Importing it replaces what is there, also on another deployment.
+**Content → Export and import** in the editor gives you one file with all content, all layouts and all frames with what each shows when. Photos are not in it, nor the passwords for the editor and the frames. The calendars' secret addresses and the WiFi passwords are, so keep the file like a password. Importing it replaces what is there, also on another deployment.
 
 ## Updating
 

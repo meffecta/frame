@@ -26,8 +26,10 @@ const FOOTER = 46;
 
 function kindOf(w: AnyWidget): Area["kind"] {
   const { surface } = widgetFor(w.type);
-  return surface === "filled" ? "own" : surface === "paper" && w.box ? "box" : "open";
+  return surface === "filled" ? "own" : surface === "sheet" || (surface === "paper" && w.box) ? "box" : "open";
 }
+/** Always on solid paper. */
+const isSheet = (w: AnyWidget) => widgetFor(w.type).surface === "sheet";
 
 /**
  * One area per widget, in panel pixels and in the order of the rows. Boxes grow into the gaps
@@ -47,7 +49,7 @@ export function areas(layout: Layout, placed: { widget: AnyWidget; rect: Rect }[
       const ink = widget.ink ?? "black";
       // White text needs something to stand on when there is no photo.
       const wanted = kindOf(widget);
-      const kind = !photo && ink === "white" ? "box" : photo && wanted === "box" && boxes === 0 ? "open" : wanted;
+      const kind = !photo && ink === "white" ? "box" : photo && wanted === "box" && boxes === 0 && !isSheet(widget) ? "open" : wanted;
       if (kind !== "box") return { rect, kind, ink };
       const side = Math.min(half, margin);
       const toward = (k: string, last: boolean) => (k === "own" ? gap : last ? gap - half : half);
@@ -63,7 +65,7 @@ export function areas(layout: Layout, placed: { widget: AnyWidget; rect: Rect }[
         rect: { x, y, w: Math.min(width, rect.x + rect.w + right) - x, h: Math.min(height, rect.y + rect.h + bottom) - y },
         kind,
         ink,
-        ...(photo && boxes < 100 ? { veil: true } : {}),
+        ...(photo && boxes < 100 && !isSheet(widget) ? { veil: true } : {}),
       };
     }),
   );

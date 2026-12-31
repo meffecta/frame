@@ -41,7 +41,14 @@ const cramped = {
     },
     {
       height: 120,
-      widgets: [{ type: "meals" }, { type: "electricity" }, { type: "text", text: long }, { type: "quote" }, { type: "space" }],
+      widgets: [
+        { type: "meals" },
+        { type: "electricity" },
+        { type: "text", text: long },
+        { type: "quote" },
+        { type: "space" },
+        { type: "qr" },
+      ],
     },
   ],
 };
@@ -73,10 +80,11 @@ describe("text from outside", () => {
     const own: Record<string, object> = { text: { text: hostile.slice(0, 80) } };
     const rows = Object.keys(widgets)
       .filter((type) => type !== "space")
-      .map((type) => ({ height: 88, widgets: [{ type, ...own[type] }] }));
+      .map((type) => ({ height: type === "qr" ? 320 : 88, widgets: [{ type, ...own[type] }] }));
     const board = (r: typeof rows) => ({ margin: 0, gap: 0, rows: r });
     const people = {
       ...config,
+      networks: [{ id: "w1", name: hostile, password: hostile }],
       people: config.people.map((p) => (p.name === "Maja" ? { ...p, name: hostile, birthday: "2018-12-09" } : p)),
     };
     for (const part of [rows.slice(0, 9), rows.slice(9), [{ height: 1400, widgets: [{ type: "people" }] }]]) {

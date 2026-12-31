@@ -27,6 +27,7 @@ import { BOARDS, boardKey, type Way } from "../device/spec";
 import type { Telemetry } from "../device/telemetry";
 import { type Frame, FrameOptions, frameIn, frameName, framesOf, labelOf, Model, wakesOf } from "../frames";
 import { type AnySource, readSettings, titleOf } from "../kit/source";
+import type { Surface } from "../kit/widget";
 import type { Local } from "../kit/words";
 import { DEFAULT_LAYOUTS, type LibraryLayout, libraryOf } from "../layout/library";
 import { type AnyWidget, type Layout, layoutJsonSchema, parseLayout } from "../layout/schema";
@@ -58,7 +59,7 @@ export interface ShelfItem {
   type: string;
   name: string;
   group: string;
-  surface: "paper" | "filled" | "clear";
+  surface: Surface;
   row: { height: number; bleed: boolean };
   /** A new one, ready to put on the frame. */
   fresh: AnyWidget;

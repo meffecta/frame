@@ -45,7 +45,7 @@ export interface Countdown {
 
 export interface BoardState {
   rev: number;
-  /** People, calendars, place and the like. Holds the calendars' addresses: never hand it out whole. */
+  /** People, calendars, place and the like. Holds the calendars' addresses and the WiFi passwords: never hand it out whole. */
   settings: Settings;
   notes: Note[];
   lists: Record<string, NamedList>;
@@ -62,6 +62,12 @@ export const STATE = "content";
 
 export function emptyState(): BoardState {
   return { rev: 0, settings: emptySettings(), notes: [], lists: {}, meals: {}, countdowns: [], layouts: {}, frames: {} };
+}
+
+/** What is stored, with nothing for the parts that are newer than it. */
+export function whole(stored?: Partial<BoardState>): BoardState {
+  const empty = emptyState();
+  return { ...empty, ...stored, settings: { ...empty.settings, ...stored?.settings } };
 }
 
 export type Op =

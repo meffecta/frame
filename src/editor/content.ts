@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Calendar, Settings } from "../content";
+import { Calendar, Network, Settings } from "../content";
 import { Repeat } from "../repeat-schema";
 import { LIMITS } from "../state/limits";
 import { type BoardState, prune, slug } from "../state/state";
@@ -7,7 +7,7 @@ import { msg, Told } from "../told";
 
 /**
  * The content as the editor sees and sends it. It is the same as what is
- * stored, but for the calendars' addresses: those go in, and come out only in an export (backup.ts).
+ * stored, but for the calendars' addresses and the WiFi passwords: those go in, and come out only in an export (backup.ts).
  */
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -26,6 +26,8 @@ export const ContentInput = z
     settings: Settings.extend({
       /** Without an address: it keeps the one it has. */
       calendars: z.array(Calendar.extend({ url: Calendar.shape.url.optional() })).max(20),
+      /** Without a password: it keeps the one it has. An empty one: the network is open. */
+      networks: z.array(Network.extend({ password: Network.shape.password.unwrap().or(z.literal("")).optional() })).max(10),
     }),
     notes: z
       .array(
@@ -62,8 +64,14 @@ export interface CalendarView {
   /** Where it is, so that two can be told apart. Not the address: that is a key to it. */
   host: string;
 }
+export interface NetworkView {
+  id: string;
+  name: string;
+  /** It has a password. */
+  secured: boolean;
+}
 export interface ContentView extends Pick<BoardState, "notes" | "lists" | "meals" | "countdowns"> {
-  settings: Omit<Settings, "calendars"> & { calendars: CalendarView[] };
+  settings: Omit<Settings, "calendars" | "networks"> & { calendars: CalendarView[]; networks: NetworkView[] };
 }
 
 export function contentView(state: BoardState, today: string): ContentView {
@@ -72,6 +80,7 @@ export function contentView(state: BoardState, today: string): ContentView {
     settings: {
       ...settings,
       calendars: settings.calendars.map(({ id, name, color, url }) => ({ id, name, color, host: new URL(url).host })),
+      networks: settings.networks.map(({ id, name, password }) => ({ id, name, secured: password !== undefined })),
     },
     notes,
     lists,
@@ -93,6 +102,10 @@ export function contentToStore(input: ContentInput, state: BoardState): Partial<
               const url = c.url ?? state.settings.calendars.find((old) => old.id === c.id)?.url;
               if (!url) throw new Told(msg('The calendar "{name}" has no address', { name: c.name }));
               return { ...c, url };
+            }),
+            networks: settings.networks.map(({ password: sent, ...n }) => {
+              const password = sent ?? state.settings.networks.find((old) => old.id === n.id)?.password;
+              return { ...n, ...(password ? { password } : {}) };
             }),
           },
         }

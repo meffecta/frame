@@ -118,11 +118,16 @@ function Dashboard({ placement, broken, ...board }: Board & { placement: Placeme
   );
 }
 
-function Cell({ p, ctx, answers, broken }: Board & { p: Placed; broken: Map<Placed, string> }) {
-  const { x, y, w, h } = p.rect;
+/** How far in a sheet's own drawing starts on a photo, so that there is paper all around it. */
+const EDGE = 16;
+
+function Cell({ p: outer, ctx, answers, photo, broken }: Board & { p: Placed; broken: Map<Placed, string> }) {
+  const edge = photo && widgetFor(outer.widget.type).surface === "sheet" ? EDGE : 0;
+  const { x, y, w, h } = inside(outer.rect, edge);
+  const p = { ...outer, rect: { x, y, w, h } };
   return (
     <div style={{ position: "absolute", left: x, top: y, width: w, height: h, display: "flex", overflow: "hidden" }}>
-      {broken.has(p) ? (
+      {broken.has(outer) ? (
         <Blank title={sharedText(widgetFor(p.widget.type).name, ctx.t)} text={ctx.t.broken} />
       ) : (
         (drawWidget(p, ctx, answers) as never)
@@ -130,3 +135,10 @@ function Cell({ p, ctx, answers, broken }: Board & { p: Placed; broken: Map<Plac
     </div>
   );
 }
+
+const inside = ({ x, y, w, h }: Placed["rect"], by: number): Placed["rect"] => ({
+  x: x + by,
+  y: y + by,
+  w: Math.max(0, w - 2 * by),
+  h: Math.max(0, h - 2 * by),
+});

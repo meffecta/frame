@@ -1,5 +1,6 @@
 import type { Person } from "../src/content";
 import type { ContentInput, ContentView } from "../src/editor/content";
+import { WIFI_PASSWORD } from "../src/qr";
 import type { Repeat } from "../src/repeat-schema";
 import type { Note } from "../src/state/state";
 import { weekdayOf } from "../src/time";
@@ -27,6 +28,8 @@ export interface Draft {
   people: { name: string; color?: Colour; birthday: string }[];
   /** `host` for one whose address is stored, `url` for a new address. */
   calendars: { id: string; name: string; color: Colour; host?: string; url?: string }[];
+  /** `secured` for one whose password is stored, `password` for a new one. */
+  networks: { id: string; name: string; secured?: boolean; password?: string }[];
   calendarDays: number;
   timezone: string;
   locale: string;
@@ -42,10 +45,11 @@ export interface Draft {
 }
 
 export function draftOf({ settings, notes, lists, meals, countdowns }: ContentView): Draft {
-  const { people, calendars, calendarDays, timezone, locale, place, sources } = settings;
+  const { people, calendars, networks, calendarDays, timezone, locale, place, sources } = settings;
   return {
     people: people.map(({ name, color, birthday }) => ({ name, color, birthday: birthday ?? "" })),
     calendars,
+    networks,
     calendarDays,
     timezone: timezone ?? "",
     locale,
@@ -143,6 +147,14 @@ function contentOf(d: Draft): Required<ContentInput> {
               ? {}
               : { url: required("", t('The calendar "{name}" has no address', { name: name.trim() })) }),
         })),
+      networks: d.networks
+        .filter((n) => n.secured || n.name.trim() || n.password)
+        .map(({ id, name, password }) => {
+          if (password && !WIFI_PASSWORD.test(password)) {
+            throw new Incomplete(t('The password for "{name}" is not 8 to 63 plain letters, digits and signs', { name: name.trim() }));
+          }
+          return { id, name: required(name, t("One of the WiFi networks has no name")), ...(password === undefined ? {} : { password }) };
+        }),
       calendarDays: d.calendarDays,
       sources: Object.fromEntries(
         Object.entries(d.sources).map(([id, values]) => [
@@ -229,5 +241,5 @@ export function moved<T>(list: T[], from: number, to: number): T[] {
   return [...others.slice(0, to), list[from], ...others.slice(to)];
 }
 
-/** An id for a new calendar. It never changes, and says nothing. */
+/** An id for a new calendar or network. It never changes, and says nothing. */
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join("");

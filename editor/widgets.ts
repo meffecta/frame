@@ -37,13 +37,14 @@ export function widgetSchemas(schema: object): Record<string, WidgetSchema> {
 }
 
 /** The parts of the content a widget can pick from. */
-export type Source = "people" | "countdowns" | "lists";
+export type Source = "people" | "countdowns" | "lists" | "networks";
 export type Choices = Record<Source, { value: string; label: string }[]>;
 
 export const choicesFrom = ({ settings, countdowns, lists }: ContentView): Choices => ({
   people: settings.people.map(({ name }) => ({ value: name, label: name })),
   countdowns: countdowns.map(({ id, title }) => ({ value: id, label: title })),
   lists: Object.entries(lists).map(([key, { title }]) => ({ value: key, label: title ?? key.charAt(0).toUpperCase() + key.slice(1) })),
+  networks: settings.networks.map(({ id, name }) => ({ value: id, label: name })),
 });
 
 /** A new widget that shows something there is: what it picks by default may not be under Content here. */

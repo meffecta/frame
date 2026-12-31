@@ -25,7 +25,7 @@ pnpm exec wrangler deploy --dry-run --outdir /tmp/x   # bundle check without dep
 ## Where settings go
 
 - **What opens the system is a secret of the Worker**: `FRAME_PASSWORD`, `EDITOR_PASSWORD`, `API_TOKEN`, `FRAME_NEW_PASSWORD`, and a data source's key (`secrets` in `defineSource`). They are in `.dev.vars.example`. Nothing else is.
-- **Everything else is set in the editor** and kept in the Durable Object. *Content* (`src/content.ts`, `src/state/state.ts`) is shared by all frames: people, calendars, occasions, notes, lists, meals, photos, place, language. *Frames* (`src/frames.ts`) have their own name, wake times and plan. *Layouts* belong to no frame: each has a name and an id that never changes, and any frame of that model can show it (`src/layout/library.ts`). The plan (`src/shows.ts`) says which layout a frame shows when: for each of the four ways it can stand, one for all the time and others by day of the week and hour.
+- **Everything else is set in the editor** and kept in the Durable Object. *Content* (`src/content.ts`, `src/state/state.ts`) is shared by all frames: people, calendars, occasions, notes, lists, meals, photos, WiFi networks, place, language. *Frames* (`src/frames.ts`) have their own name, wake times and plan. *Layouts* belong to no frame: each has a name and an id that never changes, and any frame of that model can show it (`src/layout/library.ts`). The plan (`src/shows.ts`) says which layout a frame shows when: for each of the four ways it can stand, one for all the time and others by day of the week and hour.
 - **Data belongs to no frame and to no widget.** A widget's options are choices: which list, which occasion, whose. An option that picks from the content is marked with `FROM` (`src/kit/options.ts`), and the editor offers what there is.
 - **A frame is known by the user name it logs in with.** `frame` in a layout file is another thing: the model it is made for.
 - Keep the words neutral: people, content, frames. A frame can hang in an office. Only the widgets under *Family* are about families.
@@ -113,6 +113,7 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
 - No personal data in tracked files: names, coordinates, calendar URLs, email or met.no contact. The one exception is the project's contact address, `marcus@meffecta.com`, in the README and the site's footer. Passwords come from `.dev.vars` locally and `wrangler secret bulk .dev.vars` in production; `wrangler.jsonc` has no `vars` on purpose. The rest is in the Durable Object. An exported file (`frame-*.json`) is git-ignored.
 - `.env` holds the user's Cloudflare API token for deploys (`pnpm cf …` maps `CLOUDFLARE_API_TOKEN_AGENT`). Don't print it. `.dev.vars` and `.env` are git-ignored; don't read them.
 - Calendar URLs are bearer secrets. Never echo them in logs, `/status` or the editor's state (both show only the host), to agents or in error messages. The one way out is `GET /editor/api/export`, which the owner asks for.
+- The same goes for the WiFi passwords, except that a `qr` widget draws one as a code: whoever sees the picture of the frame can join.
 - Ask before `pnpm deploy`, `pnpm cf secret …` or anything else that changes the Cloudflare account.
 
 ## Gotchas

@@ -30,7 +30,7 @@ The images above are drawn from the example data in `fixtures/`.
 
 Open `https://frame.<you>.workers.dev/editor` and log in with your `EDITOR_PASSWORD`. Any user name will do. The editor has two parts.
 
-**Content** is what the frames can show: people with their colours and birthdays, calendars, occasions, notes, things that come back (the bins every other Thursday, whose turn it is to do the dishes), lists, meals, photos, the place and the language of the frames. The language of the editor is chosen here too, for each browser. It belongs to no frame, so a calendar or a birthday is entered once and can be on all of them.
+**Content** is what the frames can show: people with their colours and birthdays, calendars, occasions, notes, things that come back (the bins every other Thursday, whose turn it is to do the dishes), lists, meals, photos, the WiFi for guests, the place and the language of the frames. The language of the editor is chosen here too, for each browser. It belongs to no frame, so a calendar or a birthday is entered once and can be on all of them.
 
 ![Content: a list of people with their colours and birthdays](docs/editor-content.png)
 
@@ -93,6 +93,7 @@ Each of these is a widget you place in the editor or in a [layout file](layouts/
 | `countdown` | days left to an occasion | the editor, or your agents |
 | `birthdays` | days left to the next birthday in the family, and congratulations on the day | the editor |
 | `electricity` | today's spot price per hour, cheap hours in green | [Elpriset just nu.se](https://www.elprisetjustnu.se) |
+| `qr` | a code that joins your WiFi or opens an address, for a phone to point at | the editor |
 | `quote` | a new quote every day, in German, Swedish or English after your language | [Zitat-Service](https://www.zitat-service.de), and a list of our own in Swedish |
 | `text` | a fixed line | the layout file |
 | `space` | nothing, so that the photo shows | |

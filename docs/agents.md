@@ -122,7 +122,7 @@ Things worth telling your agent (the MCP server and `GET /api` say the same in t
 - Tool calls are logged by name only. Arguments (what your notes say) are never written to the logs.
 - Browsers on other sites cannot call `/mcp`: requests with a foreign `Origin` are refused.
 - A broken layout cannot take the frame down. `set_layout` refuses what it cannot draw, and a stored layout that stops validating after an upgrade falls back to the standard one, with a line about it at the bottom of the image.
-- Anyone with the token can change what the frames show. It cannot read the calendars or their addresses through this API; `get_board` returns only what agents themselves put there, the people's names, the layouts and when each is shown.
+- Anyone with the token can change what the frames show. It cannot read the calendars, their addresses or the WiFi passwords through this API; `get_board` returns only what agents themselves put there, the people's names, the layouts and when each is shown.
 
 ## Where it is kept
 

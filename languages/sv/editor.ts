@@ -255,6 +255,7 @@ export const editor = {
   Lists: "Listor",
   Meals: "Måltider",
   Photos: "Foton",
+  WiFi: "Wifi",
   "Place and language": "Plats och språk",
   "Export and import": "Export och import",
   "Someone with a colour gets a row of their own among the calendars. What is in a calendar with their name, or has their name in its title, goes there. The rows come in this order. Leave the colour out for someone who is only here for their birthday.":
@@ -269,6 +270,15 @@ export const editor = {
   "Keep the old": "Behåll den gamla",
   "Keep the old address": "Behåll den gamla adressen",
   "Days ahead to fetch": "Antal dagar framåt att hämta",
+  "With the QR code widget on a frame, guests join by pointing their phone at it. So can everyone else who sees the frame, and a guest network is the safest to use.":
+    "Med widgeten QR-kod på en ram ansluter gäster genom att rikta telefonen mot den. Det kan alla andra som ser ramen också göra, så ett gästnät är säkrast.",
+  "The password is stored but never shown again here. Leave it empty for an open network.":
+    "Lösenordet sparas men visas aldrig igen här. Lämna det tomt för ett öppet nät.",
+  "Name (SSID)": "Namn (SSID)",
+  Password: "Lösenord",
+  "Add a network": "Lägg till ett nät",
+  "Replace the password": "Byt lösenordet",
+  "Keep the old password": "Behåll det gamla lösenordet",
   "Days to count down to. One that has passed goes away by itself. Birthdays are under People.":
     "Dagar att räkna ned till. De som har passerat försvinner av sig själva. Födelsedagar finns under Personer.",
   What: "Vad",
@@ -328,10 +338,10 @@ export const editor = {
   Longitude: "Longitud",
 
   // Export and import
-  "Everything that is saved, in one file: the content, the layouts and the frames. Photos and passwords are not in it.":
-    "Allt som är sparat, i en fil: innehållet, layouterna och ramarna. Foton och lösenord är inte med.",
-  "The calendars' secret addresses are in it. Whoever has the file can read the calendars, so keep it like a password.":
-    "Kalendrarnas hemliga adresser är med. Den som har filen kan läsa kalendrarna, så förvara den som ett lösenord.",
+  "Everything that is saved, in one file: the content, the layouts and the frames. Photos are not in it, nor the passwords for the editor and the frames.":
+    "Allt som är sparat, i en fil: innehållet, layouterna och ramarna. Foton är inte med, och inte heller lösenorden till redigeraren och ramarna.",
+  "The calendars' secret addresses and the WiFi passwords are in it. Whoever has the file can read the calendars and join the networks, so keep it like a password.":
+    "Kalendrarnas hemliga adresser och wifi-lösenorden är med. Den som har filen kan läsa kalendrarna och ansluta till näten, så förvara den som ett lösenord.",
   Export: "Exportera",
   Import: "Importera",
   "What is in the file takes the place of what is here. Layouts and frames that are not in the file stay as they are.":
@@ -362,6 +372,9 @@ export const editor = {
   "The place needs its longitude, a number such as 18.07": "Platsen behöver en longitud, ett tal som 18,07",
   "One of the people has no name": "En av personerna har inget namn",
   "One of the calendars has no name": "En av kalendrarna har inget namn",
+  "One of the WiFi networks has no name": "Ett av wifi-näten har inget namn",
+  'The password for "{name}" is not 8 to 63 plain letters, digits and signs':
+    "Lösenordet till ”{name}” är inte 8 till 63 vanliga bokstäver (utan å, ä och ö), siffror och tecken",
   "One of the occasions has no name": "En av händelserna har inget namn",
   "One of the lists has no name": "En av listorna har inget namn",
   'The calendar "{name}" has no address': "Kalendern ”{name}” har ingen adress",
@@ -416,6 +429,13 @@ export const editor = {
   "Heading. Defaults to 'Kom ihåg' / 'Remember'.": "Utan rubrik här står det ”Kom ihåg”.",
   "Heading. Defaults to 'Middag' / 'Dinner'.": "Utan rubrik här står det ”Middag”.",
   "Heading. Defaults to 'Elpris' / 'Electricity'.": "Utan rubrik här står det ”Elpris”.",
+  "What it says with the code. Without one: the network's name, or the address.":
+    "Vad det står vid koden. Utan etikett: nätets namn, eller adressen.",
+  Label: "Etikett",
+  "Place of the label": "Etikettens plats",
+  "Where the label is. In a narrow box it goes under the code.": "Var etiketten står. I en smal ruta hamnar den under koden.",
+  Beside: "Bredvid",
+  Under: "Under",
   "Heading. Defaults to the list's own title.": "Utan rubrik här står listans namn.",
   Who: "Vem",
   "Only the days of these people. Empty: of everyone.": "Bara de här personernas dagar. Tomt: allas.",
@@ -436,6 +456,11 @@ export const editor = {
     "Hur många, när ingen är vald: den närmaste stort, resten som rader under.",
   "Which list": "Vilken lista",
   "Which list to show.": "Vilken lista som visas.",
+  "What it opens, such as example.com. Without one it joins the WiFi network.":
+    "Vad den öppnar, till exempel example.com. Utan adress ansluter den till wifi-nätet.",
+  "WiFi network": "Wifi-nät",
+  "Which one, when there is no address. Without it: the first.": "Vilket, när det inte finns någon adress. Utan val: det första.",
+  "Where the code sits in its box.": "Var i rutan koden står.",
   Occasion: "Händelse",
   "Which one. Without it: the nearest.": "Vilken. Utan val: den närmaste.",
   Age: "Ålder",
@@ -481,6 +506,8 @@ export const editor = {
     "Dagar kvar till nästa födelsedag bland personerna under Innehåll. På dagen gratulerar den.",
   "Today's electricity spot price per hour, with the cheapest hours in green. Swedish price areas.":
     "Dagens elpris timme för timme, med de billigaste timmarna i grönt. Svenska elområden.",
+  "A code to point a phone at. It joins your WiFi, from Content, or opens an address.":
+    "En kod att rikta telefonen mot. Den ansluter till ditt wifi, från Innehåll, eller öppnar en adress.",
   "A quote and who said it, a new one every day, as large as the box allows. Follows the language of the board: German, Swedish (mostly proverbs), or else English.":
     "Ett citat och vem som sa det, ett nytt varje dag, så stort som får plats. Följer tavlans språk: tyska, svenska (mest ordspråk) eller annars engelska.",
   "A fixed line of text.": "En rad text som alltid är densamma.",

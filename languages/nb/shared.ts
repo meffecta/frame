@@ -15,6 +15,7 @@ export const shared: Record<SharedText, string> = {
   Countdown: "Nedtelling",
   Birthdays: "Bursdager",
   "Electricity price": "Strømpris",
+  "QR code": "QR-kode",
   "Quote of the day": "Dagens sitat",
   Text: "Tekst",
   "Empty space": "Tomrom",

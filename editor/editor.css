@@ -1032,6 +1032,10 @@ input[aria-invalid="true"] {
 .heads.calendar {
   grid-template-columns: minmax(0, 2fr) 140px minmax(0, 3fr) 34px;
 }
+.network > li,
+.heads.network {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px;
+}
 .occasion > li,
 .heads.occasion {
   grid-template-columns: minmax(0, 1fr) 160px 34px;

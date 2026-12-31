@@ -17,6 +17,7 @@ export const shared = {
   Countdown: "Nedräkning",
   Birthdays: "Födelsedagar",
   "Electricity price": "Elpris",
+  "QR code": "QR-kod",
   "Quote of the day": "Dagens citat",
   Text: "Text",
   "Empty space": "Tomrum",

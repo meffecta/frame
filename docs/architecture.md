@@ -63,7 +63,7 @@ browser ──► /editor (Basic auth, EDITOR_PASSWORD)
 - **One tool list, three faces.** `src/agent/tools.ts` defines the tools once. `/api/tools/<name>`, the OpenAPI document and the MCP endpoint are thin wrappers around `callTool`.
 - **Wake times are anchored to the wall clock.** `X-OpenPaper-Sleep-Seconds` points at the frame's next wake time, local time. Slots closer than 10 min are skipped, because the RTC drifts in deep sleep and the frame may wake slightly early.
 - **Only photos are dithered.** The widgets use only the six panel colours as flat fills. Anti-aliased edges are snapped to the nearest colour, and greys go to black or white by luma, so text never gets coloured fringes.
-- **Only what opens the system is a secret of the Worker.** Passwords and keys are uploaded with `wrangler secret bulk .dev.vars`. Everything else is set in the editor and kept in the Durable Object, so there is one place to look and nothing to deploy. None of it is in the repo, which can be public. The calendars' addresses open the calendars, so the editor gives them back only in an export.
+- **Only what opens the system is a secret of the Worker.** Passwords and keys are uploaded with `wrangler secret bulk .dev.vars`. Everything else is set in the editor and kept in the Durable Object, so there is one place to look and nothing to deploy. None of it is in the repo, which can be public. The calendars' addresses open the calendars and the WiFi passwords the networks, so the editor gives them back only in an export.
 
 ## Pinned dependency: satori 0.32.0
 
@@ -105,9 +105,10 @@ Next to them, `content` is everything that is set: the content, the layouts, and
 | `src/layout/` | the layout format (zod schema), row/span placement, and all layouts there are: the standard ones and those that have been saved (`library.ts`) |
 | `src/agent/` | tools for agents, the HTTP API and the MCP endpoint |
 | `src/state/` | everything that is set while it runs, and the only function that changes it |
-| `src/content.ts` | what the frames can show: people, calendars, place, language |
+| `src/content.ts` | what the frames can show: people, calendars, WiFi networks, place, language |
 | `src/frames.ts` | the frames: their names, models and settings |
 | `src/shows.ts` | which layout a frame shows: by how it stands, the day of the week and the hour |
+| `src/qr.ts` | texts as QR codes, and what a phone takes as a network to join |
 | `src/repeat.ts` | on which days a recurring note falls |
 | `src/*-schema.ts` | how those two are written and checked. Apart, so that the editor's page does not have to carry zod |
 | `src/access.ts` | the passwords and the token |
