@@ -1,11 +1,26 @@
 import type { Person } from "../src/content";
 import type { ContentInput, ContentView } from "../src/editor/content";
+import type { Repeat } from "../src/repeat";
+import type { Note } from "../src/state/state";
+import { weekdayOf } from "../src/time";
 
 /**
  * The content as it is being filled in: text in fields, with lines that are
  * not complete yet. Pure, so that what is sent can be tested.
  */
 type Colour = NonNullable<Person["color"]>;
+
+export interface Recurring {
+  id?: string;
+  text: string;
+  /** Nobody: it is for everyone. More than one: they take turns, in this order. */
+  who: string[];
+  every: number;
+  unit: Repeat["unit"];
+  days: number[];
+  from: string;
+  until: string;
+}
 
 export interface Draft {
   people: { name: string; color?: Colour; birthday: string }[];
@@ -18,6 +33,8 @@ export interface Draft {
   sources: Record<string, Record<string, string>>;
   countdowns: { id?: string; title: string; date: string }[];
   notes: { id?: string; text: string; person: string; until: string }[];
+  /** Notes too, kept apart here: those that come back. */
+  recurring: Recurring[];
   /** One item to a line. Without a key: it gets one from its title. */
   lists: { key?: string; title: string; items: string }[];
   meals: Record<string, string>;
@@ -34,7 +51,23 @@ export function draftOf({ settings, notes, lists, meals, countdowns }: ContentVi
     place: { name: place?.name ?? "", lat: place ? String(place.lat) : "", lon: place ? String(place.lon) : "" },
     sources,
     countdowns,
-    notes: notes.map(({ id, text, person, until }) => ({ id, text, person: person ?? "", until: until ?? "" })),
+    notes: notes.filter((n) => !n.repeat).map(({ id, text, person, until }) => ({ id, text, person: person ?? "", until: until ?? "" })),
+    recurring: notes.flatMap(({ id, text, person, turns, repeat, until }) =>
+      repeat
+        ? [
+            {
+              id,
+              text,
+              who: turns ?? (person ? [person] : []),
+              every: repeat.every,
+              unit: repeat.unit,
+              days: repeat.days ?? [weekdayOf(repeat.from)],
+              from: repeat.from,
+              until: until ?? "",
+            },
+          ]
+        : [],
+    ),
     lists: Object.entries(lists).map(([key, { title, items }]) => ({ key, title: title ?? "", items: items.join("\n") })),
     meals,
   };
@@ -48,6 +81,27 @@ const number = (text: string, what: string) => {
   if (!text.trim() || !Number.isFinite(n)) throw new Incomplete(`The place needs its ${what}, a number such as 59.33`);
   return n;
 };
+
+/** When it comes back, or undefined while that is not filled in. */
+export function repeatOf({ every, unit, days, from }: Recurring): Repeat | undefined {
+  if (!from || (unit === "week" && days.length === 0)) return undefined;
+  return { from, every, unit, ...(unit === "week" ? { days: [...days].sort() } : {}) };
+}
+
+function recurringOf(n: Recurring): Omit<Note, "id"> & { id?: string } {
+  const text = n.text.trim();
+  if (!n.from) throw new Incomplete(`"${text}" has no first day`);
+  const repeat = repeatOf(n);
+  if (!repeat) throw new Incomplete(`"${text}" has no weekday`);
+  return {
+    ...(n.id ? { id: n.id } : {}),
+    text,
+    ...(n.who.length === 1 ? { person: n.who[0] } : {}),
+    repeat,
+    ...(n.who.length > 1 ? { turns: n.who } : {}),
+    ...(n.until ? { until: n.until } : {}),
+  };
+}
 
 /** Lines with nothing in them are left out. Throws `Incomplete` for one that is half filled in. */
 function contentOf(d: Draft): Required<ContentInput> {
@@ -93,14 +147,17 @@ function contentOf(d: Draft): Required<ContentInput> {
         title: required(title, "One of the occasions has no name"),
         date: required(date, `"${title.trim()}" has no date`),
       })),
-    notes: d.notes
-      .filter((n) => n.text.trim())
-      .map(({ id, text, person, until }) => ({
-        ...(id ? { id } : {}),
-        text: text.trim(),
-        ...(person ? { person } : {}),
-        ...(until ? { until } : {}),
-      })),
+    notes: [
+      ...d.notes
+        .filter((n) => n.text.trim())
+        .map(({ id, text, person, until }) => ({
+          ...(id ? { id } : {}),
+          text: text.trim(),
+          ...(person ? { person } : {}),
+          ...(until ? { until } : {}),
+        })),
+      ...d.recurring.filter((n) => n.text.trim()).map(recurringOf),
+    ],
     lists: listsOf(d.lists),
     meals: Object.fromEntries(Object.entries(d.meals).flatMap(([date, text]) => (text.trim() ? [[date, text.trim()]] : []))),
   };

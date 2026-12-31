@@ -4,8 +4,8 @@ import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
 import { withWidgetReference } from "../scripts/layout-docs";
 import { loadNodeAssets } from "../scripts/node-assets";
 import { Code, pixelsOf } from "../src/device/spec";
-import { DEFAULT_LAYOUTS, resolveLayout } from "../src/layout/default";
 import { place } from "../src/layout/engine";
+import { DEFAULT_LAYOUTS, libraryOf, resolveLayout } from "../src/layout/library";
 import { layoutJsonSchema, parseLayout } from "../src/layout/schema";
 import { renderDashboard } from "../src/pipeline";
 import { type BoardState, emptyState, MemoryStateStore } from "../src/state/state";
@@ -80,7 +80,6 @@ describe("the hours band", () => {
 });
 
 describe("parseLayout and place", () => {
-  const upright = { frame: "L", orientation: "portrait" } as const;
   it("fills in defaults", () => {
     const { layout } = parseLayout({ rows: [{ height: "fill", widgets: [{ type: "people" }] }] });
     expect(layout).toMatchObject({ margin: 56, gap: 28, theme: { font: "Inter", accent: "red" } });
@@ -134,8 +133,9 @@ describe("parseLayout and place", () => {
     expect(place(layout!).placed[0].rect).toEqual({ x: 50, y: 50, w: 1500, h: 1100 });
   });
 
+  const L = { frame: "L", orientation: "portrait" } as const;
   it("falls back to the bundled layout when a stored one is broken", () => {
-    const r = resolveLayout({ portrait: { rows: "nope" } }, upright);
+    const r = resolveLayout({ portrait: { rows: "nope" } }, L, "portrait");
     expect(r.layout).toBe(DEFAULT_LAYOUTS.L.portrait);
     expect(r.custom).toBe(false);
     expect(r.problems.length).toBeGreaterThan(0);
@@ -148,8 +148,38 @@ describe("parseLayout and place", () => {
 
   it("keeps the frames and the two ways they can stand apart", () => {
     const custom = { landscape: { orientation: "landscape", name: "Mine", rows: [{ height: "fill", widgets: [{ type: "people" }] }] } };
-    expect(resolveLayout(custom, { frame: "L", orientation: "landscape" })).toMatchObject({ custom: true, layout: { name: "Mine" } });
-    expect(resolveLayout(custom, upright)).toEqual({ custom: false, layout: DEFAULT_LAYOUTS.L.portrait, problems: [] });
-    expect(resolveLayout(custom, { frame: "7", orientation: "landscape" }).layout).toBe(DEFAULT_LAYOUTS["7"].landscape);
+    expect(resolveLayout(custom, { ...L, orientation: "landscape" }, "landscape")).toMatchObject({
+      custom: true,
+      layout: { name: "Mine" },
+    });
+    expect(resolveLayout(custom, L, "portrait")).toEqual({
+      id: "portrait",
+      custom: false,
+      layout: DEFAULT_LAYOUTS.L.portrait,
+      problems: [],
+    });
+    for (const id of ["landscape", "gone"]) {
+      const r = resolveLayout(custom, { frame: "7", orientation: "landscape" }, id);
+      expect(r).toMatchObject({ custom: false, problems: [expect.any(String)] });
+      expect(r.layout).toBe(DEFAULT_LAYOUTS["7"].landscape);
+    }
+  });
+
+  it("lists the standard ones first, then the rest by name, without what is no longer valid", () => {
+    const rows = [{ height: "fill", widgets: [{ type: "people" }] }];
+    const all = libraryOf({
+      b: { name: "Weekend", rows },
+      a: { name: "Morning", rows },
+      bad: { rows: "nope" },
+      portrait: { name: "Ours", rows },
+    });
+    expect(all.map((l) => [l.id, l.layout.name, l.standard, l.original])).toEqual([
+      ["portrait", "Ours", true, false],
+      ["landscape", "Family", true, true],
+      ["7-portrait", "Family", true, true],
+      ["7-landscape", "Family", true, true],
+      ["a", "Morning", false, false],
+      ["b", "Weekend", false, false],
+    ]);
   });
 });

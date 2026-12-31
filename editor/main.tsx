@@ -1,73 +1,70 @@
 import "./editor.css";
 import { render } from "preact";
-import { useEffect, useId, useMemo, useState } from "preact/hooks";
-import { ORIENTATIONS, type Orientation } from "../src/device/spec";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { boardKey } from "../src/device/spec";
 import { api, type EditorState } from "./api";
 import { Arrange } from "./arrange";
-import { ContentPage, type Section } from "./contentpage";
-import { FrameList, FrameSettings, NewFrame } from "./framepage";
+import { ContentPage, isSection, type Section } from "./contentpage";
+import { FrameList, FramePage, NewFrame } from "./framepage";
+import { Gallery, NewLayout } from "./gallery";
+import { go, hashOf, type Place, placeOf } from "./place";
+import { boardName, boardsOf, layoutName } from "./shows";
 import type { Said } from "./top";
 import { choicesFrom, shelfOf } from "./widgets";
 
-/** One of a few. `unsaved` says which of the others have changes that are not saved. */
-function Pick<T extends string>(p: {
-  legend: string;
-  options: Record<T, string>;
-  value: T | undefined;
-  unsaved(o: T): boolean;
-  onPick(o: T): void;
-}) {
-  const name = useId();
-  return (
-    <fieldset class="pick">
-      <legend>{p.legend}</legend>
-      {(Object.keys(p.options) as T[]).map((o) => (
-        <label key={o}>
-          <input type="radio" name={name} checked={o === p.value} onChange={() => p.onPick(o)} />
-          <span>
-            {p.options[o]}
-            {o !== p.value && p.unsaved(o) ? " (not saved)" : ""}
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-const PARTS = { frames: "Frames", content: "Content" };
-/** What there is to see of a frame: what it shows each way up, and its settings. */
-const TABS = { portrait: "Upright", landscape: "On its side", settings: "Settings" };
-type Tab = keyof typeof TABS;
-const isWay = (tab: Tab): tab is Orientation => tab !== "settings";
-const keyOf = (frame: string, tab: Tab) => `${tab} ${frame}`;
+const PARTS = { frames: "Frames", layouts: "Layouts", content: "Content" };
+type Part = keyof typeof PARTS;
 
 interface AppProps {
   first: EditorState;
-  /** After an import: how it went. The editor then opens where it was done. */
+  /** After an import: how it went. */
   said?: Said;
   onRestored(state: EditorState, said: Said): void;
 }
 
 /**
- * The editor has two parts: the content, which all frames share, and the
- * frames. What has been opened stays open beside what is on the screen, so
- * nothing that is not saved is lost by looking at something else.
+ * The editor has three parts. Frames: what each shows and when, and its
+ * settings. Layouts: what they show, arranged. Content: what is in them, the
+ * same for all. What has been opened stays open beside what is on the screen,
+ * so nothing that is not saved is lost by looking at something else.
  */
 function App({ first, said, onRestored }: AppProps) {
   const [state, setState] = useState(first);
-  const [part, setPart] = useState<keyof typeof PARTS>(said ? "content" : "frames");
-  const [chosen, setChosen] = useState(first.frames[0].name);
-  const [tab, setTab] = useState<Tab>(first.frames[0].stands);
-  const [adding, setAdding] = useState(false);
-  const [section, setSection] = useState<Section>(said ? "file" : first.content.settings.timezone ? "people" : "general");
+  const [place, setPlace] = useState<Place>(placeOf(location.hash));
   const [visited, setVisited] = useState<string[]>([]);
   const [dirty, setDirty] = useState<Record<string, boolean>>({});
   const shelf = useMemo(() => shelfOf(state.shelf), [state.shelf]);
   const choices = useMemo(() => choicesFrom(state.content), [state.content]);
+  useEffect(() => {
+    const look = () => setPlace(placeOf(location.hash));
+    window.addEventListener("hashchange", look);
+    return () => window.removeEventListener("hashchange", look);
+  }, []);
 
-  // A frame that has been removed is not there to look at.
-  const frame = state.frames.find((f) => f.name === chosen) ?? state.frames[0];
-  const now = part === "content" ? "content" : adding ? "" : keyOf(frame.name, tab);
+  // Going back to a part goes to where you were in it. The layouts have a page of their own to come back to.
+  const last = useRef<{ frame: string; section: Section }>({
+    frame: first.frames[0].name,
+    section: first.content.settings.timezone ? "people" : "general",
+  });
+  if (place.part === "frames" && "frame" in place && state.frames.some((f) => f.name === place.frame)) last.current.frame = place.frame!;
+  if (place.part === "content" && isSection(place.section)) last.current.section = place.section;
+  const { section } = last.current;
+  // One that has been removed is not there to look at.
+  const frame = state.frames.find((f) => f.name === last.current.frame) ?? state.frames[0];
+  const layout = place.part === "layouts" && "layout" in place ? state.layouts.find((l) => l.id === place.layout) : undefined;
+  const board = place.part === "layouts" && "board" in place ? boardsOf(state).find((b) => boardKey(b) === place.board) : undefined;
+  const adding = place.part === "frames" && "add" in place;
+
+  const now =
+    place.part === "content"
+      ? "content"
+      : place.part === "layouts"
+        ? layout
+          ? `layout ${layout.id}`
+          : ""
+        : adding
+          ? ""
+          : `frame ${frame.name}`;
   const open = now && !visited.includes(now) ? [...visited, now] : visited;
   useEffect(() => setVisited(open), [now]);
 
@@ -81,45 +78,57 @@ function App({ first, said, onRestored }: AppProps) {
   }, []);
 
   const mark = (key: string) => (d: boolean) => setDirty((all) => ({ ...all, [key]: d }));
-  const unsaved = (name: string) => (Object.keys(TABS) as Tab[]).some((t) => dirty[keyOf(name, t)]);
-  const goTo = (name: string) => {
-    const next = state.frames.find((f) => f.name === name);
-    if (!next) return;
-    setChosen(name);
-    setAdding(false);
-    if (isWay(tab)) setTab(next.stands);
+  /** What has gone, or is to be opened anew. */
+  const close = (key: string) => {
+    setVisited((v) => v.filter((k) => k !== key));
+    setDirty(({ [key]: _, ...others }) => others);
+  };
+  const unsaved: Record<Part, boolean> = {
+    frames: state.frames.some((f) => dirty[`frame ${f.name}`]),
+    layouts: state.layouts.some((l) => dirty[`layout ${l.id}`]),
+    content: dirty.content === true,
+  };
+  const places: Record<Part, Place> = {
+    frames: { part: "frames", frame: frame.name },
+    layouts: { part: "layouts" },
+    content: { part: "content", section },
   };
   const nav = (
     <>
-      <Pick
-        legend="Part of the editor"
-        options={PARTS}
-        value={part}
-        unsaved={(p) => (p === "content" ? dirty.content === true : state.frames.some((f) => unsaved(f.name)))}
-        onPick={(p) => setPart(p)}
-      />
-      {part === "frames" && !adding ? (
-        <>
-          <select class="which" aria-label="Which frame" value={frame.name} onChange={(e) => goTo(e.currentTarget.value)}>
-            {state.frames.map((f) => (
-              <option key={f.name} value={f.name}>
-                {f.label}
-                {f.name !== frame.name && unsaved(f.name) ? " (not saved)" : ""}
-              </option>
-            ))}
-          </select>
-          <Pick
-            legend="What to see of it"
-            options={TABS}
-            value={tab}
-            unsaved={(t) => dirty[keyOf(frame.name, t)] === true}
-            onPick={(t) => setTab(t)}
-          />
-        </>
+      <nav class="pick" aria-label="Parts of the editor">
+        {(Object.keys(PARTS) as Part[]).map((p) => (
+          <a key={p} href={hashOf(places[p])} aria-current={p === place.part ? "page" : undefined}>
+            {PARTS[p]}
+            {p !== place.part && unsaved[p] ? " (not saved)" : ""}
+          </a>
+        ))}
+      </nav>
+      {layout ? (
+        <select
+          class="which"
+          aria-label="Which layout"
+          value={layout.id}
+          onChange={(e) => go({ part: "layouts", layout: e.currentTarget.value })}
+        >
+          {boardsOf(state).map((b) => (
+            <optgroup key={boardKey(b)} label={boardName(b)}>
+              {state.layouts
+                .filter((l) => boardKey(l.layout) === boardKey(b))
+                .map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {layoutName(l)}
+                    {l !== layout && dirty[`layout ${l.id}`] ? " (not saved)" : ""}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
       ) : null}
     </>
   );
-  const list = <FrameList frames={state.frames} chosen={adding ? undefined : frame.name} onChoose={goTo} onAdd={() => setAdding(true)} />;
+  const list = (
+    <FrameList frames={state.frames} chosen={adding ? undefined : frame.name} unsaved={(name) => dirty[`frame ${name}`] === true} />
+  );
 
   return (
     <>
@@ -130,49 +139,80 @@ function App({ first, said, onRestored }: AppProps) {
           section={section}
           active={now === "content"}
           nav={nav}
-          onSection={setSection}
+          onSection={(s) => go({ part: "content", section: s })}
           onDirty={mark("content")}
           onState={setState}
           onRestored={onRestored}
           start={said}
         />
       ) : null}
-      {state.frames.flatMap((f) => {
-        const key = keyOf(f.name, "settings");
-        const common = { frame: f, nav, onState: setState };
-        return [
-          ...ORIENTATIONS.map((o) => ({ o, key: keyOf(f.name, o) }))
-            .filter((x) => open.includes(x.key))
-            .map((x) => (
-              <Arrange
-                {...common}
-                key={x.key}
-                state={state}
-                orientation={x.o}
-                shelf={shelf}
-                choices={choices}
-                active={now === x.key}
-                onDirty={mark(x.key)}
-                onContent={(s) => {
-                  setSection(s);
-                  setPart("content");
-                }}
-              />
-            )),
-          ...(open.includes(key) ? [<FrameSettings {...common} key={key} list={list} active={now === key} onDirty={mark(key)} />] : []),
-        ];
-      })}
-      {now === "" ? (
+      {state.layouts
+        .map((l) => ({ l, key: `layout ${l.id}` }))
+        .filter(({ key }) => open.includes(key))
+        .map(({ l, key }) => (
+          <Arrange
+            key={key}
+            state={state}
+            chosen={l}
+            nav={nav}
+            shelf={shelf}
+            choices={choices}
+            active={now === key}
+            onDirty={mark(key)}
+            onState={setState}
+            onContent={(s) => go({ part: "content", section: s })}
+            onAdded={(next, id) => {
+              setState(next);
+              go({ part: "layouts", layout: id });
+            }}
+            onRemoved={(next) => {
+              setState(next);
+              go({ part: "layouts" });
+              close(key);
+            }}
+          />
+        ))}
+      {state.frames
+        .map((f) => ({ f, key: `frame ${f.name}` }))
+        .filter(({ key }) => open.includes(key))
+        .map(({ f, key }) => (
+          <FramePage
+            key={key}
+            frame={f}
+            layouts={state.layouts}
+            nav={nav}
+            list={list}
+            active={now === key}
+            onDirty={mark(key)}
+            onState={setState}
+          />
+        ))}
+      {adding ? (
         <NewFrame
           nav={nav}
           list={list}
           onAdded={(next) => {
             const added = next.frames.find((f) => !state.frames.some((old) => old.name === f.name));
             setState(next);
-            setAdding(false);
-            if (added) setChosen(added.name);
+            go({ part: "frames", frame: added?.name });
           }}
         />
+      ) : null}
+      {place.part === "layouts" && board ? (
+        <NewLayout
+          key={boardKey(board)}
+          state={state}
+          shelf={shelf}
+          nav={nav}
+          board={board}
+          onAdded={(next, id) => {
+            setState(next);
+            go({ part: "layouts", layout: id });
+          }}
+        />
+      ) : null}
+      {place.part === "layouts" && !layout && !board ? (
+        <Gallery state={state} shelf={shelf} nav={nav} unsaved={(id) => dirty[`layout ${id}`] === true} />
       ) : null}
     </>
   );

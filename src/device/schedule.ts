@@ -1,5 +1,26 @@
-import { addDays, localDateKey, zonedTimeToUtc } from "../time";
+import { addDays, localDateKey, weekdayOf, zonedTimeToUtc } from "../time";
 import { SLEEP_MAX_S, SLEEP_MIN_S } from "./spec";
+
+/** A time to wake that is not for every day. */
+export interface Wake {
+  /** Local HH:MM. */
+  at: string;
+  /** 1 is Monday. Omitted: every day. */
+  days?: number[];
+}
+/** Local times of the day, for every day or for some. */
+export type Wakes = readonly (string | Wake)[];
+
+/** The moments to wake on one local day, the first one first. */
+function momentsOf(wakes: Wakes, day: string, tz: string): number[] {
+  const [y, m, d] = day.split("-").map(Number);
+  const weekday = weekdayOf(day);
+  const minutes = wakes.flatMap((w) => {
+    if (typeof w === "string") return parseHHMM(w);
+    return !w.days || w.days.includes(weekday) ? parseHHMM(w.at) : [];
+  });
+  return [...new Set(minutes)].sort((a, b) => a - b).map((t) => zonedTimeToUtc(y, m, d, Math.floor(t / 60), t % 60, 0, tz).getTime());
+}
 
 /**
  * Seconds until the frame should wake next, for the X-OpenPaper-Sleep-Seconds
@@ -10,14 +31,10 @@ import { SLEEP_MAX_S, SLEEP_MIN_S } from "./spec";
  * before a slot would otherwise sleep 60 s and wake again. Slots closer than
  * this are skipped in favour of the following one.
  */
-export function sleepSecondsUntilNextWake(now: Date, wakeTimes: string[], tz: string, toleranceS = 10 * 60): number {
-  const slots = wakeTimes.map(parseHHMM).sort((a, b) => a - b);
-  if (slots.length === 0) return SLEEP_MAX_S;
+export function sleepSecondsUntilNextWake(now: Date, wakes: Wakes, tz: string, toleranceS = 10 * 60): number {
   const today = localDateKey(now, tz);
   for (const dayOffset of [0, 1, 2]) {
-    const [y, m, d] = addDays(today, dayOffset).split("-").map(Number);
-    for (const minutes of slots) {
-      const t = zonedTimeToUtc(y, m, d, Math.floor(minutes / 60), minutes % 60, 0, tz).getTime();
+    for (const t of momentsOf(wakes, addDays(today, dayOffset), tz)) {
       const seconds = Math.round((t - now.getTime()) / 1000);
       if (seconds >= toleranceS) return Math.min(SLEEP_MAX_S, Math.max(SLEEP_MIN_S, seconds));
     }
@@ -48,17 +65,10 @@ export interface WakeWindow {
  * night) should use this window instead of the clock, so the image stays the
  * same between wakes.
  */
-export function wakeWindow(now: Date, wakeTimes: string[], tz: string, lookaheadS = 20 * 60): WakeWindow {
-  const slots = wakeTimes.map(parseHHMM).sort((a, b) => a - b);
+export function wakeWindow(now: Date, wakes: Wakes, tz: string, lookaheadS = 20 * 60): WakeWindow {
   const ref = now.getTime() + lookaheadS * 1000;
   const today = localDateKey(new Date(ref), tz);
-  const times: number[] = [];
-  for (const dayOffset of [-1, 0, 1, 2]) {
-    const [y, m, d] = addDays(today, dayOffset).split("-").map(Number);
-    for (const minutes of slots.length > 0 ? slots : [0]) {
-      times.push(zonedTimeToUtc(y, m, d, Math.floor(minutes / 60), minutes % 60, 0, tz).getTime());
-    }
-  }
+  const times = [-1, 0, 1, 2].flatMap((n) => momentsOf(wakes.length > 0 ? wakes : ["00:00"], addDays(today, n), tz));
   const i = times.findLastIndex((t) => t <= ref);
   return { start: new Date(times[i]), end: new Date(times[i + 1]) };
 }

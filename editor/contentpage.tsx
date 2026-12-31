@@ -1,9 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { nextTimes } from "../src/repeat";
+import { DAY_NAMES } from "../src/shows";
 import { LIMITS } from "../src/state/state";
+import { weekdayOf } from "../src/time";
 import { api, type ContentView, type EditorState, EXPORT, type Place, photoUrl } from "./api";
-import { changesTo, type Draft, draftOf, isChanged, moved, newId } from "./content";
-import { Choice, Cross, capital, Field, Option, Range, TextInput } from "./fields";
+import { changesTo, type Draft, draftOf, isChanged, moved, newId, type Recurring, repeatOf } from "./content";
+import { Chips, Choice, Cross, capital, Field, Option, Plus, Range, TextInput } from "./fields";
 import { readPhoto } from "./images";
 import { type Said, Top, useGuard } from "./top";
 import type { Prop } from "./widgets";
@@ -13,6 +16,7 @@ const SECTIONS = {
   calendars: "Calendars",
   countdowns: "Occasions",
   notes: "Notes",
+  recurring: "Recurring notes",
   lists: "Lists",
   meals: "Meals",
   photos: "Photos",
@@ -20,6 +24,7 @@ const SECTIONS = {
   file: "Export and import",
 };
 export type Section = keyof typeof SECTIONS;
+export const isSection = (s: string | undefined): s is Section => s !== undefined && Object.hasOwn(SECTIONS, s);
 
 const COLOURS = ["red", "blue", "green", "yellow", "black"] as const;
 
@@ -79,6 +84,7 @@ export function ContentPage({ state, section, active, nav, onSection, onDirty, o
     calendars: () => <Calendars draft={draft} set={set} />,
     countdowns: () => <Occasions draft={draft} set={set} />,
     notes: () => <Notes draft={draft} set={set} />,
+    recurring: () => <RecurringNotes draft={draft} set={set} />,
     lists: () => <Lists draft={draft} set={set} />,
     meals: () => <Meals draft={draft} set={set} />,
     photos: () => <Photos ids={state.photos} onState={onState} onSaid={setSaid} />,
@@ -232,6 +238,7 @@ function Lines<T>({
         ))}
       </ul>
       <button type="button" class="more" disabled={list.length >= max} onClick={() => onChange([...list, fresh()])}>
+        <Plus />
         {add}
       </button>
     </>
@@ -399,7 +406,7 @@ function Notes({ draft, set }: FormProps) {
         kind="memo"
         sortable
         list={draft.notes}
-        max={LIMITS.notes}
+        max={LIMITS.notes - draft.recurring.length}
         add="Add a note"
         fresh={(): Draft["notes"][number] => ({ text: "", person: "", until: "" })}
         name={(n) => n.text}
@@ -415,6 +422,94 @@ function Notes({ draft, set }: FormProps) {
               ))}
             </select>
             <Day label={label("Last day")} value={n.until} onChange={(until) => change({ until })} />
+          </>
+        )}
+      </Lines>
+    </>
+  );
+}
+
+const UNITS = { day: ["day", "days"], week: ["week", "weeks"], month: ["month", "months"] } as const;
+const shortDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+function RecurringNotes({ draft, set }: FormProps) {
+  const people = [...new Set(draft.people.filter((p) => p.color).map((p) => p.name.trim()))].filter(Boolean);
+  const today = days(draft.timezone, 1)[0];
+  const coming = (n: Recurring) => {
+    const repeat = repeatOf(n);
+    const times = repeat ? nextTimes(repeat, today, 3).filter((t) => !n.until || t.date <= n.until) : [];
+    return times.map((t) => `${shortDay.format(Date.parse(t.date))}${n.who.length > 1 ? ` ${n.who[t.n % n.who.length]}` : ""}`).join(", ");
+  };
+  return (
+    <>
+      <p class="hint">
+        For what comes back and needs no calendar: the bins, the gym bag, whose turn it is. It is shown on the day, and the day before under
+        tomorrow.
+      </p>
+      <Lines
+        kind="recurring"
+        list={draft.recurring}
+        max={LIMITS.notes - draft.notes.length}
+        add="Add a recurring note"
+        fresh={(): Recurring => ({ text: "", who: [], every: 1, unit: "week", days: [weekdayOf(today)], from: today, until: "" })}
+        name={(n) => n.text}
+        onChange={(recurring) => set({ recurring })}
+      >
+        {(n, change, label) => (
+          <>
+            <Text
+              label={label("Note")}
+              value={n.text}
+              max={LIMITS.noteText}
+              placeholder="Put the bins out"
+              onChange={(text) => change({ text })}
+            />
+            <div class="rule">
+              <span>Every</span>
+              <select aria-label={label("How many")} value={n.every} onChange={(e) => change({ every: Number(e.currentTarget.value) })}>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <option key={i} value={i + 1}>
+                    {i + 1}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label={label("Days, weeks or months")}
+                value={n.unit}
+                onChange={(e) => change({ unit: e.currentTarget.value as Recurring["unit"] })}
+              >
+                {(Object.keys(UNITS) as Recurring["unit"][]).map((u) => (
+                  <option key={u} value={u}>
+                    {UNITS[u][n.every === 1 ? 0 : 1]}
+                  </option>
+                ))}
+              </select>
+              <span>from</span>
+              <Day label={label("First day")} value={n.from} onChange={(from) => change({ from })} />
+              <span>until</span>
+              <Day label={label("Last day")} value={n.until} onChange={(until) => change({ until })} />
+            </div>
+            {n.unit === "week" ? (
+              <Chips
+                label="On"
+                options={DAY_NAMES.map((name, i) => ({ value: i + 1, name }))}
+                value={n.days}
+                onChange={(d) => change({ days: d })}
+              />
+            ) : null}
+            {people.length > 0 || n.who.length > 0 ? (
+              <Chips
+                label="For"
+                counted
+                options={[...people, ...n.who.filter((w) => !people.includes(w))].map((name) => ({ value: name, name }))}
+                value={n.who}
+                onChange={(who) => change({ who })}
+              />
+            ) : null}
+            <p class="help">
+              {n.who.length === 0 ? "For everyone. " : n.who.length > 1 ? "They take turns, in the order you chose them. " : ""}
+              {coming(n) ? `Next: ${coming(n)}.` : "Does not come back after this."}
+            </p>
           </>
         )}
       </Lines>
@@ -513,7 +608,7 @@ function Photos({ ids, onState, onSaid }: { ids: string[]; onState(s: EditorStat
     );
   return (
     <>
-      <p class="hint">Can be the background of any frame. How it is cropped and toned is set on each frame.</p>
+      <p class="hint">Can be the background of any frame. How it is cropped and toned is set in each layout.</p>
       <label class="file small">
         <input
           type="file"
@@ -526,7 +621,10 @@ function Photos({ ids, onState, onSaid }: { ids: string[]; onState(s: EditorStat
             e.currentTarget.value = "";
           }}
         />
-        {busy ? "One moment…" : "Add photos"}
+        <span>
+          {busy ? null : <Plus />}
+          {busy ? "One moment…" : "Add photos"}
+        </span>
       </label>
       <ul class="library">
         {ids.map((id, i) => (
@@ -758,7 +856,7 @@ function Backup({ onSaid, onRestored }: { onSaid(s: Said | undefined): void; onR
   return (
     <>
       <p class="hint">
-        Everything that is saved, in one file: the content, and all frames with their layouts. Photos and passwords are not in it.
+        Everything that is saved, in one file: the content, the layouts and the frames. Photos and passwords are not in it.
       </p>
       <p class="hint">
         The calendars' secret addresses are in it. Whoever has the file can read the calendars, so keep it like a password.
@@ -768,7 +866,7 @@ function Backup({ onSaid, onRestored }: { onSaid(s: Said | undefined): void; onR
       </a>
 
       <h3>Import</h3>
-      <p class="hint">What is in the file takes the place of what is here. Frames that are not in the file stay as they are.</p>
+      <p class="hint">What is in the file takes the place of what is here. Layouts and frames that are not in the file stay as they are.</p>
       {kept ? (
         <>
           <p class="hint">

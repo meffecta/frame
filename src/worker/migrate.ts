@@ -1,14 +1,17 @@
 import { type Calendar, Calendar as CalendarSchema, emptySettings, Person, Place, Settings } from "../content";
-import { type FrameModel, ORIENTATIONS } from "../device/spec";
-import { type Frame, FrameOptions, type Frames, frameName, newFrame } from "../frames";
+import type { FrameModel } from "../device/spec";
+import { FrameOptions, frameName, newFrame } from "../frames";
 import { sha256 } from "../hash";
+import { liftLayouts } from "../state/lift";
 import { type BoardState, type Countdown, emptyState, LIMITS, slug } from "../state/state";
 
 /**
  * Settings used to be secrets of the Worker, and birthdays, occasions and
  * photos parts of a layout. This copies them, once, to where they are now:
- * content that all frames share, and frames by name. It writes to new keys and
- * leaves the old ones, so the version before still works if it is put back.
+ * content that all frames share, and frames by name. After that, every frame had
+ * layouts of its own, and those are given a name and a place of their own. It
+ * writes to new keys and leaves the old ones, so the version before still works
+ * if it is put back.
  * To be deleted once every deployment has been through it.
  */
 
@@ -22,11 +25,18 @@ interface Entry {
 type Raw = Readonly<Record<string, unknown>>;
 
 /** Where the state is kept. */
-export const STATE = "board";
+export const STATE = "content";
+/** Where it was while layouts belonged to frames. */
+const BEFORE = "board";
+/** The state as it was then. */
+type Before = Omit<BoardState, "layouts" | "frames"> & { frames: Record<string, object> };
+const lift = (state: Before): BoardState => ({ ...state, ...liftLayouts(state.frames) }) as BoardState;
 
 /** What to write, or nothing when it has been done, or when there is nothing to copy. */
 export async function migration(kv: Kv, env: Raw): Promise<[string, unknown][]> {
   if (kv.get(STATE) !== undefined) return [];
+  const before = kv.get<Before>(BEFORE);
+  if (before) return [[STATE, lift(before)]];
   const text = (key: string) => (typeof env[key] === "string" ? (env[key] as string).trim() : "");
   const old = kv.get<Partial<BoardState> & { layouts?: Record<string, unknown> }>("state");
   const writes: [string, unknown][] = [];
@@ -41,7 +51,7 @@ export async function migration(kv: Kv, env: Raw): Promise<[string, unknown][]> 
   const models = (["L", "7"] as const).filter(
     (m) => kv.get(oldKey("device:telemetry", m)) || Object.keys(layouts).some((k) => k.startsWith("7-") === (m === "7")),
   );
-  const frames: Frames = {};
+  const frames: Before["frames"] = {};
   for (const model of models) {
     const name = models.length > 1 && model === "7" ? `${user}-7` : user;
     frames[name] = { ...newFrame(model), ...optionsFrom(text), layouts: layoutsOf(layouts, model) };
@@ -79,7 +89,7 @@ export async function migration(kv: Kv, env: Raw): Promise<[string, unknown][]> 
 
   if (!old && writes.length === 0 && Object.keys(frames).length === 0 && same(settings, emptySettings())) return [];
   const { notes = [], lists = {}, meals = {}, rev = 0 } = old ?? {};
-  const state: BoardState = { ...emptyState(), rev: rev + 1, settings, notes, lists, meals, countdowns, frames };
+  const state = lift({ ...emptyState(), rev: rev + 1, settings, notes, lists, meals, countdowns, frames });
   return [...writes, [STATE, state]];
 }
 
@@ -168,14 +178,9 @@ function optionsFrom(text: (key: string) => string): Partial<FrameOptions> {
   return out;
 }
 
-function layoutsOf(layouts: Record<string, unknown>, model: FrameModel): Frame["layouts"] {
+function layoutsOf(layouts: Record<string, unknown>, model: FrameModel): Record<string, unknown> {
   const prefix = model === "L" ? "" : "7-";
-  const out: Frame["layouts"] = {};
-  for (const orientation of ORIENTATIONS) {
-    const layout = layouts[prefix + orientation];
-    if (layout !== undefined) out[orientation] = layout;
-  }
-  return out;
+  return Object.fromEntries(["portrait", "landscape"].flatMap((way) => (layouts[prefix + way] ? [[way, layouts[prefix + way]]] : [])));
 }
 
 /** Take birthdays and occasions out of a layout's widgets and put them with the content. */

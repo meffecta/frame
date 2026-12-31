@@ -18,7 +18,7 @@ describe("MCP with the official client library", () => {
       config: fixtureConfig(),
       now: FIXTURE_NOW,
       state,
-      boards: async () => [{ name: "frame", frame: "L", orientation: "portrait" }],
+      boards: async () => [{ name: "frame", frame: "L", orientation: "portrait", way: "portrait", layout: "portrait" }],
       refresh: async () => ({ changed: true, problems: [] }),
       tryLayout: async () => [],
     };

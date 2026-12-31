@@ -106,11 +106,13 @@ With `autoRotation` on (the default), the frame reads its accelerometer at every
 | `2` | on the other long side | half a turn |
 | not sent | the sensor gave no reading | nothing |
 
+- What the frame shows can be set for each of the four (`src/shows.ts`), so it can be turned upside down to show something else. `2` and `3` show the same as `0` and `1` until they are set.
+- The side is only read when the frame wakes. For it to react to being turned, `motionWakeup` has to be on.
 - **The firmware never makes a quarter turn.** So we do (`src/device/orientation.ts`): on the L for `0` and `2`, on the OpenPaper 7, whose raster lies down, for `1` and `3`. The image that is sent always has the size of the raster.
 - Which of the two long sides is `0` can't be read from the source. We take the left side of the upright picture to be up, which fits how the firmware turns its own text on the OpenPaper 7, but it has not been checked on a frame. If a landscape board hangs upside down, change `LANDSCAPE_OVER` in `orientation.ts`.
 - That `1` and `3` are the upright sides on the OpenPaper 7 too is taken from the L.
 - `0` is also what a frame **lying flat** sends, because it is the value the firmware starts from. So a frame on a table gets the landscape board.
-- The firmware skips drawing when the ETag is the one it has, also when it has been turned over since. So the ETag for `2` and `3` ends in `-over`, although the image is the same.
+- The firmware skips drawing when the ETag is the one it has, also when it has been turned over since. So the ETag for `2` and `3` ends in `-over`, also when the image is the same.
 - With `autoRotation` off the side is still sent, but the firmware leaves the picture alone, and we always send the upright board.
 
 ## Frame settings to use

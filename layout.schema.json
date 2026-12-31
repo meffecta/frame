@@ -453,7 +453,7 @@
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "Notes for everyone, set by agents through the API (notes for one person appear in that person's row instead)."
+                  "description": "Notes for everyone, and recurring ones on their day and the day before (notes for one person appear in that person's row instead)."
                 },
                 {
                   "type": "object",

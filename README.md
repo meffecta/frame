@@ -8,7 +8,8 @@ See what it looks like and how to set it up at **[frame.meffecta.com](https://fr
 - **The day as one line.** The next 12 hours run through the board, blue while the sun is up and black while it is down, with the temperature along the way.
 - **Everyone's day.** One row per family member with today and tomorrow, and reminders in bold.
 - **Yours to arrange.** Start from one of the example boards or your own idea: pull widgets onto a picture of the frame in the browser, with a photo of your own behind them. Underneath it is one JSON file: [docs/layout.md](docs/layout.md).
-- **Large or small, upright or on its side.** The frame says which one it is and how it stands, and gets a board laid out for that. One deployment serves all your frames, and each shows what you like.
+- **The right board at the right time.** Layouts have names, and each frame says which one it shows when: one for weekday mornings, another for the weekend. Turn the frame, upside down too, and it can show something else again.
+- **Large or small, one or many.** The frame says which model it is and gets a board laid out for that. One deployment serves all your frames, and each shows what you like.
 - **Agents can write on it.** Your assistant bots add notes, keep the shopping list, set the dinner plan or swap the layout over plain HTTP or MCP: [docs/agents.md](docs/agents.md).
 
 It runs on Cloudflare's **Free plan**, as a single Worker. The frame wakes a few times a day, fetches a ready-made image and goes back to sleep.
@@ -29,19 +30,24 @@ The images above are drawn from the example data in `fixtures/`.
 
 Open `https://frame.<you>.workers.dev/editor` and log in with your `EDITOR_PASSWORD`. Any user name will do. The editor has two parts.
 
-**Content** is what the frames can show: people with their colours and birthdays, calendars, occasions, notes, lists, meals, photos, the place and the language. It belongs to no frame, so a calendar or a birthday is entered once and can be on all of them.
+**Content** is what the frames can show: people with their colours and birthdays, calendars, occasions, notes, things that come back (the bins every other Thursday, whose turn it is to do the dishes), lists, meals, photos, the place and the language. It belongs to no frame, so a calendar or a birthday is entered once and can be on all of them.
 
 ![Content: a list of people with their colours and birthdays](docs/editor-content.png)
 
 **Frames** is each frame, with what it shows and when it wakes:
 
+- **What it shows** is one layout for all the time, and others that take its place at certain times: weekdays 05:00–12:00, weekends 05:00–23:00, or the days and hours you choose. The frame wakes when they start and when they end.
+- That can be set for each way the frame can stand: upright, upside down or on either side. Upside down shows the same as the right way up until you change it.
+- **Settings** has the frame's name, the times it wakes and the like.
+
+**Layouts** is all of them by name. A layout belongs to no frame, so several frames can show the same one, and a change to it is on all of them:
+
 ![The editor: widgets to add on the left, the frame in the middle, settings for the chosen widget on the right](docs/editor.png)
 
-- **Pull** a widget onto the frame, move it, or pull the lines between widgets. The picture is drawn by the same code as the real one, with today's data.
+- **Pull** a widget onto the picture, move it, or pull the lines between widgets. The picture is drawn by the same code as the real one, with today's data.
 - **Choose a photo** for the background. It is turned into the panel's six colours in your browser, where you can also move, fade and zoom it. The boxes the text stands on can be solid, see-through or gone, in white or black.
-- **Upright** and **On its side** are two layouts, and the frame gets the one for how it stands. A layout can be copied from another frame.
-- **Settings** has the frame's name, the times it wakes and the like.
-- **Save to frame**, and it is there the next time the frame wakes.
+- **Make another like it** to start a new layout from one you have.
+- **Save layout**, and it is there the next time each frame that shows it wakes.
 
 **Export and import**, under Content, keeps all of it in one file.
 
@@ -81,7 +87,7 @@ Each of these is a widget you place in the editor or in [`layout.json`](layout.j
 | `dayline` | the same 12 hours as a thin line, with the temperature every two hours | MET Norway |
 | `weather`, `forecast` | the temperature now, large; the coming days | MET Norway (yr.no) |
 | `people`, `upcoming` | each person's today and tomorrow; the days after | your iCal calendars |
-| `notes`, `list`, `meals` | reminders, shopping list, dinner plan | the editor, or your agents |
+| `notes`, `list`, `meals` | reminders, once or recurring, shopping list, dinner plan | the editor, or your agents |
 | `countdown` | days left to an occasion | the editor, or your agents |
 | `birthdays` | days left to the next birthday in the family, and congratulations on the day | the editor |
 | `electricity` | today's spot price per hour, cheap hours in green | [Elpriset just nu.se](https://www.elprisetjustnu.se) |
@@ -127,7 +133,7 @@ For agents, with `Authorization: Bearer <API_TOKEN>`:
 | | |
 |---|---|
 | `GET /api`, `GET /api/openapi.json` | the tools and their inputs |
-| `POST /api/tools/<name>` | run a tool, e.g. `add_note`, `add_list_items`, `set_meals`, `set_layout` |
+| `POST /api/tools/<name>` | run a tool, e.g. `add_note`, `add_list_items`, `set_meals`, `set_schedule` |
 | `POST /mcp` | the same tools as an MCP server |
 
 ## Development

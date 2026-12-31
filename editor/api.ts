@@ -38,14 +38,19 @@ export const EXPORT = "/editor/api/export";
 
 export const api = {
   state: async (): Promise<EditorState> => (await call("state")).json(),
-  preview: async (frame: string, layout: Layout, photo: boolean, signal: AbortSignal): Promise<Blob> =>
+  preview: async (frame: string | undefined, layout: Layout, photo: boolean, signal: AbortSignal): Promise<Blob> =>
     (await call("preview", json("POST", { frame, layout, photo }, signal))).blob(),
-  saveLayout: (frame: string, layout: Layout) => change("layout", "PUT", { frame, layout }),
+  /** Without an id it is a new one. */
+  saveLayout: async (id: string | undefined, layout: Layout): Promise<{ state: EditorState; id: string }> =>
+    (await call("layout", json("PUT", { id, layout }))).json(),
+  removeLayout: (id: string) => change("layout", "DELETE", { id }),
   saveContent: (changes: { content: ContentInput; before: Partial<ContentView> }) => change("content", "PUT", changes),
   /** `lost`: how many backgrounds the file named that are not here. */
   restore: async (file: unknown): Promise<{ state: EditorState; lost: number }> => (await call("import", json("POST", file))).json(),
   addFrame: (name: string, model: FrameView["model"]) => change("frames", "POST", { name, model }),
-  saveFrame: (name: string, options: FrameView["options"]) => change("frames", "PUT", { name, options }),
+  /** `before`: the layouts it was to show when this was opened. */
+  saveFrame: (name: string, changes: Pick<FrameView, "options" | "shows"> & { before: Pick<FrameView, "shows"> }) =>
+    change("frames", "PUT", { name, ...changes }),
   removeFrame: (name: string) => change("frames", "DELETE", { name }),
   findPlaces: async (name: string): Promise<Place[]> => (await call("places", json("POST", { name }))).json(),
   photo: async (id: string): Promise<Blob> => (await call(`photos/${id}`)).blob(),

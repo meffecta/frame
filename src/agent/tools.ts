@@ -1,13 +1,16 @@
 import { z } from "zod";
 import type { Config } from "../config";
 import { sleepSecondsUntilNextWake } from "../device/schedule";
-import { type FrameModel, ORIENTATIONS, PANELS, sizeOf } from "../device/spec";
-import { type Frame, frameIn, framesOf } from "../frames";
-import { resolveLayout } from "../layout/default";
+import { type Board, boardKey, type FrameModel, orientationOf, PANELS, sizeOf, WAYS } from "../device/spec";
+import { TURNS_FIT, Turns, turnsFit } from "../editor/content";
+import { type Frame, frameIn, framesOf, newFrame, wakesOf } from "../frames";
 import { place } from "../layout/engine";
-import { type AnyWidget, layoutJsonSchema, parseLayout } from "../layout/schema";
+import { type LibraryLayout, libraryOf, resolveLayout } from "../layout/library";
+import { type AnyWidget, type Layout, layoutJsonSchema, parseLayout } from "../layout/schema";
 import { withRow } from "../people";
 import type { Standing } from "../pipeline";
+import { Repeat } from "../repeat";
+import { MAX_TIMES, Shows, sameAs, showsOf, timeText } from "../shows";
 import { LIMITS, type Op, prune, StateError, type StateStore, slug } from "../state/state";
 import { localDateKey, localParts } from "../time";
 
@@ -26,7 +29,7 @@ export interface ToolContext {
   /** Render with the current state and store the image of every frame in use. */
   refresh(): Promise<{ changed: boolean; problems: string[] }>;
   /** Render a layout without storing anything. Returns what is wrong with it, if anything. */
-  tryLayout(layout: unknown, frame: string): Promise<string[]>;
+  tryLayout(layout: unknown): Promise<string[]>;
 }
 
 export class ToolError extends Error {}
@@ -54,15 +57,7 @@ const listName = z
 const items = z.array(z.string().min(1).max(LIMITS.itemText)).min(1).max(LIMITS.listItems);
 const none = z.object({}).strict();
 const frame = z.string().min(1).max(40).optional();
-const whichBoard = z
-  .object({
-    frame: frame.describe("Name of the frame, from get_board. Omit when there is only one."),
-    orientation: z
-      .enum(ORIENTATIONS)
-      .optional()
-      .describe("Each way the frame can stand has a layout of its own. Omit for the way it stands now."),
-  })
-  .strict();
+const layoutName = z.string().min(1).max(60);
 
 const today = (ctx: ToolContext) => localDateKey(ctx.now, ctx.config.timezone);
 
@@ -79,7 +74,10 @@ function person(name: string | undefined, ctx: ToolContext): string | undefined 
 /** When the first of the frames in use wakes. */
 async function nextWake(ctx: ToolContext): Promise<{ at: string; local: string }> {
   const { frames } = await ctx.state.get();
-  const times = (await ctx.boards()).map(({ name }) => frameIn(framesOf(frames), name)?.wakeTimes ?? ctx.config.wakeTimes);
+  const times = (await ctx.boards()).map(({ name, way }) => {
+    const frame = frameIn(framesOf(frames), name);
+    return frame ? wakesOf(frame, way) : ctx.config.wakeTimes;
+  });
   return wakeAfter(ctx.now, Math.min(...times.map((t) => sleepSecondsUntilNextWake(ctx.now, t, ctx.config.timezone))), ctx.config.timezone);
 }
 
@@ -90,8 +88,8 @@ export function wakeAfter(now: Date, seconds: number, timezone: string): { at: s
 }
 
 async function layoutsInUse(ctx: ToolContext) {
-  const frames = framesOf((await ctx.state.get()).frames);
-  return (await ctx.boards()).map((board) => ({ ...board, ...resolveLayout(frameIn(frames, board.name)?.layouts ?? {}, board) }));
+  const { layouts } = await ctx.state.get();
+  return (await ctx.boards()).map((board) => ({ ...board, ...resolveLayout(layouts, board, board.layout) }));
 }
 
 /** The frame that is meant, by its name or by what people call it. Unsaid: the only one there is, of that model if one is given. */
@@ -110,19 +108,47 @@ async function whichFrame(asked: string | undefined, ctx: ToolContext, model?: F
   throw new ToolError(`Say which frame. Frames: ${listed}`);
 }
 
-async function boardFor(asked: z.output<typeof whichBoard>, ctx: ToolContext): Promise<Standing> {
-  const [name, { model }] = await whichFrame(asked.frame, ctx);
-  const now = (await ctx.boards()).find((b) => b.name === name);
-  return { name, frame: model, orientation: asked.orientation ?? now?.orientation ?? "portrait" };
+/** What a layout is made for, as an agent reads it. */
+const madeFor = ({ frame, orientation }: Board) => `${PANELS[frame].name}, ${orientation}`;
+const called = (l: LibraryLayout) => l.layout.name ?? l.id;
+
+/** The layout that is meant, by its name or its id. Names can be the same for different boards. */
+async function whichLayout(asked: string, ctx: ToolContext, board?: Board): Promise<LibraryLayout> {
+  const all = libraryOf((await ctx.state.get()).layouts);
+  const byId = all.find((l) => l.id === asked);
+  if (byId) return byId;
+  const named = all.filter((l) => called(l).toLocaleLowerCase() === asked.trim().toLocaleLowerCase());
+  const found = board && named.length > 1 ? named.filter((l) => boardKey(l.layout) === boardKey(board)) : named;
+  if (found.length === 1) return found[0];
+  const listed = (ls: LibraryLayout[]) => ls.map((l) => `${l.id} (${called(l)}, for ${madeFor(l.layout)})`).join("; ");
+  throw new ToolError(
+    found.length > 1
+      ? `Several layouts are called "${asked}". Use the id: ${listed(found)}`
+      : `No layout called "${asked}". Layouts: ${listed(all)}`,
+  );
 }
 
-const describe = ({ name, orientation }: Standing) => `"${name}" in ${orientation}`;
-
-/** A layout can be saved for a frame that has not called, or that stands the other way. Then say so. */
-async function notInUse(board: Standing, ctx: ToolContext): Promise<string | undefined> {
+/** A layout can be saved that no frame shows now. Then say so. */
+async function notInUse(id: string, ctx: ToolContext): Promise<string | undefined> {
   const boards = await ctx.boards();
-  if (boards.some((b) => b.name === board.name && b.orientation === board.orientation)) return undefined;
-  return `This layout is for ${describe(board)}. In use now: ${boards.map(describe).join(" and ")}.`;
+  if (boards.some((b) => b.layout === id)) return undefined;
+  const frames = Object.entries(framesOf((await ctx.state.get()).frames));
+  const planned = frames.filter(([, f]) => WAYS.some((way) => usedIn(showsOf(f, way), id))).map(([name]) => `"${name}"`);
+  return planned.length > 0
+    ? `Saved. No frame shows it right now; ${planned.join(" and ")} will at another time or when turned.`
+    : "Saved, but no frame shows this layout. Use set_schedule to choose it for one.";
+}
+const usedIn = ({ always, times }: Shows, id: string) => always === id || times.some((t) => t.layout === id);
+
+/** Refuses a layout that is not valid, does not fit or cannot be drawn. */
+export async function checkLayout(raw: unknown, ctx: Pick<ToolContext, "tryLayout">): Promise<Layout> {
+  const { layout, problems } = parseLayout(raw);
+  if (!layout) throw new ToolError(`The layout is not valid: ${problems.join("; ")}`);
+  const fit = place(layout).problems;
+  if (fit.length > 0) throw new ToolError(`The layout does not fit the panel: ${fit.join("; ")}`);
+  const broken = await ctx.tryLayout(raw);
+  if (broken.length > 0) throw new ToolError(`The layout could not be drawn: ${broken.join("; ")}`);
+  return layout;
 }
 
 /** A countdown that is set to another occasion does not show this one. */
@@ -131,20 +157,31 @@ const countdownShown = (title: string) => (widgets: AnyWidget[]) =>
     ? undefined
     : 'Saved, but not drawn: no frame has a "countdown" widget, or only one that is set to another occasion. See get_layout.';
 
+/** What a frame shows, for each way to stand, in words: "weekdays 05:00–12:00". */
+function schedule(own: Frame, nameOf: (id: string) => string) {
+  const ways = WAYS.map((way) => {
+    if (sameAs(way, own.shows) !== way) return [way, `the same as ${sameAs(way, own.shows)}`];
+    const { always, times } = showsOf(own, way);
+    return [way, { always: nameOf(always), times: times.map((t) => ({ when: timeText(t), layout: nameOf(t.layout) })) }];
+  });
+  return Object.fromEntries(ways);
+}
+
 /** Apply a change, redraw, and say when the frame will show it and whether the layout shows it at all. */
 async function change(ctx: ToolContext, op: Op, warn?: (widgets: AnyWidget[]) => string | undefined | Promise<string | undefined>) {
   const { result } = await ctx.state.apply(op, today(ctx));
+  return { ...result, frame: await shown(ctx, warn) };
+}
+
+async function shown(ctx: ToolContext, warn?: (widgets: AnyWidget[]) => string | undefined | Promise<string | undefined>) {
   const r = await ctx.refresh();
   const wake = await nextWake(ctx);
   const hint = await warn?.((await layoutsInUse(ctx)).flatMap((l) => l.layout.rows.flatMap((row) => row.widgets)));
   return {
-    ...result,
-    frame: {
-      imageChanged: r.changed,
-      nextWake: wake.at,
-      note: `Saved. The frame is e-paper and asleep between wakes; it shows this at its next wake, ${wake.local}.`,
-      ...(hint ? { warning: hint } : {}),
-    },
+    imageChanged: r.changed,
+    nextWake: wake.at,
+    note: `Saved. The frame is e-paper and asleep between wakes; it shows this at its next wake, ${wake.local}.`,
+    ...(hint ? { warning: hint } : {}),
   };
 }
 
@@ -157,13 +194,15 @@ export const tools: readonly Tool[] = [
   tool({
     name: "get_board",
     description:
-      "Read what is on the frames that agents control: notes, lists, the dinner plan and countdowns, plus today's date, the people on the board, the frames in use with the widgets on each, and when they wake next. Call this first.",
+      "Read what is on the frames that agents control: notes, lists, the dinner plan and countdowns, plus today's date, the people on the board, the layouts there are, the frames in use with which layouts each shows and when, and when they wake next. Call this first.",
     input: none,
     readOnly: true,
     async run(_input, ctx) {
       const state = prune(await ctx.state.get(), today(ctx));
       const layouts = await layoutsInUse(ctx);
       const frames = framesOf(state.frames);
+      const library = libraryOf(state.layouts);
+      const nameOf = (id: string) => library.find((l) => l.id === id)?.layout.name ?? id;
       return {
         today: today(ctx),
         timezone: ctx.config.timezone,
@@ -172,13 +211,14 @@ export const tools: readonly Tool[] = [
         lists: state.lists,
         meals: state.meals,
         countdowns: state.countdowns,
-        frames: layouts.map(({ name, layout, custom }) => ({
+        layouts: library.map((l) => ({ id: l.id, name: called(l), madeFor: madeFor(l.layout) })),
+        frames: layouts.map(({ name, way, id, layout }) => ({
           frame: name,
           ...(frameIn(frames, name)?.label ? { label: frameIn(frames, name)!.label } : {}),
           model: PANELS[layout.frame].name,
-          orientation: layout.orientation,
-          layout: layout.name,
-          custom,
+          orientation: way,
+          shows: layout.name ?? id,
+          schedule: schedule(frameIn(frames, name) ?? newFrame(layout.frame), nameOf),
           widgets: layout.rows.flatMap((r) => r.widgets.map((w) => w.type)),
         })),
         nextWake: (await nextWake(ctx)).at,
@@ -189,21 +229,30 @@ export const tools: readonly Tool[] = [
   tool({
     name: "add_note",
     description:
-      "Put a short reminder on the frame. With person it is shown in bold in that person's row for today; without, it goes in the notes for everyone. Use until for notes that should disappear by themselves.",
+      "Put a short reminder on the frame. With person it is shown in bold in that person's row for today; without, it goes in the notes for everyone. Use until for notes that should disappear by themselves, and repeat for what comes back, such as the bins every other Thursday: that is shown on the day, and the day before as something for tomorrow.",
     input: z
       .object({
         text: z.string().min(1).max(LIMITS.noteText).describe("The reminder, in the language of the board. Keep it to a few words."),
         person: z.string().max(40).optional().describe("A name from get_board's people."),
         until: date.optional().describe("Last day to show the note (YYYY-MM-DD). Omit to keep it until removed."),
+        repeat: Repeat.optional().describe(
+          'When it comes back. { "from": "2026-12-10", "every": 2, "unit": "week" } is every other week on the weekday of that date; "days": [1, 3] with "week" is Mondays and Wednesdays.',
+        ),
+        turns: Turns.optional().describe(
+          "With repeat, instead of person: names from get_board's people who take turns, the first one first.",
+        ),
       })
-      .strict(),
+      .strict()
+      .refine(turnsFit, TURNS_FIT),
     readOnly: false,
-    run: (input, ctx) =>
-      change(ctx, { op: "add_note", text: input.text, person: person(input.person, ctx), until: input.until }, (w) =>
+    run: ({ text, repeat, until, ...input }, ctx) => {
+      const turns = input.turns?.map((name) => person(name, ctx)!);
+      return change(ctx, { op: "add_note", text, person: person(input.person, ctx), repeat, turns, until }, (w) =>
         w.some((x) => x.type === "notes" || x.type === "people")
           ? undefined
           : 'Saved, but the current layout has neither a "notes" nor a "people" widget, so notes are not drawn.',
-      ),
+      );
+    },
   }),
   tool({
     name: "remove_note",
@@ -285,18 +334,30 @@ export const tools: readonly Tool[] = [
   tool({
     name: "get_layout",
     description:
-      "Read the layout file that decides what the frame shows and where, with the JSON Schema that describes every widget and option. Read this before set_layout.",
-    input: whichBoard,
+      "Read a layout, the file that decides what is shown and where, with the JSON Schema that describes every widget and option. Read this before set_layout.",
+    input: z
+      .object({
+        layout: layoutName.optional().describe("Its name or id, from get_board. Omit for the one a frame shows now."),
+        frame: frame.describe("Without layout: the frame, from get_board. Omit when there is only one."),
+      })
+      .strict(),
     readOnly: true,
     async run(input, ctx) {
-      const state = await ctx.state.get();
-      const board = await boardFor(input, ctx);
-      const resolved = resolveLayout(frameIn(framesOf(state.frames), board.name)?.layouts ?? {}, board);
+      let wanted = input.layout;
+      if (wanted === undefined) {
+        const [name] = await whichFrame(input.frame, ctx);
+        const board = (await ctx.boards()).find((b) => b.name === name);
+        if (!board) throw new ToolError(`"${name}" has not called yet, so it shows nothing. Say which layout`);
+        wanted = board.layout;
+      }
+      const { id, layout, standard, original } = await whichLayout(wanted, ctx);
       return {
-        frame: board.name,
-        custom: resolved.custom,
-        layout: resolved.layout,
-        panel: { ...sizeOf(resolved.layout), colours: ["black", "white", "red", "yellow", "blue", "green"] },
+        id,
+        madeFor: madeFor(layout),
+        standard,
+        custom: !original,
+        layout,
+        panel: { ...sizeOf(layout), colours: ["black", "white", "red", "yellow", "blue", "green"] },
         schema: layoutJsonSchema(),
       };
     },
@@ -304,38 +365,99 @@ export const tools: readonly Tool[] = [
   tool({
     name: "set_layout",
     description:
-      'Replace the layout. The layout is validated and test-rendered first; if anything is wrong nothing changes and the problems are returned. In the layout, "frame" is the model it is made for and "orientation" how it stands; the layout for the other way is left alone. Row heights must add up to the height get_layout gives as panel, for example 1600 px for the L in portrait and 1000 for the 7 (use one "fill" row).',
+      'Change a layout, or add one. Every frame that shows it changes. The layout is validated and test-rendered first; if anything is wrong nothing changes and the problems are returned. In the layout, "frame" is the model it is made for and "orientation" whether that is upright or on its side. Row heights must add up to the height get_layout gives as panel, for example 1600 px for the L in portrait and 1000 for the 7 (use one "fill" row). A new layout is not shown until set_schedule chooses it.',
     input: z
       .object({
-        frame: frame.describe("Name of the frame to put it on, from get_board. Omit when only one is of the model it is made for."),
         layout: z.record(z.string(), z.unknown()).describe("A layout object as described by get_layout's schema."),
+        name: layoutName
+          .optional()
+          .describe(
+            "Which layout to change, by its name or id. One that does not exist is added under this name. Omit to go by the name in the layout.",
+          ),
       })
       .strict(),
     readOnly: false,
     async run(input, ctx) {
-      const parsed = parseLayout(input.layout);
-      if (!parsed.layout) throw new ToolError(`The layout is not valid: ${parsed.problems.join("; ")}`);
-      const fit = place(parsed.layout).problems;
-      if (fit.length > 0) throw new ToolError(`The layout does not fit the panel: ${fit.join("; ")}`);
-      const { frame: model, orientation } = parsed.layout;
-      const [name, own] = await whichFrame(input.frame, ctx, model);
-      if (own.model !== model)
-        throw new ToolError(`The layout is for the ${PANELS[model].name}, and "${name}" is an ${PANELS[own.model].name}`);
-      const broken = await ctx.tryLayout(input.layout, name);
-      if (broken.length > 0) throw new ToolError(`The layout could not be drawn: ${broken.join("; ")}`);
-      return change(ctx, { op: "set_layout", frame: name, orientation, layout: input.layout }, () =>
-        notInUse({ name, frame: model, orientation }, ctx),
-      );
+      const layout = await checkLayout(input.layout, ctx);
+      const asked = input.name ?? layout.name;
+      if (!asked) throw new ToolError("Give the layout a name");
+      const same = (l: LibraryLayout) =>
+        l.id === asked || (called(l).toLocaleLowerCase() === asked.trim().toLocaleLowerCase() && boardKey(l.layout) === boardKey(layout));
+      const there = libraryOf((await ctx.state.get()).layouts).find(same);
+      // Under its id it can be given another name.
+      const name = there?.id === asked ? (layout.name ?? called(there)) : asked;
+      let id = there?.id;
+      const op: Op = { op: "set_layout", ...(id ? { id } : {}), layout: { ...input.layout, name } };
+      const { result } = await ctx.state.apply(op, today(ctx));
+      id = String(result.id);
+      return { ...result, added: !there, frame: await shown(ctx, () => notInUse(id!, ctx)) };
     },
   }),
   tool({
-    name: "reset_layout",
-    description: "Go back to the layout bundled with the frame's backend.",
-    input: whichBoard,
+    name: "remove_layout",
+    description:
+      "Remove a layout that no frame is set to show. A standard one cannot go away: it goes back to how it came, and that can be done while it is shown.",
+    input: z.object({ layout: layoutName.describe("Its name or id, from get_board.") }).strict(),
+    readOnly: false,
+    run: async (input, ctx) => change(ctx, { op: "remove_layout", id: (await whichLayout(input.layout, ctx)).id }),
+  }),
+  tool({
+    name: "set_schedule",
+    description:
+      "Choose which layouts a frame shows, and when. One is for all the time, and others take its place at certain times: hours, days of the week or both. This replaces what was set for that way to stand; read it in get_board first. Each time also wakes the frame when it starts and ends.",
+    input: z
+      .object({
+        frame: frame.describe("Name of the frame, from get_board. Omit when there is only one."),
+        orientation: z
+          .enum(WAYS)
+          .optional()
+          .describe(
+            'For when the frame stands this way. "-over" is turned upside down, and shows the same as the right way up until it is set. Omit for the way it stands now.',
+          ),
+        always: layoutName
+          .optional()
+          .describe(
+            "Name or id of the layout for all the time. Omit both this and times to go back to the standard one or, turned over, to the same as the right way up.",
+          ),
+        times: z
+          .array(
+            z
+              .object({
+                layout: layoutName.describe("Name or id of the layout."),
+                days: z
+                  .array(z.number().int().min(1).max(7))
+                  .min(1)
+                  .max(7)
+                  .optional()
+                  .describe("Days it starts on, 1 is Monday. Omit for every day."),
+                from: z.string().optional().describe("Local time like 05:00. Omit from and to for the whole day."),
+                to: z.string().optional().describe("Local time like 12:00. Earlier than from: the next day."),
+              })
+              .strict(),
+          )
+          .max(MAX_TIMES)
+          .optional()
+          .describe(
+            'They must not overlap. Weekday mornings: { "layout": "Morning", "days": [1, 2, 3, 4, 5], "from": "05:00", "to": "12:00" }.',
+          ),
+      })
+      .strict(),
     readOnly: false,
     async run(input, ctx) {
-      const board = await boardFor(input, ctx);
-      return change(ctx, { op: "reset_layout", frame: board.name, orientation: board.orientation }, () => notInUse(board, ctx));
+      const [name, own] = await whichFrame(input.frame, ctx);
+      const way = input.orientation ?? (await ctx.boards()).find((b) => b.name === name)?.way ?? "portrait";
+      const board = { frame: own.model, orientation: orientationOf(way) };
+      const { [way]: _, ...shows } = own.shows;
+      if (input.always !== undefined || input.times?.length) {
+        const idOf = async (asked: string) => (await whichLayout(asked, ctx, board)).id;
+        const parsed = Shows.safeParse({
+          always: input.always === undefined ? showsOf(own, way).always : await idOf(input.always),
+          times: await Promise.all((input.times ?? []).map(async (t) => ({ ...t, layout: await idOf(t.layout) }))),
+        });
+        if (!parsed.success) throw new ToolError(parsed.error.issues.map((i) => i.message).join("; "));
+        Object.assign(shows, { [way]: parsed.data });
+      }
+      return change(ctx, { op: "set_frame", frame: name, shows });
     },
   }),
   tool({
@@ -387,6 +509,6 @@ function stripMeta(schema: Record<string, unknown>): Record<string, unknown> {
 }
 
 export const INSTRUCTIONS =
-  "This is one or more e-paper frames on the wall. They show the weather, everyone's day and a few things to remember. Notes, lists, meals and countdowns are shared by all of them; each frame has a layout that decides which it shows. " +
+  "This is one or more e-paper frames on the wall. They show the weather, everyone's day and a few things to remember. Notes, lists, meals and countdowns are shared by all of them; each frame shows a layout that decides which of them are seen, and can change layout by the time, the day of the week and how it stands. " +
   "Call get_board first: it gives today's date, the people and what is already there. Keep texts short and in the language of the board; a frame is read from across a room. " +
   "A frame wakes only a few times a day, so a change is visible at the next wake, not at once. Appointments belong in a calendar, not here.";

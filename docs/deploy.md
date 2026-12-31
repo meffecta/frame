@@ -111,7 +111,7 @@ The first image appears within a minute. After that, the frame wakes at 06:00, 1
 
 ### Several frames
 
-All frames have the same addresses and the same password. The editor shows what to enter, under **Frames → Settings**. The user name is what tells them apart, so give each its own. A new one shows up in the editor by itself the first time it calls. To arrange it before that, use **Frames → Settings → Add a frame**, with the same user name.
+All frames have the same addresses and the same password. The editor shows what to enter, on each frame's page under **Frames**. The user name is what tells them apart, so give each its own. A new one shows up in the editor by itself the first time it calls. To arrange it before that, use **Frames → Add a frame**, with the same user name.
 
 Two frames of the same model with the same user name show the same picture. That is also a way to have two alike.
 
@@ -119,11 +119,11 @@ Two frames of the same model with the same user name show the same picture. That
 
 Open the editor and arrange it there. No deploy is needed.
 
-Or edit [`layout.json`](../layout.json) and [`layout-landscape.json`](../layout-landscape.json), or the `layout-7` files for the OpenPaper 7 (the format is in [layout.md](layout.md)), check with `pnpm render`, and run `pnpm deploy`. What has been saved in the editor goes before the files. An agent with the `API_TOKEN` can also replace the layout on a running frame with `set_layout`; `reset_layout` goes back to the file.
+Or edit [`layout.json`](../layout.json) and [`layout-landscape.json`](../layout-landscape.json), or the `layout-7` files for the OpenPaper 7 (the format is in [layout.md](layout.md)), check with `pnpm render`, and run `pnpm deploy`. These are the standard layouts, and what has been saved in their place in the editor goes before the files. An agent with the `API_TOKEN` can do the same as the editor: change layouts with `set_layout`, go back to the file with `remove_layout`, and choose what a frame shows when with `set_schedule`.
 
 ## Changing the frame's own settings
 
-Once a frame has the settings JSON URL, it reads `/settings.json` at every wake, just before the image. So these can be changed in the editor, under **Frames → Settings**:
+Once a frame has the settings JSON URL, it reads `/settings.json` at every wake, just before the image. So these can be changed in the editor, on the frame's page under **Frames**:
 
 - whether the picture turns when the frame is turned
 - whether it also updates when it is moved
@@ -149,7 +149,7 @@ If the old password has leaked, set the new one over Bluetooth instead: whoever 
 
 ## Keeping a copy
 
-**Content → Export and import** in the editor gives you one file with all content and all frames with their layouts. Photos and passwords are not in it. The calendars' secret addresses are, so keep the file like a password. Importing it replaces what is there, also on another deployment.
+**Content → Export and import** in the editor gives you one file with all content, all layouts and all frames with what each shows when. Photos and passwords are not in it. The calendars' secret addresses are, so keep the file like a password. Importing it replaces what is there, also on another deployment.
 
 ## Updating
 

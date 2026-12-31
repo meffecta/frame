@@ -21,6 +21,13 @@ export const Cross = () => (
   </svg>
 );
 
+/** Before the words on everything that adds something. */
+export const Plus = () => (
+  <span class="plus" aria-hidden="true">
+    +
+  </span>
+);
+
 type Plain = "id" | "value" | "maxLength" | "placeholder" | "autocomplete" | "autocapitalize" | "spellcheck" | "aria-label";
 interface TextProps extends Pick<InputHTMLAttributes, Plain> {
   /** The input is there to be marked as invalid. */
@@ -92,6 +99,37 @@ export function Choice<T extends string>({
           </label>
         ))}
       </div>
+    </fieldset>
+  );
+}
+
+/** A few to be ticked, next to each other. Says which came first when `counted`. */
+export function Chips<T extends string | number>(p: {
+  label: string;
+  options: { value: T; name: string }[];
+  value: T[];
+  counted?: boolean;
+  onChange(v: T[]): void;
+}) {
+  return (
+    <fieldset class="chips">
+      <legend>{p.label}</legend>
+      {p.options.map(({ value, name }) => {
+        const at = p.value.indexOf(value);
+        return (
+          <label key={value}>
+            <input
+              type="checkbox"
+              checked={at >= 0}
+              onChange={() => p.onChange(at >= 0 ? p.value.filter((v) => v !== value) : [...p.value, value])}
+            />
+            <span>
+              {name}
+              {p.counted && at >= 0 && p.value.length > 1 ? <b>{at + 1}</b> : null}
+            </span>
+          </label>
+        );
+      })}
     </fieldset>
   );
 }

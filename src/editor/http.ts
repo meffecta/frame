@@ -7,7 +7,7 @@ import photoSmallLandscape from "../../layouts/photo-7-landscape.json";
 import photoLandscape from "../../layouts/photo-landscape.json";
 import today_ from "../../layouts/today.json";
 import todayLandscape from "../../layouts/today-landscape.json";
-import { callTool, type ToolContext, wakeAfter } from "../agent/tools";
+import { checkLayout, type ToolContext, ToolError, wakeAfter } from "../agent/tools";
 import {
   BackgroundError,
   backgroundIds,
@@ -22,14 +22,15 @@ import {
 import type { Config } from "../config";
 import type { Settings } from "../content";
 import { sleepSecondsUntilNextWake } from "../device/schedule";
-import { BOARDS, boardKey, ORIENTATIONS, type Orientation } from "../device/spec";
+import { BOARDS, boardKey, type Way } from "../device/spec";
 import type { Telemetry } from "../device/telemetry";
-import { type Frame, FrameOptions, frameName, framesOf, labelOf, Model } from "../frames";
+import { type Frame, FrameOptions, frameIn, frameName, framesOf, labelOf, Model, wakesOf } from "../frames";
 import { type AnySource, readSettings, titleOf } from "../kit/source";
-import { DEFAULT_LAYOUTS, resolveLayout } from "../layout/default";
+import { DEFAULT_LAYOUTS, type LibraryLayout, libraryOf } from "../layout/library";
 import { type AnyWidget, type Layout, layoutJsonSchema, parseLayout } from "../layout/schema";
 import { currentBoard, keysOf } from "../pipeline";
 import { whatIsMissing } from "../render/draw";
+import { LayoutId, Plan } from "../shows";
 import { type Op, StateError } from "../state/state";
 import { getJson, type Store } from "../store";
 import { localDateKey } from "../time";
@@ -40,14 +41,13 @@ import { findPlaces, PlacesError } from "./places";
 
 /**
  * What the editor (editor/, served at /editor) talks to. Behind a login that
- * no frame has. A layout is saved with the same tool agents use, so it is
- * checked in one place.
+ * no frame has. A layout is checked the same way as one from an agent.
  */
 export interface EditorContext extends ToolContext {
   store: Store;
   fetch: typeof fetch;
-  /** The layout as a PNG, with today's data. With `photo`: transparent where the photo is to show. */
-  preview(layout: unknown, photo: boolean, frame: string): Promise<Uint8Array>;
+  /** The layout as a PNG, with today's data, as this frame would show it. With `photo`: transparent where the photo is to show. */
+  preview(layout: unknown, photo: boolean, frame: string | undefined): Promise<Uint8Array>;
 }
 
 /** A widget as the editor knows it. All of it comes from the widget's own file. */
@@ -70,14 +70,16 @@ export interface FrameView {
   label: string;
   model: Frame["model"];
   options: FrameOptions;
-  /** How it stands now. */
-  stands: Orientation;
+  /** Which layouts it shows, and when. */
+  shows: Plan;
+  /** How it stands now, and the id of the layout for now. */
+  stands: Way;
+  now: string;
   /** When it last fetched its image. Undefined: never. */
   lastCall?: string;
   batteryMv?: number;
   /** When it shows what is saved now, local time. */
   nextWake: string;
-  layouts: Record<Orientation, Layout>;
 }
 
 /** A setting of a data source, to be made into a form. */
@@ -91,6 +93,8 @@ export interface SourceForm {
 export interface EditorState {
   /** The one that called last first. */
   frames: FrameView[];
+  /** All there are, for all frames. */
+  layouts: LibraryLayout[];
   content: ContentView;
   sources: SourceForm[];
   /** Ids, the newest first. */
@@ -102,11 +106,12 @@ export interface EditorState {
 }
 
 const Name = z.string().min(1).max(40);
-const PreviewInput = z.object({ frame: Name, layout: z.unknown(), photo: z.boolean().default(false) }).strict();
-const LayoutInput = z.object({ frame: Name, layout: z.record(z.string(), z.unknown()) }).strict();
+const PreviewInput = z.object({ frame: Name.optional(), layout: z.unknown(), photo: z.boolean().default(false) }).strict();
+const LayoutInput = z.object({ id: LayoutId.optional(), layout: z.record(z.string(), z.unknown()) }).strict();
+const OldLayout = z.object({ id: LayoutId }).strict();
 const ContentChange = z.object({ content: ContentInput, before: z.record(z.string(), z.unknown()) }).strict();
 const NewFrame = z.object({ name: Name, model: Model }).strict();
-const FrameChange = z.object({ name: Name, options: FrameOptions }).strict();
+const FrameChange = z.object({ name: Name, options: FrameOptions, shows: Plan, before: z.object({ shows: z.unknown() }) }).strict();
 const PlaceSearch = z.object({ name: z.string().trim().min(2).max(80) }).strict();
 const OldFrame = z.object({ name: Name }).strict();
 
@@ -126,7 +131,7 @@ export async function handleEditor(request: Request, url: URL, ctx: EditorContex
     if (called === "GET state") return Response.json(await state(ctx));
     if (called === "POST preview") {
       const input = PreviewInput.safeParse(await body(request));
-      if (!input.success) return fail("Expected { frame, layout, photo }", 400);
+      if (!input.success) return fail("Expected { layout, photo, frame }", 400);
       const parsed = parseLayout(input.data.layout);
       if (!parsed.layout) return fail(parsed.problems.join("; "));
       const png = await ctx.preview(parsed.layout, input.data.photo, input.data.frame);
@@ -134,10 +139,13 @@ export async function handleEditor(request: Request, url: URL, ctx: EditorContex
     }
     if (called === "PUT layout") {
       const input = LayoutInput.safeParse(await body(request));
-      if (!input.success) return fail("Expected { frame, layout }", 400);
-      const r = await callTool("set_layout", input.data, ctx);
-      return r.ok ? Response.json(await state(ctx)) : fail(r.error);
+      if (!input.success) return fail("Expected { id, layout }", 400);
+      await checkLayout(input.data.layout, ctx);
+      const { result } = await ctx.state.apply({ op: "set_layout", ...input.data }, today(ctx));
+      await ctx.refresh();
+      return Response.json({ state: await state(ctx), id: result.id });
     }
+    if (called === "DELETE layout") return await apply({ op: "remove_layout", ...OldLayout.parse(await body(request)) }, ctx);
     if (called === "PUT content") return await saveContent(await body(request), ctx);
     if (called === "GET export") {
       const name = `frame-${today(ctx)}.json`;
@@ -162,6 +170,7 @@ export async function handleEditor(request: Request, url: URL, ctx: EditorContex
       if (!input.success) return fail("Write at least two letters of the name", 400);
       return Response.json(await findPlaces(input.data.name, ctx.config.locale, ctx.fetch));
     }
+    if (called === "PUT frames") return await saveFrame(await body(request), ctx);
     if (path === "frames") {
       const op = await frameOp(request.method, await body(request));
       return op ? await apply(op, ctx) : fail("Not found", 404);
@@ -186,7 +195,8 @@ export async function handleEditor(request: Request, url: URL, ctx: EditorContex
     }
     return fail("Not found", 404);
   } catch (e) {
-    if (e instanceof BackgroundError || e instanceof BackupError || e instanceof StateError) return fail(e.message);
+    if (e instanceof BackgroundError || e instanceof BackupError || e instanceof StateError || e instanceof ToolError)
+      return fail(e.message);
     if (e instanceof PlacesError) return fail(e.message, 502);
     if (e instanceof z.ZodError) return fail(said(e));
     if (e instanceof SyntaxError || e instanceof TypeError) return fail("The request could not be read", 400);
@@ -203,6 +213,8 @@ async function apply(op: Op, ctx: EditorContext): Promise<Response> {
   return Response.json(await state(ctx));
 }
 
+const CHANGED = "Someone else has changed this since you opened it. Reload the page to see it.";
+
 /** Nothing is overwritten that the one who saves has not seen: agents write here too. */
 async function saveContent(sent: unknown, ctx: EditorContext): Promise<Response> {
   const { content, before } = ContentChange.parse(sent);
@@ -210,7 +222,7 @@ async function saveContent(sent: unknown, ctx: EditorContext): Promise<Response>
   const now = contentView(stored, today(ctx));
   for (const key of Object.keys(content) as (keyof ContentInput)[]) {
     if (canonical(before[key]) !== canonical(now[key])) {
-      return fail("Someone else has changed this since you opened it. Reload the page to see it.", 409);
+      return fail(CHANGED, 409);
     }
   }
   let toStore: ReturnType<typeof contentToStore>;
@@ -222,6 +234,14 @@ async function saveContent(sent: unknown, ctx: EditorContext): Promise<Response>
   const bad = toStore.settings && badSetting(toStore.settings);
   if (bad) return fail(bad);
   return apply({ op: "set_content", content: toStore }, ctx);
+}
+
+/** What it shows can have been changed by an agent since the page was opened. */
+async function saveFrame(sent: unknown, ctx: EditorContext): Promise<Response> {
+  const { name, options, shows, before } = FrameChange.parse(sent);
+  const now = frameIn((await ctx.state.get()).frames, name)?.shows ?? {};
+  if (canonical(before.shows) !== canonical(now)) return fail(CHANGED, 409);
+  return apply({ op: "set_frame", frame: name, options, shows }, ctx);
 }
 
 /** A setting that its data source would not take. */
@@ -246,10 +266,6 @@ function frameOp(method: string, sent: unknown): Op | undefined {
     const { name, model } = NewFrame.parse(sent);
     return { op: "add_frame", frame: frameName(name), model };
   }
-  if (method === "PUT") {
-    const { name, options } = FrameChange.parse(sent);
-    return { op: "set_frame", frame: name, options };
-  }
   if (method === "DELETE") return { op: "remove_frame", frame: OldFrame.parse(sent).name };
   return undefined;
 }
@@ -259,6 +275,7 @@ async function state(ctx: EditorContext): Promise<EditorState> {
   const { config } = ctx;
   return {
     frames: await frameViews(ctx),
+    layouts: libraryOf(stored.layouts),
     content: contentView(stored, today(ctx)),
     sources: allSources().flatMap((s) =>
       s.settings ? [{ id: s.id, title: s.name.en, schema: z.toJSONSchema(z.object(s.settings), { io: "input" }) }] : [],
@@ -282,29 +299,27 @@ async function state(ctx: EditorContext): Promise<EditorState> {
 async function frameViews(ctx: EditorContext): Promise<FrameView[]> {
   const { frames } = await ctx.state.get();
   const views = Object.entries(framesOf(frames)).map(async ([name, frame]): Promise<FrameView> => {
-    const { model, layouts, ...options } = frame;
+    const { model, shows, ...options } = frame;
     const telemetry = await getJson<Telemetry>(ctx.store, keysOf(name).telemetry);
-    const { orientation } = await currentBoard({ ...ctx, frame: name });
-    const wake = sleepSecondsUntilNextWake(ctx.now, options.wakeTimes, ctx.config.timezone);
+    const { way, layout } = await currentBoard({ now: ctx.now, config: ctx.config, store: ctx.store, state: ctx.state, frame: name });
+    const wake = sleepSecondsUntilNextWake(ctx.now, wakesOf(frame, way), ctx.config.timezone);
     return {
       name,
       label: labelOf(name, frame),
       model,
       options,
-      stands: orientation,
+      shows,
+      stands: way,
+      now: layout,
       lastCall: telemetry?.receivedAt,
       batteryMv: telemetry?.batteryMv,
       nextWake: wakeAfter(ctx.now, wake, ctx.config.timezone).local,
-      layouts: Object.fromEntries(
-        ORIENTATIONS.map((o) => [o, resolveLayout(layouts, { frame: model, orientation: o }).layout]),
-      ) as FrameView["layouts"],
     };
   });
   return (await Promise.all(views)).sort((a, b) => (b.lastCall ?? "").localeCompare(a.lastCall ?? ""));
 }
 
-const backgroundsInUse = async (ctx: EditorContext) =>
-  (await frameViews(ctx)).flatMap((f) => ORIENTATIONS.map((o) => f.layouts[o].background));
+const backgroundsInUse = async (ctx: EditorContext) => libraryOf((await ctx.state.get()).layouts).map(({ layout }) => layout.background);
 
 function off(source: AnySource, config: Config): string | undefined {
   const r = readSettings(source, config);

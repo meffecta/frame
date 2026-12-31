@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Calendar, Settings } from "../content";
+import { Repeat } from "../repeat";
 import { type BoardState, LIMITS, prune, slug } from "../state/state";
 
 /**
@@ -11,6 +12,11 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const Meals = z
   .record(z.iso.date(), text(LIMITS.mealText))
   .refine((m) => Object.keys(m).length <= LIMITS.mealDays, `are at most ${LIMITS.mealDays}`);
+
+/** Who take turns with something that comes back, in this order. */
+export const Turns = z.array(z.string().min(1).max(30)).min(2).max(12);
+export const turnsFit = (n: { person?: string; repeat?: unknown; turns?: unknown }) => !n.turns || (n.repeat !== undefined && !n.person);
+export const TURNS_FIT = "turns is for something that repeats, and takes the place of person";
 
 /** Each part is sent whole, and only if it has been changed. */
 export const ContentInput = z
@@ -26,9 +32,12 @@ export const ContentInput = z
             id: z.string().max(16).optional(),
             text: text(LIMITS.noteText),
             person: z.string().max(30).optional(),
+            repeat: Repeat.optional(),
+            turns: Turns.optional(),
             until: z.iso.date().optional(),
           })
-          .strict(),
+          .strict()
+          .refine(turnsFit, TURNS_FIT),
       )
       .max(LIMITS.notes),
     lists: z.record(

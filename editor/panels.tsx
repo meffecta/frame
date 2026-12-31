@@ -1,12 +1,15 @@
+import { useState } from "preact/hooks";
 import { sizeOf } from "../src/device/spec";
 import { place } from "../src/layout/engine";
 import type { Layout } from "../src/layout/schema";
 import { FONTS } from "../src/render/fonts";
-import { photoUrl } from "./api";
-import { Choice, Option, Range, Switch } from "./fields";
+import { type EditorState, photoUrl } from "./api";
+import { Choice, Field, Option, Plus, Range, Switch, TextInput } from "./fields";
 import type { Photo } from "./images";
 import { allows, heights, inkOf, type Spot, type Target } from "./model";
 import { PLAIN } from "./photo";
+import { hashOf } from "./place";
+import { layoutName, type Use } from "./shows";
 import type { Choices, Shelf, ShelfItem, Source, WidgetSchema } from "./widgets";
 
 /** The widgets to add: click one, or pull it onto the frame. */
@@ -171,14 +174,19 @@ export function PagePanel({
   onPreset,
   onCopyFrom,
   onCopy,
+  view,
+  uses,
+  onName,
+  onDuplicate,
+  onRemove,
 }: {
   layout: Layout;
   photo?: Photo;
   /** The ids of those that are kept. */
   photos: string[];
   presets: Layout[];
-  /** What other frames of the same kind show, this way up. */
-  others: { label: string; layout: Layout }[];
+  /** The other layouts that would fit here. */
+  others: EditorState["layouts"];
   shelf: Shelf;
   adjusting: boolean;
   onAdjust(on: boolean): void;
@@ -192,11 +200,37 @@ export function PagePanel({
   onPreset(l: Layout): void;
   onCopyFrom(l: Layout): void;
   onCopy(): void;
+  /** The layout as it is saved, and where it is shown. */
+  view: EditorState["layouts"][number];
+  uses: Use[];
+  onName(name: string): void;
+  onDuplicate(): void;
+  onRemove(): void;
 }) {
+  const [asking, setAsking] = useState(false);
   const tone = (change: Partial<Photo["edit"]>) => photo && onPhoto({ ...photo, id: undefined, edit: { ...photo.edit, ...change } });
   const percent = (n: number) => `${Math.round(n * 100)}%`;
   return (
-    <section class="panel" aria-label="The whole frame">
+    <section class="panel" aria-label="The whole layout">
+      <Field label="Name">
+        {(id) => (
+          <TextInput id={id} autocomplete="off" maxLength={40} value={layout.name ?? ""} placeholder={layoutName(view)} onText={onName} />
+        )}
+      </Field>
+      <h3>Shown by</h3>
+      {uses.length > 0 ? (
+        <ul class="uses">
+          {uses.map(({ frame, when }) => (
+            <li key={frame.name}>
+              <a href={hashOf({ part: "frames", frame: frame.name })}>{frame.label}</a>
+              <small>{when}</small>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="hint">No frame yet. Choose it for one under Frames.</p>
+      )}
+
       <h2>Background photo</h2>
       <label class={photo ? "file small" : "file"}>
         <input
@@ -208,7 +242,10 @@ export function PagePanel({
             e.currentTarget.value = "";
           }}
         />
-        {photo ? "Add another photo" : "Add a photo, or drop one on the frame"}
+        <span>
+          <Plus />
+          {photo ? "Add another photo" : "Add a photo, or drop one on the frame"}
+        </span>
       </label>
       {photos.length > 0 ? (
         <ul class="photos">
@@ -306,20 +343,40 @@ export function PagePanel({
       </div>
       {others.length > 0 ? (
         <>
-          <h3>Copy from another frame</h3>
+          <h3>Copy another layout</h3>
           <div class="presets">
-            {others.map(({ label, layout: l }) => (
-              <button type="button" key={label} onClick={() => onCopyFrom(l)}>
-                <Plan layout={l} shelf={shelf} />
-                {label}
+            {others.map((l) => (
+              <button type="button" key={l.id} onClick={() => onCopyFrom(l.layout)}>
+                <Plan layout={l.layout} shelf={shelf} />
+                {layoutName(l)}
               </button>
             ))}
           </div>
         </>
       ) : null}
+      <h2>This layout</h2>
+      <button type="button" class="wide" onClick={onDuplicate}>
+        <Plus />
+        Make another like it
+      </button>
       <button type="button" class="wide" onClick={onCopy}>
         Copy as a file
       </button>
+      {view.original ? null : asking ? (
+        <div class="buttons">
+          <button type="button" class="sure" onClick={onRemove}>
+            {view.standard ? "Undo all changes for good" : "Remove for good"}
+          </button>
+          <button type="button" onClick={() => setAsking(false)}>
+            Keep it
+          </button>
+        </div>
+      ) : (
+        <button type="button" class="remove" disabled={!view.standard && uses.length > 0} onClick={() => setAsking(true)}>
+          {view.standard ? "Back to how it came" : "Remove this layout"}
+        </button>
+      )}
+      {!view.standard && uses.length > 0 ? <p class="help">It can be removed when no frame shows it.</p> : null}
     </section>
   );
 }
@@ -377,7 +434,7 @@ function Backing({
 }
 
 /** A layout in miniature. */
-function Plan({ layout, shelf }: { layout: Layout; shelf: Shelf }) {
+export function Plan({ layout, shelf }: { layout: Layout; shelf: Shelf }) {
   const { width, height } = sizeOf(layout);
   return (
     <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true">

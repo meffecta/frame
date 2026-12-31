@@ -6,7 +6,7 @@ What a frame shows, and where, is decided by a layout: one JSON file. What is in
 - **In the repo**: [`layout.json`](../layout.json) for the frame standing upright and [`layout-landscape.json`](../layout-landscape.json) for the frame on its side. For the OpenPaper 7: [`layout-7.json`](../layout-7.json) and [`layout-7-landscape.json`](../layout-7-landscape.json). Look at the result with `pnpm render`, and deploy.
 - **By an agent**, through the API (see [agents.md](agents.md)).
 
-A layout saved in the editor or by an agent goes before the file in the repo, until it is reset with `reset_layout`.
+The files in the repo are the standard layouts, one for each model and each of upright and on its side. They are always there. One that has been changed in the editor or by an agent goes before its file, until you choose **Back to how it came** or an agent calls `remove_layout`.
 
 ```json
 {
@@ -76,9 +76,20 @@ Each widget has a `type`, an optional `span`, and its own options (below). `span
 
 The heights must add up: margins + gaps + fixed rows may not exceed the height of the board. If they do, or if something else is wrong, the problem is written at the bottom of the image and on `/status`, and `pnpm render --layout` prints it.
 
-### Which frame, and upright or on its side
+### Which frame shows it, and when
 
-The frame says which one it is and how it stands each time it fetches its image, and is given the layout for that. Each frame has two layouts of its own, and changing one leaves the others as they were. The files in the repo are what a frame starts with. When the frame has been turned, the new image is there the next time it wakes, or right away if you press its button twice. With turning switched off in the frame's settings it always gets the upright one.
+A layout has a name and belongs to no frame. It is made for one model, standing upright or on its side (`frame` and `orientation` in the file), and any frame like that can show it. When it is changed, it changes on all of them.
+
+What a frame shows is set on the frame, under **Frames** in the editor or by an agent with `set_schedule`:
+
+- **One layout for all the time.** Until another is chosen, that is the standard one: the file in the repo, or what has been saved in its place.
+- **Others at certain times**, up to eight: weekdays 05:00–12:00, weekends 05:00–23:00, all day on Sundays. They take the place of the first one. They must not overlap. One that ends at an earlier hour than it starts goes on into the next day, and its days are the ones it starts on.
+
+The frame also wakes when such a time starts and when it ends, which costs a little battery.
+
+There are four ways to stand: upright, upside down, on its side and on its other side. Each can have its own choice of layouts. Upside down and on its other side show the same as the right way up until they do. After that, turning the frame over shows something else.
+
+When the frame has been turned, the new image is there the next time it wakes. With **Wake when it is moved** switched on in the frame's settings, that is when you turn it. Otherwise it is at its next time, or when you press its button. With turning switched off it always gets what is set for upright.
 
 ![layout-landscape.json](layout-landscape.png)
 
@@ -204,7 +215,7 @@ Data: calendar (add a calendar), almanac (only when the language is Swedish), we
 
 ### `notes`
 
-Notes for everyone, set by agents through the API (notes for one person appear in that person's row instead).
+Notes for everyone, and recurring ones on their day and the day before (notes for one person appear in that person's row instead).
 
 Data: under Content in the editor. Agents can change it too.
 

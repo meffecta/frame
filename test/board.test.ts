@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
+import { parseLayout } from "../src/layout/schema";
 import { assign, EVERYONE, lanesFor } from "../src/people";
-import { allocateRows, buildBoard } from "../src/render/board";
+import { allocateRows, boardOf, buildBoard, notesForAll } from "../src/render/board";
+import { buildContext } from "../src/render/context";
 import { type CalendarData, type CalendarEvent, calendar } from "../src/sources/calendar";
 import { collect } from "../src/sources/collect";
+import { emptyState, type Note } from "../src/state/state";
 import { MemoryStore } from "../src/store";
 
 const config = fixtureConfig();
@@ -49,6 +52,52 @@ describe("assign", () => {
   it("falls back to one row per calendar when nobody has a row of their own", () => {
     const noPeople = fixtureConfig({ people: [{ name: "Farmor", birthday: "1951-03-30" }] });
     expect(lanesFor(noPeople, "Alla").map((l) => l.name)).toEqual(["Familj", "Sam", "Alla"]);
+  });
+});
+
+describe("notes that come back", () => {
+  const weekly = { from: "2026-12-02", every: 1, unit: "week" } as const; // a Wednesday, as today is
+  const thursdays = { ...weekly, from: "2026-12-10" };
+  const notes: Note[] = [
+    { id: "n1", text: "Always" },
+    { id: "n2", text: "Gym bag", person: "Alva", repeat: { ...weekly, days: [3, 4] } },
+    { id: "n3", text: "Dishes", repeat: { from: "2026-12-08", every: 1, unit: "day" }, turns: ["Alva", "Noah", "Sam"] },
+    { id: "n4", text: "Bins", repeat: thursdays },
+    { id: "n5", text: "Over", repeat: thursdays, until: "2026-12-09" },
+    { id: "n6", text: "Friday", repeat: { ...weekly, days: [5] } },
+  ];
+  const context = (widgets: string[]) => {
+    const rows = widgets.map((type, i) => ({ height: i === 0 ? "fill" : 200, widgets: [{ type }] }));
+    return buildContext({ now: FIXTURE_NOW, config, layout: parseLayout({ rows }).layout!, state: { ...emptyState(), notes } });
+  };
+  const rowsOf = (widgets: string[]) =>
+    Object.fromEntries(
+      boardOf(context(widgets)).lanes.map((l) => [l.lane.name, [l.today, l.tomorrow].map((d) => d.map((i) => i.title).join(", "))]),
+    );
+
+  it("are in a person's row on the day and the day before, and go round among those who take turns", () => {
+    expect(rowsOf(["people", "notes"])).toEqual({
+      Alva: ["Gym bag", "Gym bag"],
+      Noah: ["Dishes", ""],
+      Sam: ["", "Dishes"],
+      Maja: ["", ""],
+    });
+    expect(notesForAll(context(["people", "notes"]))).toEqual(["I morgon: Bins", "Always"]);
+  });
+
+  it("are in the shared row where there is no place for notes", () => {
+    expect(rowsOf(["people"]).Alla).toEqual(["Always", "Bins"]);
+  });
+
+  it("are all among the notes where nobody has a row", () => {
+    expect(notesForAll(context(["notes"]))).toEqual([
+      "Alva: Gym bag",
+      "Noah: Dishes",
+      "I morgon: Alva: Gym bag",
+      "I morgon: Sam: Dishes",
+      "I morgon: Bins",
+      "Always",
+    ]);
   });
 });
 

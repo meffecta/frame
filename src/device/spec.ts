@@ -6,6 +6,14 @@
 
 export const ORIENTATIONS = ["portrait", "landscape"] as const;
 export type Orientation = (typeof ORIENTATIONS)[number];
+/**
+ * The ways a frame can stand. Turned over it has a board of the same size, but
+ * it can be another one: turn the frame upside down to see something else.
+ */
+export const WAYS = ["portrait", "portrait-over", "landscape", "landscape-over"] as const;
+export type Way = (typeof WAYS)[number];
+export const orientationOf = (way: Way): Orientation => (way.startsWith("portrait") ? "portrait" : "landscape");
+
 export interface Size {
   width: number;
   height: number;

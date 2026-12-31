@@ -88,29 +88,81 @@ describe("applyOp", () => {
     expect(run([{ op: "remove_countdown", id: "Julafton" }], s).countdowns.length).toBe(1);
   });
 
-  it("stores and resets a layout for each way the frame can stand", () => {
-    const s = run([
-      { op: "set_layout", frame: "frame", orientation: "portrait", layout: { rows: [] } },
-      { op: "add_frame", frame: "hall", model: "L" },
-      { op: "set_layout", frame: "hall", orientation: "landscape", layout: { rows: [1] } },
-    ]);
-    const layouts = (x: typeof s) => Object.fromEntries(Object.entries(x.frames).map(([name, f]) => [name, f.layouts]));
-    expect(layouts(s)).toEqual({ frame: { portrait: { rows: [] } }, hall: { landscape: { rows: [1] } } });
-    expect(layouts(run([{ op: "reset_layout", frame: "frame", orientation: "portrait" }], s))).toEqual({
-      frame: {},
-      hall: { landscape: { rows: [1] } },
-    });
-    expect(() => run([{ op: "set_layout", frame: "constructor", orientation: "portrait", layout: {} }], s)).toThrow(/No frame called/);
+  const board = (name: string, more: object = {}) => ({ name, rows: [], ...more });
+  const plan = (always: string, ...times: string[]) => ({
+    portrait: { always, times: times.map((layout, i) => ({ layout, from: `0${i}:00`, to: `0${i + 1}:00` })) },
   });
 
-  it("adds, changes and removes frames, and keeps their layouts when their settings change", () => {
-    const layout = { rows: [] };
+  it("keeps layouts by an id that stays when they are renamed", () => {
+    const s = run([
+      { op: "set_layout", layout: board("Lugn morgon") },
+      { op: "set_layout", layout: board("Lugn morgon", { orientation: "landscape" }) },
+      { op: "set_layout", id: "lugn-morgon", layout: board("Morning") },
+      // An id of a standard layout is taken, also before anything has been saved there.
+      { op: "set_layout", layout: board("Portrait") },
+      { op: "set_layout", id: "portrait", layout: board("Ours") },
+    ]);
+    expect(Object.fromEntries(Object.entries(s.layouts).map(([id, l]) => [id, (l as { name: string }).name]))).toEqual({
+      "lugn-morgon": "Morning",
+      "lugn-morgon-2": "Lugn morgon",
+      "portrait-2": "Portrait",
+      portrait: "Ours",
+    });
+    for (const [op, error] of [
+      [{ op: "set_layout", layout: board("morning") }, /called "morning" already/],
+      [{ op: "set_layout", layout: board("  ") }, /needs a name/],
+      [{ op: "set_layout", id: "attic", layout: board("X") }, /No layout/],
+      [{ op: "set_layout", id: "constructor", layout: board("X") }, /No layout/],
+      [{ op: "set_layout", id: "portrait", layout: board("X", { frame: "7" }) }, /another kind of frame/],
+    ] as [Op, RegExp][])
+      expect(() => run([op], s)).toThrow(error);
+    const many = Array.from({ length: LIMITS.layouts }, (_, i): Op => ({ op: "set_layout", layout: board(`L${i}`) }));
+    expect(() => run([...many, { op: "set_layout", layout: board("One more") }])).toThrow(/at most/);
+  });
+
+  it("lets several frames show one layout, and does not remove it from under them", () => {
+    const s = run([
+      { op: "set_layout", layout: board("Morning") },
+      { op: "add_frame", frame: "kitchen", model: "L" },
+      { op: "add_frame", frame: "hall", model: "L" },
+      { op: "add_frame", frame: "office", model: "7" },
+      { op: "set_frame", frame: "kitchen", shows: plan("portrait", "morning") },
+      { op: "set_frame", frame: "hall", shows: plan("morning") },
+    ]);
+    expect(s.frames.hall).toMatchObject({ wakeTimes: ["06:00", "12:00", "17:00"], shows: plan("morning") });
+    expect(() => run([{ op: "remove_layout", id: "morning" }], s)).toThrow(/shown by kitchen, hall/);
+    const free = run(
+      ["kitchen", "hall"].map((frame): Op => ({ op: "set_frame", frame, shows: {} })),
+      s,
+    );
+    expect(run([{ op: "remove_layout", id: "morning" }], free).layouts).toEqual({});
+    for (const [frame, shows, error] of [
+      ["hall", plan("attic"), /no layout "attic"/],
+      ["hall", plan("portrait", "attic"), /no layout "attic"/],
+      ["hall", plan("landscape"), /another way to stand/],
+      ["office", plan("morning"), /another kind of frame/],
+      ["constructor", {}, /No frame called/],
+    ] as const)
+      expect(() => run([{ op: "set_frame", frame, shows }], s)).toThrow(error);
+  });
+
+  it("puts a standard layout back to how it came, also while it is shown", () => {
+    const s = run([
+      { op: "add_frame", frame: "hall", model: "L" },
+      { op: "set_layout", id: "portrait", layout: board("Ours") },
+    ]);
+    expect(run([{ op: "remove_layout", id: "portrait" }], s).layouts).toEqual({});
+    expect(() => run([{ op: "remove_layout", id: "landscape" }], s)).toThrow(/to remove/);
+  });
+
+  it("adds, changes and removes frames, and keeps what they show when their settings change", () => {
     let s = run([
       { op: "add_frame", frame: "kitchen", model: "L" },
-      { op: "set_layout", frame: "kitchen", orientation: "portrait", layout },
+      { op: "set_layout", layout: board("Morning") },
+      { op: "set_frame", frame: "kitchen", shows: plan("morning") },
       { op: "set_frame", frame: "kitchen", options: FrameOptions.parse({ label: "Köket", wakeTimes: ["07:00"] }) },
     ]);
-    expect(s.frames.kitchen).toMatchObject({ model: "L", label: "Köket", wakeTimes: ["07:00"], layouts: { portrait: layout } });
+    expect(s.frames.kitchen).toMatchObject({ model: "L", label: "Köket", wakeTimes: ["07:00"], shows: plan("morning") });
     expect(() => run([{ op: "add_frame", frame: "kitchen", model: "7" }], s)).toThrow(/already/);
     s = run([{ op: "remove_frame", frame: "kitchen" }], s);
     expect(s.frames).toEqual({});

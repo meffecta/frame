@@ -9,7 +9,7 @@ import { emptyState, MemoryStateStore } from "../src/state/state";
 import { checkBearer } from "../src/worker/auth";
 
 const config = fixtureConfig();
-const KITCHEN = { name: "kitchen", frame: "L", orientation: "portrait" } as const;
+const KITCHEN = { name: "kitchen", frame: "L", orientation: "portrait", way: "portrait", layout: "portrait" } as const;
 
 function world() {
   const state = new MemoryStateStore({ ...emptyState(), frames: { kitchen: newFrame("L") } });
@@ -41,7 +41,7 @@ describe("tools", () => {
         today: "2026-12-09",
         people: ["Alva", "Noah", "Sam", "Maja"],
         notes: [],
-        frames: [{ frame: "kitchen", model: "OpenPaper L", orientation: "portrait", layout: "Family", custom: false }],
+        frames: [{ frame: "kitchen", model: "OpenPaper L", orientation: "portrait", shows: "Family" }],
         nextWake: "2026-12-09T11:00:00.000Z",
       },
     });
@@ -99,36 +99,123 @@ describe("tools", () => {
     };
     expect(await callTool("set_layout", { layout: tall }, ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/too tall/) });
     expect(calls.tried).toEqual([]);
-    expect((await state.get()).frames.kitchen.layouts).toEqual({});
+    expect((await state.get()).layouts).toEqual({});
 
     const good = { name: "Mine", rows: [{ height: "fill", widgets: [{ type: "people" }] }] };
     expect(await callTool("set_layout", { layout: good }, ctx)).toMatchObject({ ok: true });
     expect(calls.tried).toEqual([good]);
-    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ ok: true, result: { custom: true, layout: { name: "Mine" } } });
-    await callTool("reset_layout", {}, ctx);
-    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ ok: true, result: { custom: false } });
+    expect(await callTool("get_layout", { layout: "mine" }, ctx)).toMatchObject({ result: { custom: true, layout: { name: "Mine" } } });
+    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ ok: true, result: { id: "portrait", standard: true, custom: false } });
+    expect(await callTool("set_layout", { layout: { rows: good.rows } }, ctx)).toMatchObject({
+      ok: false,
+      error: "Give the layout a name",
+    });
   });
 
-  it("keeps a layout for each way the frame can stand", async () => {
+  const named = (name: string, more: object = {}) => ({ name, rows: [{ height: "fill", widgets: [{ type: "people" }] }], ...more });
+
+  it("adds a layout under a new name, and changes the one that has it", async () => {
     const { ctx, state } = world();
-    const rows = [{ height: "fill", widgets: [{ type: "people" }] }];
-    // It is saved, but the frame stands the other way.
-    expect(await callTool("set_layout", { layout: { name: "Wide", orientation: "landscape", rows } }, ctx)).toMatchObject({
-      ok: true,
-      result: { frame: { warning: expect.stringMatching(/for "kitchen" in landscape\. In use now: "kitchen" in portrait/) } },
+    expect(await callTool("set_layout", { layout: named("Morning") }, ctx)).toMatchObject({
+      result: { id: "morning", added: true, frame: { warning: expect.stringMatching(/no frame shows this layout\. Use set_schedule/) } },
     });
-    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ result: { custom: false, panel: { width: 1200, height: 1600 } } });
-    const wide = { result: { custom: true, layout: { name: "Wide" }, panel: { width: 1600, height: 1200 } } };
-    expect(await callTool("get_layout", { orientation: "landscape" }, ctx)).toMatchObject(wide);
-    ctx.boards = async () => [{ ...KITCHEN, orientation: "landscape" }];
-    expect(await callTool("get_layout", {}, ctx)).toMatchObject(wide);
-    await callTool("reset_layout", {}, ctx);
-    expect((await state.get()).frames.kitchen.layouts).toEqual({});
+    expect(await callTool("set_layout", { layout: named("Something else"), name: "MORNING" }, ctx)).toMatchObject({
+      result: { id: "morning", added: false },
+    });
+    // By its id, it can be given another name.
+    await callTool("set_layout", { layout: named("Early"), name: "morning" }, ctx);
+    expect((await state.get()).layouts).toMatchObject({ morning: { name: "Early" } });
+    // The one that is shown now is changed the same way.
+    expect(await callTool("set_layout", { layout: named("Ours"), name: "portrait" }, ctx)).toMatchObject({
+      result: { id: "portrait", added: false, frame: { nextWake: expect.any(String) } },
+    });
+    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ result: { custom: true, layout: { name: "Ours" } } });
+    await callTool("remove_layout", { layout: "Ours" }, ctx);
+    expect(await callTool("get_layout", {}, ctx)).toMatchObject({ result: { custom: false } });
+  });
+
+  it("asks which layout is meant when several have the name", async () => {
+    const { ctx } = world();
+    expect(await callTool("get_layout", { layout: "family" }, ctx)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/Several.*portrait \(Family, for OpenPaper L, portrait\); landscape/),
+    });
+    expect(await callTool("get_layout", { layout: "landscape" }, ctx)).toMatchObject({ result: { panel: { width: 1600, height: 1200 } } });
+    expect(await callTool("get_layout", { layout: "Attic" }, ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/No layout/) });
+  });
+
+  it("chooses what a frame shows by the day, the hour and how it stands", async () => {
+    const { ctx, state } = world();
+    for (const l of [named("Morning"), named("Weekend"), named("Wide", { orientation: "landscape" })])
+      await callTool("set_layout", { layout: l }, ctx);
+    const times = [
+      { layout: "Morning", days: [1, 2, 3, 4, 5], from: "05:00", to: "12:00" },
+      { layout: "weekend", days: [6, 7], from: "05:00", to: "23:00" },
+    ];
+    expect(await callTool("set_schedule", { times }, ctx)).toMatchObject({ ok: true });
+    // By name, of those made for how it stands.
+    expect(await callTool("set_schedule", { orientation: "landscape-over", always: "Family" }, ctx)).toMatchObject({ ok: true });
+    expect((await state.get()).frames.kitchen.shows).toEqual({
+      portrait: {
+        always: "portrait",
+        times: [times[0], { ...times[1], layout: "weekend" }].map((t, i) => (i ? t : { ...t, layout: "morning" })),
+      },
+      "landscape-over": { always: "landscape", times: [] },
+    });
+    expect(await callTool("get_board", {}, ctx)).toMatchObject({
+      result: {
+        layouts: expect.arrayContaining([{ id: "morning", name: "Morning", madeFor: "OpenPaper L, portrait" }]),
+        frames: [
+          {
+            shows: "Family",
+            schedule: {
+              portrait: {
+                always: "Family",
+                times: [
+                  { when: "weekdays 05:00–12:00", layout: "Morning" },
+                  { when: "weekends 05:00–23:00", layout: "Weekend" },
+                ],
+              },
+              "portrait-over": "the same as portrait",
+              "landscape-over": { always: "Family", times: [] },
+            },
+          },
+        ],
+      },
+    });
+    expect(await callTool("remove_layout", { layout: "Morning" }, ctx)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/kitchen/),
+    });
+    for (const [input, error] of [
+      [{ times: [times[0], { layout: "Weekend", from: "11:00", to: "13:00" }] }, /overlap/],
+      [{ times: [{ layout: "Morning", from: "5", to: "12:00" }] }, /like 17:00/],
+      [{ always: "Wide" }, /another way to stand/],
+      [{ always: "Attic" }, /No layout/],
+      [{ frame: "attic", always: "Morning" }, /No frame/],
+    ] as const)
+      expect(await callTool("set_schedule", input, ctx)).toMatchObject({ ok: false, error: expect.stringMatching(error) });
+    // Nothing: back to the standard one.
+    await callTool("set_schedule", {}, ctx);
+    expect(Object.keys((await state.get()).frames.kitchen.shows)).toEqual(["landscape-over"]);
+  });
+
+  it("add_note takes what comes back, and who take turns", async () => {
+    const { ctx, state } = world();
+    const repeat = { from: "2026-12-10", every: 2, unit: "week" };
+    expect(await callTool("add_note", { text: "Sopor", repeat, turns: ["alva", "Noah"] }, ctx)).toMatchObject({ ok: true });
+    expect((await state.get()).notes).toEqual([{ id: "n1", text: "Sopor", repeat, turns: ["Alva", "Noah"] }]);
+    for (const wrong of [
+      { turns: ["Alva", "Noah"] },
+      { repeat, turns: ["Alva", "Noah"], person: "Sam" },
+      { repeat, turns: ["Alva", "Nobody"] },
+    ])
+      expect(await callTool("add_note", { text: "Sopor", ...wrong }, ctx)).toMatchObject({ ok: false });
   });
 
   it("says that a countdown is not drawn where the board is set to another occasion", async () => {
     const { ctx } = world();
-    const rows = (own: object) => ({ rows: [{ height: "fill", widgets: [{ type: "countdown", ...own }] }] });
+    const rows = (own: object) => ({ name: "Family", rows: [{ height: "fill", widgets: [{ type: "countdown", ...own }] }] });
     const add = () => callTool("set_countdown", { title: "Sportlov", date: "2027-03-01" }, ctx);
     expect(await callTool("set_layout", { layout: rows({ occasion: "julafton" }) }, ctx)).toMatchObject({ ok: true });
     expect(await add()).toMatchObject({ result: { frame: { warning: expect.stringMatching(/not drawn/) } } });
@@ -143,35 +230,40 @@ describe("tools", () => {
       const w = world();
       const frames = { kitchen: newFrame("L"), bedroom: { ...newFrame("L"), label: "Sovrummet" }, hall: newFrame("7") };
       const state = new MemoryStateStore({ ...emptyState(), frames });
-      const boards = async () => [{ name: "hall", frame: "7", orientation: "landscape" } as const, KITCHEN];
+      const boards = async () => [
+        { name: "hall", frame: "7", orientation: "landscape", way: "landscape", layout: "7-landscape" } as const,
+        KITCHEN,
+      ];
       return { ...w, state, ctx: { ...w.ctx, state, boards } };
     };
-    const list = { rows: [{ height: "fill", widgets: [{ type: "list" }] }] };
+    const list = { name: "Family", rows: [{ height: "fill", widgets: [{ type: "list" }] }] };
 
     it("asks which one is meant, and knows them by both their names", async () => {
       const { ctx, state } = several();
       const which = { ok: false, error: "Say which frame. Frames: kitchen, bedroom (Sovrummet), hall" };
       expect(await callTool("get_layout", {}, ctx)).toMatchObject(which);
-      expect(await callTool("reset_layout", {}, ctx)).toMatchObject(which);
-      expect(await callTool("set_layout", { layout: list }, ctx)).toMatchObject(which);
+      expect(await callTool("set_schedule", { always: "Family" }, ctx)).toMatchObject(which);
       expect(await callTool("get_layout", { frame: "attic" }, ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/No frame/) });
       expect(await callTool("get_layout", { frame: "hall" }, ctx)).toMatchObject({
-        result: { frame: "hall", panel: { width: 1000, height: 600 } },
+        result: { id: "7-landscape", panel: { width: 1000, height: 600 } },
       });
-      expect(await callTool("set_layout", { frame: "sovrummet", layout: list }, ctx)).toMatchObject({ ok: true });
+      // It has not called, so there is nothing it shows now.
+      expect(await callTool("get_layout", { frame: "bedroom" }, ctx)).toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/not called/),
+      });
+      expect(await callTool("set_schedule", { frame: "sovrummet", always: "Family" }, ctx)).toMatchObject({ ok: true });
       const { frames } = await state.get();
-      expect(Object.values(frames).map((f) => Object.keys(f.layouts))).toEqual([[], ["portrait"], []]);
+      expect(Object.values(frames).map((f) => f.shows)).toEqual([{}, { portrait: { always: "portrait", times: [] } }, {}]);
     });
 
-    it("puts a layout on a frame of the model it is made for, and says so when it does not fit", async () => {
+    it("does not put a layout on a frame it is not made for", async () => {
       const { ctx } = several();
-      const small = { ...list, frame: "7", orientation: "landscape" };
-      // There is only one of them, so it needs no name.
-      expect(await callTool("set_layout", { layout: small }, ctx)).toMatchObject({ ok: true });
-      expect(await callTool("get_layout", { frame: "hall" }, ctx)).toMatchObject({ result: { custom: true } });
-      expect(await callTool("set_layout", { frame: "kitchen", layout: small }, ctx)).toMatchObject({
+      await callTool("set_layout", { layout: named("Small", { frame: "7", orientation: "landscape" }) }, ctx);
+      expect(await callTool("set_schedule", { frame: "hall", always: "Small" }, ctx)).toMatchObject({ ok: true });
+      expect(await callTool("set_schedule", { frame: "kitchen", always: "Small" }, ctx)).toMatchObject({
         ok: false,
-        error: 'The layout is for the OpenPaper 7, and "kitchen" is an OpenPaper L',
+        error: expect.stringMatching(/made for another kind of frame/),
       });
     });
 
@@ -195,7 +287,7 @@ describe("tools", () => {
     ctx.tryLayout = async () => ["boom"];
     const r = await callTool("set_layout", { layout: { rows: [{ height: "fill", widgets: [{ type: "people" }] }] } }, ctx);
     expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/boom/) });
-    expect((await state.get()).frames.kitchen.layouts).toEqual({});
+    expect((await state.get()).layouts).toEqual({});
   });
 });
 

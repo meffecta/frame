@@ -6,7 +6,7 @@ Calendar events already reach the frame: anything an assistant adds to a calenda
 - keep a **list**, such as the shopping list
 - set the **dinner plan** (or the school lunch) per day
 - start a **countdown** to a date
-- read and replace the **layout** itself
+- read, change and add **layouts**, and choose which one a frame shows **when**
 - ask for a **redraw**
 
 The same tools are available as plain HTTP and as an MCP server. Use whichever your agent speaks.
@@ -93,7 +93,7 @@ npx @modelcontextprotocol/inspector --cli https://frame.<you>.workers.dev/mcp \
 | tool | input | |
 |---|---|---|
 | `get_board` | | Today's date, the people, the frames in use, and everything agents have put on the board. Call it first. |
-| `add_note` | `text`, `person?`, `until?` | A reminder. With `person` it is shown in bold in that person's row; without, it goes under "Kom ihåg". `until` (YYYY-MM-DD) is the last day it shows. |
+| `add_note` | `text`, `person?`, `until?`, `repeat?`, `turns?` | A reminder. With `person` it is shown in bold in that person's row; without, it goes under "Kom ihåg". `until` (YYYY-MM-DD) is the last day it shows. `repeat` is for what comes back: `{"from": "2026-12-10", "every": 2, "unit": "week"}` is every other Thursday, and `"days": [1, 3]` with `week` is Mondays and Wednesdays. It is shown on the day, and the day before under tomorrow. `turns` is a list of people who take turns, instead of `person`. |
 | `remove_note` | `id` | |
 | `clear_notes` | `person?` | All notes, or one person's. |
 | `set_list` | `list?`, `title?`, `items` | Replace a list. `list` defaults to `shopping`. |
@@ -102,26 +102,27 @@ npx @modelcontextprotocol/inspector --cli https://frame.<you>.workers.dev/mcp \
 | `set_meals` | `meals: [{date, text}]` | Other dates are kept. An empty `text` clears a date. |
 | `set_countdown` | `title`, `date` | The same title again moves the date. |
 | `remove_countdown` | `id` | |
-| `get_layout` | `frame?`, `orientation?` | The layout in use now, or the one for the frame and orientation you name, and the JSON Schema for writing one. |
-| `set_layout` | `frame?`, `layout` | `frame` is the name of the frame to put it on. In the layout, `frame` is the model it is made for, and `orientation` how it stands. The other layouts are left alone. Validated and test-rendered first. If anything is wrong, nothing changes and the answer says why. |
-| `reset_layout` | `frame?`, `orientation?` | Back to the bundled layout. |
+| `get_layout` | `layout?`, `frame?` | A layout, by its name or id from `get_board`, and the JSON Schema for writing one. Without `layout`: the one the frame shows now. |
+| `set_layout` | `layout`, `name?` | Change a layout, or add one if there is none by that name. Every frame that shows it changes. In the layout, `frame` is the model it is made for, and `orientation` whether it is upright (`portrait`) or on its side (`landscape`). Validated and test-rendered first. If anything is wrong, nothing changes and the answer says why. |
+| `remove_layout` | `layout` | Remove a layout that no frame is set to show. A standard one goes back to how it came instead. |
+| `set_schedule` | `frame?`, `orientation?`, `always?`, `times?` | Which layouts a frame shows, and when. `always` is the one for all the time. `times` are those that take its place: `{"layout": "Morning", "days": [1, 2, 3, 4, 5], "from": "05:00", "to": "12:00"}` is weekday mornings. Without `days` it is every day, and without `from` and `to` the whole day. They must not overlap. `orientation` is `portrait`, `portrait-over` (upside down), `landscape` or `landscape-over`; without it, the way the frame stands now. It replaces what was set for that way. |
 | `refresh` | | Fetch weather and calendars again and redraw now. |
 
 Things worth telling your agent (the MCP server and `GET /api` say the same in their instructions):
 
 - **The frame is slow on purpose.** It sleeps, and wakes at its own times. Every answer includes `frame.nextWake`, the moment the change becomes visible.
-- **Content is shared, layouts are not.** A note or a list is there for every frame, and each frame shows it if its layout has a widget for it. `frame` is a frame's name, from `get_board`. It can be left out when there is only one it could be.
+- **Content and layouts are shared.** A note or a list is there for every frame, and each frame shows it if its layout has a widget for it. A layout can be shown by several frames, and a change to it is on all of them. To change only one frame, add a layout under a new name and choose it with `set_schedule`. `frame` is a frame's name, from `get_board`. It can be left out when there is only one it could be.
 - **A layout only shows what it has a widget for.** Notes always have a place (the notes widget, or the shared row). Lists, meals and countdowns need their widget; if the layout lacks it, the answer carries a `warning` saying so. The bundled `layouts/kitchen.json` has all of them.
 - **Short texts.** Notes are cut at 80 characters, list items at 40, meals at 60. The frame is read from across a room.
 - Notes with `until`, past dinners and finished countdowns disappear by themselves.
 
 ## Limits and safety
 
-- At most 20 notes, 8 lists of 30 items, 21 days of meals, 20 countdowns.
+- At most 40 notes, 8 lists of 30 items, 21 days of meals, 20 countdowns, 40 layouts, and 8 times for each way a frame can stand.
 - Tool calls are logged by name only. Arguments (what your notes say) are never written to the logs.
 - Browsers on other sites cannot call `/mcp`: requests with a foreign `Origin` are refused.
-- A broken layout cannot take the frame down. `set_layout` refuses what it cannot draw, and a stored layout that stops validating after an upgrade falls back to the bundled one, with a line about it at the bottom of the image.
-- Anyone with the token can change what the frames show. It cannot read the calendars or their addresses through this API; `get_board` returns only what agents themselves put there, the people's names and the layout.
+- A broken layout cannot take the frame down. `set_layout` refuses what it cannot draw, and a stored layout that stops validating after an upgrade falls back to the standard one, with a line about it at the bottom of the image.
+- Anyone with the token can change what the frames show. It cannot read the calendars or their addresses through this API; `get_board` returns only what agents themselves put there, the people's names, the layouts and when each is shown.
 
 ## Where it is kept
 

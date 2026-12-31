@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_NOW, fixtureConfig, fixtureFetch } from "../fixtures/index";
 import { loadNodeAssets } from "../scripts/node-assets";
-import { etagFor, fromPanel, orientationOf, toPanel } from "../src/device/orientation";
+import { etagFor, fromPanel, toPanel, wayOf } from "../src/device/orientation";
 import { BOARDS, boardKey, type FrameModel, PANELS, pixelsOf } from "../src/device/spec";
 import { parseTelemetry } from "../src/device/telemetry";
 import { FrameOptions, frameName } from "../src/frames";
 import { currentBoard, framesInUse, identify, keysOf, type PipelineContext, refresh, renderDashboard } from "../src/pipeline";
+import { Plan } from "../src/shows";
 import { MemoryStateStore } from "../src/state/state";
 import { MemoryStore, putJson } from "../src/store";
 
@@ -34,8 +35,15 @@ const world = () => {
 };
 
 describe("the side the frame stands on", () => {
-  it("is two to a layout: the firmware does the half turn itself", () => {
-    expect([0, 1, 2, 3, undefined, 7].map(orientationOf)).toEqual(["landscape", "portrait", "landscape", "portrait", undefined, undefined]);
+  it("is one of four", () => {
+    expect([0, 1, 2, 3, undefined, 7].map(wayOf)).toEqual([
+      "landscape",
+      "portrait",
+      "landscape-over",
+      "portrait-over",
+      undefined,
+      undefined,
+    ]);
   });
 
   it("gives the same image another ETag when the frame has been turned over, so that it draws it again", () => {
@@ -82,7 +90,13 @@ describe("the side the frame stands on", () => {
 describe("the board", () => {
   it("follows the frame when it is turned, and stays when it does not say", async () => {
     const { ctx, stand } = world();
-    expect(await currentBoard(ctx)).toEqual({ name: "frame", frame: "L", orientation: "portrait" });
+    expect(await currentBoard(ctx)).toEqual({
+      name: "frame",
+      frame: "L",
+      orientation: "portrait",
+      way: "portrait",
+      layout: "portrait",
+    });
     const upright = await refresh(ctx);
     expect(upright).toMatchObject({ orientation: "portrait", layout: { name: "Family" } });
     await stand(0);
@@ -109,10 +123,54 @@ describe("the board", () => {
     expect(await refresh(ctx)).toMatchObject({ orientation: "portrait" });
   });
 
-  it("draws the layout that was set for the way it stands", async () => {
+  const wall = (name: string) => ({ name, rows: [{ height: "fill", widgets: [{ type: "text", text: name }] }] });
+  /** Adds the layouts, and makes the frame show them. */
+  const show = async ({ state }: { state: MemoryStateStore }, names: string[], shows: object, frame = "frame") => {
+    for (const name of names) await state.apply({ op: "set_layout", layout: wall(name) }, "2026-12-09");
+    await state.apply({ op: "set_frame", frame, shows: Plan.parse(shows) }, "2026-12-09");
+  };
+
+  it("is another one upside down, when one has been chosen", async () => {
     const { ctx, stand } = world();
-    const layout = { orientation: "landscape", name: "Wide", rows: [{ height: "fill", widgets: [{ type: "text", text: "Wide" }] }] };
-    await ctx.state.apply({ op: "set_layout", frame: "frame", orientation: "landscape", layout }, "2026-12-09");
+    await show(ctx, ["Day"], { portrait: { always: "day" } });
+    await stand(3);
+    const same = await refresh(ctx);
+    expect(same).toMatchObject({ way: "portrait-over", layout: { id: "day", name: "Day" } });
+    await show(ctx, ["Over"], { portrait: { always: "day" }, "portrait-over": { always: "over" } });
+    expect(await refresh(ctx)).toMatchObject({ way: "portrait-over", orientation: "portrait", changed: true, layout: { name: "Over" } });
+    await stand(undefined);
+    expect(await refresh(ctx)).toMatchObject({ layout: { id: "over" }, drawn: false });
+    await stand(1);
+    expect(await refresh(ctx)).toMatchObject({ layout: { id: "day" }, etag: same.etag });
+  });
+
+  it("is another one on some days and hours, drawn in time for the wake", async () => {
+    const { ctx } = world();
+    const evening = { layout: "evening", days: [1, 2, 3, 4, 5], from: "18:30", to: "22:00" };
+    await show(ctx, ["Evening"], { portrait: { always: "portrait", times: [evening] } });
+    const shown = async (date: string, times: string[]) =>
+      Promise.all(times.map(async (t) => (await currentBoard({ ...ctx, now: new Date(`${date}T${t}:00+01:00`) })).layout));
+    // A Wednesday, and the Saturday after it.
+    const times = ["12:00", "18:05", "18:15", "18:30", "20:10", "21:45", "22:00", "23:50"];
+    expect(await shown("2026-12-09", times)).toEqual([
+      "portrait",
+      "portrait",
+      "evening",
+      "evening",
+      "evening",
+      "portrait",
+      "portrait",
+      "portrait",
+    ]);
+    expect(await shown("2026-12-12", times)).toEqual(times.map(() => "portrait"));
+    expect(await refresh({ ...ctx, now: new Date("2026-12-09T18:15:00+01:00") })).toMatchObject({ layout: { name: "Evening" } });
+  });
+
+  it("is the one chosen for the way it stands", async () => {
+    const { ctx, stand } = world();
+    const layout = { ...wall("Wide"), orientation: "landscape" };
+    await ctx.state.apply({ op: "set_layout", layout }, "2026-12-09");
+    await ctx.state.apply({ op: "set_frame", frame: "frame", shows: { landscape: { always: "wide", times: [] } } }, "2026-12-09");
     expect((await renderDashboard(ctx)).layout).toMatchObject({ custom: false });
     await stand(0);
     expect(await renderDashboard(ctx)).toMatchObject({ layout: { name: "Wide", custom: true }, width: 1600, height: 1200 });
@@ -142,11 +200,11 @@ describe("several frames", () => {
 
   it("the first one takes over what was arranged before it called", async () => {
     const { ctx, state, call } = world();
-    const op = { op: "set_layout", frame: "frame", orientation: "portrait", layout: hall("Mine") } as const;
-    await state.apply(op, "2026-12-09");
+    await state.apply({ op: "set_layout", layout: hall("Mine") }, "2026-12-09");
+    await state.apply({ op: "set_frame", frame: "frame", shows: { portrait: { always: "mine", times: [] } } }, "2026-12-09");
     expect(await call("kitchen", 1)).toBe("kitchen");
     expect(Object.keys((await state.get()).frames)).toEqual(["kitchen"]);
-    expect((await renderDashboard(ctx)).layout).toEqual({ name: "Mine", custom: true });
+    expect((await renderDashboard(ctx)).layout).toEqual({ id: "mine", name: "Mine", custom: true });
     // The next one gets the standard board.
     await call("hall", 1);
     expect((await renderDashboard({ ...ctx, frame: "hall" })).layout).toMatchObject({ custom: false });
@@ -175,10 +233,8 @@ describe("several frames", () => {
     await call("kitchen", 1);
     await call("bedroom", 0);
     await call("hall", 0, "7");
-    await state.apply(
-      { op: "set_layout", frame: "bedroom", orientation: "landscape", layout: hall("Bed", { orientation: "landscape" }) },
-      "2026-12-09",
-    );
+    await state.apply({ op: "set_layout", layout: hall("Bed", { orientation: "landscape" }) }, "2026-12-09");
+    await state.apply({ op: "set_frame", frame: "bedroom", shows: { landscape: { always: "bed", times: [] } } }, "2026-12-09");
     const kitchen = await refresh({ ...ctx, frame: "kitchen" });
     expect(kitchen).toMatchObject({ orientation: "portrait", layout: { name: "Family", custom: false } });
     expect(await refresh({ ...ctx, frame: "bedroom" })).toMatchObject({ orientation: "landscape", layout: { name: "Bed", custom: true } });
@@ -192,12 +248,16 @@ describe("several frames", () => {
     ]);
   });
 
-  it("show the same content", async () => {
+  it("can show the same layout, and the same content", async () => {
     const { ctx, state, call } = world();
     await call("kitchen", 1);
     await call("hall", 1);
-    const layout = { rows: [{ height: "fill", widgets: [{ type: "notes" }] }] };
-    for (const frame of ["kitchen", "hall"]) await state.apply({ op: "set_layout", frame, orientation: "portrait", layout }, "2026-12-09");
+    await state.apply(
+      { op: "set_layout", layout: { name: "Notes", rows: [{ height: "fill", widgets: [{ type: "notes" }] }] } },
+      "2026-12-09",
+    );
+    for (const frame of ["kitchen", "hall"])
+      await state.apply({ op: "set_frame", frame, shows: { portrait: { always: "notes", times: [] } } }, "2026-12-09");
     const both = async () => [(await refresh({ ...ctx, frame: "kitchen" })).etag, (await refresh({ ...ctx, frame: "hall" })).etag];
     const before = await both();
     expect(before[0]).toBe(before[1]);

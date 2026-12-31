@@ -1,13 +1,14 @@
 import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { boardKey, type Orientation, pixelsOf, sizeOf } from "../src/device/spec";
+import { boardKey, pixelsOf, sizeOf } from "../src/device/spec";
 import type { AnyWidget, Layout } from "../src/layout/schema";
-import { api, type EditorState, type FrameView } from "./api";
+import { api, type EditorState } from "./api";
 import { codesOf, type Photo, readPhoto } from "./images";
 import { add, fit, move, remove, type Spot, setInk, setPage, setRow, setWidget, type Target } from "./model";
 import { PagePanel, ShelfPanel, WidgetPanel } from "./panels";
 import { PLAIN, pack } from "./photo";
 import { Picture, targetAt } from "./picture";
+import { layoutName, usesOf, whenShown } from "./shows";
 import { type Said, Top, useGuard } from "./top";
 import { type Choices, type Shelf, type ShelfItem, type Source, suited, widgetSchemas } from "./widgets";
 
@@ -27,6 +28,8 @@ interface Held {
 }
 
 const text = (l: Layout) => JSON.stringify(l);
+/** What it is called is not to be seen on it. */
+const seen = ({ name: _, ...l }: Layout) => JSON.stringify(l);
 const bare = ({ background: _, ...layout }: Layout): Layout => layout;
 const same = (a: Work, b: Work) => a.photo === b.photo && text(a.layout) === text(b.layout);
 
@@ -50,8 +53,8 @@ async function open(saved: Layout): Promise<Opened> {
 
 interface Props {
   state: EditorState;
-  frame: FrameView;
-  orientation: Orientation;
+  /** The one to arrange. */
+  chosen: EditorState["layouts"][number];
   shelf: Shelf;
   choices: Choices;
   /** On the screen. It stays open when another is, with what is not saved. */
@@ -61,15 +64,37 @@ interface Props {
   onDirty(dirty: boolean): void;
   onState(state: EditorState): void;
   onContent(part: Source): void;
+  /** A copy has been made of it. */
+  onAdded(state: EditorState, id: string): void;
+  /** It is gone, or back to how it came. */
+  onRemoved(state: EditorState): void;
 }
 
-/** What a frame shows, one way up. */
+/** One layout: what is on it, and where. */
 export function Arrange(p: Props) {
-  const [opened, setOpened] = useState<Opened>();
+  const [opened, setOpened] = useState<Opened & { n: number }>();
+  const { layout } = p.chosen;
+  const dirty = useRef(false);
+  const mine = useRef("");
+  // An agent can have changed it. That is what to see, unless it is being changed here.
   useEffect(() => {
-    open(p.frame.layouts[p.orientation]).then(setOpened);
-  }, []);
-  if (opened) return <Editor {...p} start={opened.work} lost={opened.lost} />;
+    if (opened && (dirty.current || mine.current === text(layout))) return;
+    let left = false;
+    open(layout).then((o) => !left && setOpened((old) => ({ ...o, n: (old?.n ?? 0) + 1 })));
+    return () => {
+      left = true;
+    };
+  }, [text(layout)]);
+  const onDirty = (d: boolean) => {
+    dirty.current = d;
+    p.onDirty(d);
+  };
+  const onState = (state: EditorState) => {
+    const now = state.layouts.find((l) => l.id === p.chosen.id);
+    if (now) mine.current = text(now.layout);
+    p.onState(state);
+  };
+  if (opened) return <Editor {...p} key={opened.n} onDirty={onDirty} onState={onState} start={opened.work} lost={opened.lost} />;
   return (
     <div class="app" hidden={!p.active}>
       <Top nav={p.nav} said={{ text: "Opening…" }} />
@@ -77,17 +102,10 @@ export function Arrange(p: Props) {
   );
 }
 
-/** Whether the frame shows this: it does now, it would if it were turned, or it has never called. */
-type Use = "now" | "turned" | "never";
-function useOf({ stands, lastCall }: FrameView, orientation: Orientation): Use {
-  if (!lastCall) return "never";
-  return stands === orientation ? "now" : "turned";
-}
-
 function Editor(p: Props & { start: Work; lost: boolean }) {
-  const { state, frame, orientation, shelf, choices, active, start, lost, onDirty, onState, onContent } = p;
-  const { nextWake, label } = frame;
-  const use = useOf(frame, orientation);
+  const { state, chosen: view, shelf, choices, active, start, lost, onDirty, onState, onContent } = p;
+  const { id } = view;
+  const uses = usesOf(state.frames, id);
   const schemas = useMemo(() => widgetSchemas(state.schema), [state.schema]);
   const [work, setWork] = useState(start);
   const [saved, setSaved] = useState(start);
@@ -162,14 +180,16 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
 
   // The board is drawn by the backend, with today's data and the same code that draws it for the frame.
   const content = useMemo(() => JSON.stringify(state.content), [state.content]);
-  const wanted = `${work.photo ? 1 : 0}${text(layout)}${content}`;
+  const wanted = `${work.photo ? 1 : 0}${seen(layout)}${content}`;
   useEffect(() => {
     if (!active) return;
     const abort = new AbortController();
     setBusy(true);
     const timer = setTimeout(async () => {
       try {
-        const url = URL.createObjectURL(await api.preview(frame.name, layout, work.photo !== undefined, abort.signal));
+        const url = URL.createObjectURL(
+          await api.preview((uses.find((u) => u.now) ?? uses[0])?.frame.name, layout, work.photo !== undefined, abort.signal),
+        );
         setBoard((old) => {
           if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
           return url;
@@ -247,32 +267,37 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
   const pick = (id: string) => attempt(async () => hang({ bitmap: await createImageBitmap(await api.photo(id)), source: id }));
   const copyFrom = async (from: Layout) => {
     const { work: theirs, lost } = await open(from);
-    change({ layout: fit(theirs.layout), photo: theirs.photo });
+    change({ layout: { ...fit(theirs.layout), name: layout.name }, photo: theirs.photo });
     setSelected(undefined);
     setAdjusting(false);
     if (lost) setMessage({ text: "Copied, but the photo could not be loaded.", bad: true });
   };
 
+  /** With an id: over that one. Without: as a new one. */
+  const store = async (to: string | undefined, name: string | undefined) => {
+    let { photo } = work;
+    if (photo && !photo.id) {
+      const source = typeof photo.source === "string" ? photo.source : await api.addPhoto(photo.source);
+      photo = { ...photo, source, id: await api.addBackground(pack(codesOf(photo)), source, photo.edit, layout) };
+    }
+    const saved = await api.saveLayout(to, { ...work.layout, name, ...(photo ? { background: photo.id } : {}) });
+    return { ...saved, photo };
+  };
   const save = async () => {
     setSaving(true);
     setMessage(undefined);
     try {
-      let { photo } = work;
-      if (photo && !photo.id) {
-        const source = typeof photo.source === "string" ? photo.source : await api.addPhoto(photo.source);
-        photo = { ...photo, source, id: await api.addBackground(pack(codesOf(photo)), source, photo.edit, layout) };
-      }
-      const state = await api.saveLayout(frame.name, photo ? { ...work.layout, background: photo.id } : work.layout);
+      const { state, photo } = await store(id, work.layout.name);
       const kept = { layout: work.layout, photo };
       setSaved(kept);
       setWork((w) => (w === work ? kept : w));
       onState(state);
+      const now = usesOf(state.frames, id).filter((u) => u.now);
       setMessage({
-        text: {
-          now: `Saved. The frame shows it at ${nextWake}, or right away if you press its button twice.`,
-          turned: "Saved. The frame shows it when you turn it this way.",
-          never: `Saved. ${label} shows it when it is connected.`,
-        }[use],
+        text:
+          now.length === 1
+            ? `Saved. ${now[0].frame.label} shows it at ${now[0].frame.nextWake}, or right away if you press its button twice.`
+            : `Saved. ${whenShown(state.frames, id)}`,
       });
     } catch (e) {
       setMessage({ text: `Not saved. ${(e as Error).message}`, bad: true });
@@ -280,6 +305,18 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
       setSaving(false);
     }
   };
+
+  /** What is on the screen, as a layout of its own. This one stays as it is. */
+  const duplicate = () =>
+    attempt(async () => {
+      const names = state.layouts.filter((l) => boardKey(l.layout) === boardKey(layout)).map((l) => layoutName(l).toLowerCase());
+      const base = (work.layout.name ?? layoutName(view)).slice(0, 34);
+      let n = 2;
+      while (names.includes(`${base} ${n}`.toLowerCase())) n++;
+      const { state: next, id: added } = await store(undefined, `${base} ${n}`);
+      p.onAdded(next, added);
+    });
+  const drop = () => attempt(async () => p.onRemoved(await api.removeLayout(id)));
 
   const copy = async () => {
     try {
@@ -304,20 +341,7 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
         if (file) take(file);
       }}
     >
-      <Top
-        nav={p.nav}
-        said={
-          message ?? {
-            text: dirty
-              ? "Not saved yet."
-              : {
-                  now: `The frame wakes next at ${nextWake}.`,
-                  turned: "The frame stands the other way now.",
-                  never: "This frame has not asked for a picture yet.",
-                }[use],
-          }
-        }
-      >
+      <Top nav={p.nav} said={message ?? { text: dirty ? "Not saved yet." : whenShown(state.frames, id) }}>
         <button type="button" class="quiet" disabled={past.length === 0} onClick={undo}>
           Undo
         </button>
@@ -325,7 +349,7 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
           Redo
         </button>
         <button type="button" class="save" disabled={!dirty || saving} onClick={save}>
-          {saving ? "Saving…" : "Save to frame"}
+          {saving ? "Saving…" : "Save layout"}
         </button>
       </Top>
       <ShelfPanel
@@ -386,9 +410,12 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
           photo={work.photo}
           photos={state.photos}
           presets={state.presets.filter((l) => boardKey(l) === boardKey(layout))}
-          others={state.frames
-            .filter((f) => f.model === frame.model && f.name !== frame.name)
-            .map((f) => ({ label: f.label, layout: f.layouts[orientation] }))}
+          others={state.layouts.filter((l) => l.id !== id && boardKey(l.layout) === boardKey(layout))}
+          view={view}
+          uses={uses}
+          onName={(name) => setLayout({ ...work.layout, name }, "name")}
+          onDuplicate={duplicate}
+          onRemove={drop}
           shelf={shelf}
           adjusting={adjusting}
           onAdjust={setAdjusting}
@@ -400,7 +427,7 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
           }}
           onPage={(c, key) => setLayout(setPage(work.layout, c), key)}
           onInk={(ink) => setLayout(setInk(work.layout, ink))}
-          onPreset={(l) => setLayout(fit(bare(l)))}
+          onPreset={(l) => setLayout({ ...fit(bare(l)), name: layout.name })}
           onCopyFrom={copyFrom}
           onCopy={copy}
         />

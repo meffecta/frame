@@ -4,8 +4,8 @@ One Cloudflare Worker for all your frames, on the Free plan. There are no server
 
 ```
 cron */15 ──► refresh()           for each frame that is in use
-                 ├─ board state      the content, and the frames with their layouts
-                 ├─ chooseLayout()   the one for this frame and how it stands
+                 ├─ board state      the content, the layouts, and the frames with what each shows when
+                 ├─ layoutAt()       which layout: by the frame, how it stands, the day and the hour (src/shows.ts)
                  ├─ collect()        what its widgets ask for, each thing once, with timeout and last good answer
                  ├─ place(layout)    rows and spans → one pixel box per widget
                  ├─ drawBoard()      each widget drawn in its box (src/widgets/)
@@ -21,7 +21,7 @@ cron */15 ──► refresh()           for each frame that is in use
 frame wakes ──► GET /settings.json (Basic auth, the user name says which frame)   what it should change about itself, usually 304
             ──► GET /frame.bmp (Basic auth)
                  ├─ store X-OpenPaper-* telemetry, among it how the frame stands
-                 ├─ turned since the image was drawn? refresh() while it waits, 7 s at most
+                 ├─ another layout due than the one that was drawn? refresh() while it waits, 7 s at most
                  ├─ serve stored BMP, ETag, X-OpenPaper-Sleep-Seconds → its next wake time
                  └─ 304 if If-None-Match matches
 
@@ -34,10 +34,10 @@ browser ──► /editor (Basic auth, EDITOR_PASSWORD)
                  ├─ POST /editor/api/preview       the layout being edited, drawn with recent data
                  ├─ POST /editor/api/photos        a photo, to use on any frame
                  ├─ POST /editor/api/backgrounds   the same, cropped for one board and in panel codes
-                 ├─ PUT  /editor/api/layout        the same set_layout that agents use
+                 ├─ PUT, DELETE …/layout            change a layout or add one, remove it
                  ├─ PUT  /editor/api/content       the parts of the content that were changed
                  ├─ POST /editor/api/places        where a town is, from Open-Meteo
-                 ├─ POST, PUT, DELETE …/frames     add a frame, set it up, remove it
+                 ├─ POST, PUT, DELETE …/frames     add a frame, set it up and say what it shows, remove it
                  └─ GET …/export, POST …/import    all of it as one file
 ```
 
@@ -48,7 +48,8 @@ browser ──► /editor (Basic auth, EDITOR_PASSWORD)
 - **A widget is one file.** Its definition (`defineWidget`, `src/kit/widget.ts`) holds its options, words, data needs and drawing. The layout's schema, the reference in `docs/layout.md`, the editor's shelf and forms, what is fetched and most tests are worked out from the list in `src/widgets/index.ts`. Nothing else knows any widget by name, the editor included.
 - **Widgets ask, sources answer.** A widget says what it needs for its options, and `collect` loads each distinct request once. So a source that is on nobody's board is not called, and needs no switch of its own. A source declares its settings (`defineSource`, `src/kit/source.ts`), so a missing one is found before anything is fetched, and is said the same way on the board, on `/status` and in the editor.
 - **One broken widget does not take the board with it.** Satori draws everything in one go and does not say where it failed. So when it does, each widget is tried by itself, and the ones that fail get a message in their box (`drawBoard`).
-- **A layout for each frame and each way up.** A board made for 1200 × 1600 cannot be squeezed into 1600 × 1200, and still less into 480 × 800. So each frame has two, chosen by what it reports. The firmware never turns a picture a quarter; `src/device/orientation.ts` does.
+- **Layouts are shared, and a frame says which it shows when.** A layout has a name and belongs to no frame, so a change to it is on every frame that shows it. A frame has a plan for each way it can stand (`Plan` in `src/shows.ts`): one layout for all the time, and others at certain times, by day of the week and hour. Times must not overlap, so there is never a question of which one wins. Which time it is follows the wake the image is for, and the frame wakes when a time starts and ends. The names can change and the ids cannot, so renaming a layout breaks no plan.
+- **A layout is made for one board.** One made for 1200 × 1600 cannot be squeezed into 1600 × 1200, and still less into 480 × 800, so a frame can only be given layouts for its model and how it stands. The four standard ones, from the files in the repo, are always there. What is saved in their place goes before the file until it is removed. The firmware never turns a picture a quarter; `src/device/orientation.ts` does.
 - **Widgets don't know which frame they are on.** The OpenPaper 7 is laid out on 600 × 1000 pixels and drawn at 0.8, which makes text about as high in millimetres as on the L. A widget sees a box that is narrower than usual and nothing else, so one written for the L works on both.
 - **One deployment serves all frames, and each is known by its user name.** The firmware can send a name and a password and nothing else of ours, and this way all frames have the same addresses and the same password. One that calls for the first time is added by itself, since a frame on a wall cannot be asked. What is stored about a frame has a key of its own, and every refresh draws for the frames that have called in the last 30 days. The others take the data the first has just loaded.
 - **Content belongs to no frame.** People, calendars, occasions, lists and photos are kept once, and widgets only say which of them to show. So a birthday is entered in one place and can be on every frame.
@@ -89,7 +90,7 @@ In the Durable Object, behind the `Store` interface (`src/store.ts`):
 | `cache:almanac:once:<YYYY-MM>` | a month of name days and holidays |
 | `cache:electricity:once:<area>:<date>` | a day of hourly prices |
 
-Next to them, `board` is everything that is set: the content, and the frames with their layouts (`BoardState` in `src/state/state.ts`).
+Next to them, `content` is everything that is set: the content, the layouts, and the frames with what each shows when (`BoardState` in `src/state/state.ts`). `src/worker/migrate.ts` fills it in once from the key it replaced, `board`, which is left as it was.
 
 ## Code map
 
@@ -101,11 +102,13 @@ Next to them, `board` is everything that is set: the content, and the frames wit
 | `src/sources/` | the sources, one file each, and `collect.ts`, which loads what is asked for |
 | `src/index.ts` | Worker entry: checks credentials, hands over to the Durable Object |
 | `src/pipeline.ts` | choose layout → collect → draw if changed → store |
-| `src/layout/` | the layout format (zod schema), row/span placement, bundled default |
+| `src/layout/` | the layout format (zod schema), row/span placement, and all layouts there are: the standard ones and those that have been saved (`library.ts`) |
 | `src/agent/` | tools for agents, the HTTP API and the MCP endpoint |
 | `src/state/` | everything that is set while it runs, and the only function that changes it |
 | `src/content.ts` | what the frames can show: people, calendars, place, language |
 | `src/frames.ts` | the frames: their names, models and settings |
+| `src/shows.ts` | which layout a frame shows: by how it stands, the day of the week and the hour |
+| `src/repeat.ts` | on which days a recurring note falls |
 | `src/access.ts` | the passwords and the token |
 | `src/astro.ts` | sunrise, sunset, sun altitude and moon phase, computed locally |
 | `src/config.ts` | content → the `Config` that widgets and sources see, with readable `problems` |

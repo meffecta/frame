@@ -53,6 +53,24 @@ describe("the content as it is filled in", () => {
     expect(now.settings).toMatchObject({ place: stored.settings.place, timezone: stored.settings.timezone });
   });
 
+  it("takes what comes back beside the other notes, and gives it back the same", () => {
+    const line = { text: " Bins ", who: ["Alva", "Noah"], every: 2, unit: "week", days: [4, 1], from: "2026-12-10", until: "" } as const;
+    const recurring = [
+      { ...line, who: [...line.who], days: [...line.days] },
+      { ...line, who: ["Sam"], days: [], unit: "month" as const, every: 1, until: "2027-06-30" },
+      { ...line, text: "", who: [], days: [] },
+    ];
+    const now = contentToStore(ContentInput.parse(sent(() => ({ recurring }))), stored);
+    expect(now.notes).toEqual([
+      ...stored.notes,
+      { id: "n2", text: "Bins", repeat: { from: "2026-12-10", every: 2, unit: "week", days: [1, 4] }, turns: ["Alva", "Noah"] },
+      { id: "n3", text: "Bins", person: "Sam", repeat: { from: "2026-12-10", every: 1, unit: "month" }, until: "2027-06-30" },
+    ]);
+    const again = contentView({ ...stored, ...now }, TODAY);
+    expect(draftOf(again).notes).toHaveLength(1);
+    expect(changesTo(again, draftOf(again)).content).toEqual({});
+  });
+
   it("keeps the order the lines are put in", () => {
     expect([0, 1, 2].map((to) => moved(["a", "b", "c"], 0, to).join(""))).toEqual(["abc", "bac", "bca"]);
     expect(moved(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
@@ -77,6 +95,8 @@ describe("the content as it is filled in", () => {
     ["One of the people has no name", () => ({ people: [{ name: "", birthday: "2018-01-14" }] })],
     ['The calendar "Work" has no address', () => ({ calendars: [{ id: "c9", name: "Work", color: "red", url: "" }] })],
     ['"Easter" has no date', () => ({ countdowns: [{ title: "Easter", date: "" }] })],
+    ['"Bins" has no first day', () => ({ recurring: [{ text: "Bins", who: [], every: 1, unit: "day", days: [], from: "", until: "" }] })],
+    ['"Bins" has no weekday', () => ({ recurring: [{ text: "Bins", who: [], every: 1, unit: "week", days: [], from: TODAY, until: "" }] })],
     ["One of the lists has no name", () => ({ lists: [{ title: "", items: "Milk" }] })],
     ["The place needs its longitude, a number such as 59.33", () => ({ place: { name: "", lat: "59,33", lon: "" } })],
   ])("says what is missing: %s", (message, change) => {

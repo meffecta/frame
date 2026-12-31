@@ -1,17 +1,15 @@
-import { type Board, type Orientation, PANELS, pixelsOf } from "./spec";
+import { type Board, PANELS, pixelsOf, type Way } from "./spec";
 
 /**
  * The frame says with every request which side it stands on (0-3). The
  * firmware turns the picture half a turn by itself for sides 2 and 3, and
- * never a quarter turn. So 1 and 3 get the same upright picture, 0 and 2 the
- * same wide one, and the quarter turn is made here. See docs/device.md.
+ * never a quarter turn. So 1 and 3 get an upright picture, 0 and 2 a wide one,
+ * and the quarter turn is made here. See docs/device.md.
  *
  * Undefined: the sensor gave no reading.
  */
-export function orientationOf(side: number | undefined): Orientation | undefined {
-  if (side === 0 || side === 2) return "landscape";
-  if (side === 1 || side === 3) return "portrait";
-  return undefined;
+export function wayOf(side: number | undefined): Way | undefined {
+  return side === undefined ? undefined : (["landscape", "portrait", "landscape-over", "portrait-over"] as const)[side];
 }
 
 /**

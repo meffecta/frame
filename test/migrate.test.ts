@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseLayout } from "../src/layout/schema";
-import { applyOp, type BoardState } from "../src/state/state";
+import { applyOp, type BoardState, emptyState, misplaced } from "../src/state/state";
 import { migration, STATE } from "../src/worker/migrate";
 
 /** The one-time copy from the Worker's secrets and the old storage. */
@@ -105,7 +105,12 @@ describe("migration", () => {
   it("gives the frame its name, settings and layouts, which are still valid", async () => {
     const { state, writes } = await run(old());
     expect(Object.keys(state.frames)).toEqual(["frame"]);
-    const { layouts, ...own } = state.frames.frame;
+    const { shows, ...own } = state.frames.frame;
+    const { layouts } = state;
+    // Each has become a layout of its own, called after the frame, and is what it shows.
+    expect(shows).toEqual({ portrait: { always: "frame-portrait", times: [] }, landscape: { always: "frame-landscape", times: [] } });
+    expect(Object.values(layouts).map((l) => parseLayout(l).layout?.name)).toEqual(["frame", "frame"]);
+    expect(misplaced(layouts, state.frames.frame)).toBeUndefined();
     expect(own).toEqual({ model: "L", wakeTimes: ["06:00", "12:00", "17:30"], lowBatteryMv: 4400, autoRotation: false });
     for (const layout of Object.values(layouts)) expect(parseLayout(layout).problems).toEqual([]);
     expect(state.countdowns.map((c) => c.title)).toEqual(["Julafton", "torsdag 31 december", "Sportlov"]);
@@ -142,6 +147,36 @@ describe("migration", () => {
     const from = old();
     const { writes } = await run(from);
     for (const key of writes.keys()) expect(from.has(key), key).toBe(false);
+    expect((await run(new Map([...from, ...writes]))).writes.size).toBe(0);
+  });
+
+  it("gives layouts that belonged to frames a name and a place of their own", async () => {
+    const layout = (more = {}) => ({ name: "Family", ...widgets({ type: "people" }), ...more });
+    const kitchen = { label: "Köket", model: "L", wakeTimes: ["07:00"], lowBatteryMv: 4400 };
+    const before = {
+      ...emptyState(),
+      rev: 3,
+      frames: {
+        kitchen: { ...kitchen, layouts: { portrait: layout(), landscape: layout({ orientation: "landscape" }) } },
+        hall: { ...kitchen, label: "Hallen", layouts: { portrait: layout() } },
+        office: { ...kitchen, label: undefined, layouts: {} },
+      },
+    };
+    const from = new Map<string, unknown>([["board", before]]);
+    const { state, writes } = await run(from);
+    expect([...writes.keys()]).toEqual([STATE]);
+    expect(state.rev).toBe(3);
+    expect(state.frames.kitchen).toEqual({
+      ...kitchen,
+      shows: { portrait: { always: "kitchen-portrait", times: [] }, landscape: { always: "kitchen-landscape", times: [] } },
+    });
+    expect(state.frames.office.shows).toEqual({});
+    expect(state.layouts).toEqual({
+      "kitchen-portrait": layout({ name: "Köket" }),
+      "kitchen-landscape": layout({ name: "Köket", orientation: "landscape" }),
+      "hall-portrait": layout({ name: "Hallen" }),
+    });
+    for (const frame of Object.values(state.frames)) expect(misplaced(state.layouts, frame)).toBeUndefined();
     expect((await run(new Map([...from, ...writes]))).writes.size).toBe(0);
   });
 

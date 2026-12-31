@@ -11,7 +11,7 @@ import { sleepSecondsUntilNextWake } from "../device/schedule";
 import { pixelsOf } from "../device/spec";
 import { parseTelemetry, type Telemetry } from "../device/telemetry";
 import { type EditorContext, handleEditor } from "../editor/http";
-import { type Frame, frameIn, framesOf, labelOf, newFrame, settingsFor } from "../frames";
+import { type Frame, frameIn, framesOf, labelOf, newFrame, settingsFor, wakesOf } from "../frames";
 import { sha256 } from "../hash";
 import {
   boardsInUse,
@@ -41,7 +41,7 @@ export interface Env extends RawAccess {
   VERSION: WorkerVersionMetadata;
 }
 
-/** How long the frame is kept waiting for a picture the other way up. */
+/** How long the frame is kept waiting for a picture from another layout. */
 const TURN_MS = 7000;
 
 type Context = PipelineContext & { config: Config; access: Access; state: DurableStateStore };
@@ -151,9 +151,9 @@ export class FrameObject extends DurableObject<Env> {
         const done = (await this.refreshAll()).map(([, r]) => r);
         return { changed: done.some((r) => r.changed), problems: [...new Set(done.flatMap((r) => r.problems))] };
       },
-      tryLayout: async (layout, frame) => {
+      tryLayout: async (layout) => {
         try {
-          return (await renderDashboard({ ...c, frame }, { layout })).layoutProblems;
+          return (await renderDashboard(c, { layout })).layoutProblems;
         } catch (e) {
           return [e instanceof Error ? e.message : String(e)];
         }
@@ -166,7 +166,7 @@ export class FrameObject extends DurableObject<Env> {
     return Object.assign(this.toolContext(c), {
       store: c.store,
       fetch: c.fetch,
-      preview: async (layout: unknown, photo: boolean, frame: string) => {
+      preview: async (layout: unknown, photo: boolean, frame?: string) => {
         const { codes, width, height, cover } = await previewLayout({ ...c, frame, reuseMs: 30 * 60_000 }, layout, photo);
         return encodePreviewPng(codes, width, height, "panel", cover);
       },
@@ -186,13 +186,15 @@ export class FrameObject extends DurableObject<Env> {
   }
 
   /**
-   * The image the right way up. When the frame has been turned since it was
-   * drawn, it is drawn again while the frame waits, from what is already known
-   * where possible: the frame gives up after 10 seconds.
+   * The image for how the frame stands, and for this part of the day. When
+   * another layout was drawn last, this one is drawn while the frame waits,
+   * from what is already known where possible: the frame gives up after 10 seconds.
    */
   private async standing(c: Context, frame: string) {
     const stored = await this.image(frame);
-    if (stored.metadata.orientation === (await currentBoard({ ...c, frame })).orientation) return stored;
+    const drawn = await getJson<RenderStatus>(c.store, keysOf(frame).status);
+    // What an earlier version stored does not say which layout it was.
+    if (drawn?.layout?.id === (await currentBoard({ ...c, frame })).layout) return stored;
     try {
       await withTimeout(this.refresh(frame, { reuseMs: 60 * 60_000 }), TURN_MS);
       return await this.image(frame);
@@ -227,11 +229,12 @@ export class FrameObject extends DurableObject<Env> {
     }
     const { value, metadata } = await this.standing(c, frame);
     const own = frameOf(c, frame);
+    const { way } = await currentBoard({ ...c, frame });
     const etag = etagFor(metadata.etag, own.autoRotation === false ? undefined : telemetry?.orientation);
     const headers = new Headers({
       ETag: etag,
       "Cache-Control": "no-store",
-      "X-OpenPaper-Sleep-Seconds": String(sleepSecondsUntilNextWake(c.now, own.wakeTimes, c.config.timezone)),
+      "X-OpenPaper-Sleep-Seconds": String(sleepSecondsUntilNextWake(c.now, wakesOf(own, way), c.config.timezone)),
     });
     if (request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
     headers.set("Content-Type", "image/bmp");
@@ -278,7 +281,7 @@ const frameOf = (c: Context, name: string): Frame => frameIn(framesOf(c.state.re
 async function status(c: Context): Promise<Response> {
   const { config, access } = c;
   const board = c.state.read();
-  const frames = (await boardsInUse(c)).map(async ({ name, orientation }) => {
+  const frames = (await boardsInUse(c)).map(async ({ name, way, layout }) => {
     const keys = keysOf(name);
     const own = frameOf(c, name);
     return [
@@ -286,9 +289,11 @@ async function status(c: Context): Promise<Response> {
       {
         label: labelOf(name, own),
         model: own.model,
-        stands: orientation,
-        wakeTimes: own.wakeTimes,
-        nextWakeInSeconds: sleepSecondsUntilNextWake(c.now, own.wakeTimes, config.timezone),
+        stands: way,
+        shows: layout,
+        plan: own.shows,
+        wakeTimes: wakesOf(own, way),
+        nextWakeInSeconds: sleepSecondsUntilNextWake(c.now, wakesOf(own, way), config.timezone),
         render: await getJson(c.store, keys.status),
         device: await getJson<Telemetry>(c.store, keys.telemetry),
         settingsLastRead: (await getJson<{ at: string }>(c.store, keys.settingsRead))?.at ?? null,
@@ -316,7 +321,7 @@ async function status(c: Context): Promise<Response> {
       lists: Object.fromEntries(Object.entries(board.lists).map(([name, l]) => [name, l.items.length])),
       meals: Object.keys(board.meals).length,
       countdowns: board.countdowns.length,
-      customLayouts: Object.fromEntries(Object.entries(framesOf(board.frames)).map(([name, f]) => [name, Object.keys(f.layouts)])),
+      layouts: Object.keys(board.layouts),
     },
   });
 }

@@ -23,7 +23,7 @@ pnpm exec wrangler deploy --dry-run --outdir /tmp/x   # bundle check without dep
 ## Where settings go
 
 - **What opens the system is a secret of the Worker**: `FRAME_PASSWORD`, `EDITOR_PASSWORD`, `API_TOKEN`, `FRAME_NEW_PASSWORD`, and a data source's key (`secrets` in `defineSource`). They are in `.dev.vars.example`. Nothing else is.
-- **Everything else is set in the editor** and kept in the Durable Object. *Content* (`src/content.ts`, `src/state/state.ts`) is shared by all frames: people, calendars, occasions, notes, lists, meals, photos, place, language. *Frames* (`src/frames.ts`) have their own name, wake times and layouts.
+- **Everything else is set in the editor** and kept in the Durable Object. *Content* (`src/content.ts`, `src/state/state.ts`) is shared by all frames: people, calendars, occasions, notes, lists, meals, photos, place, language. *Frames* (`src/frames.ts`) have their own name, wake times and plan. *Layouts* belong to no frame: each has a name and an id that never changes, and any frame of that model can show it (`src/layout/library.ts`). The plan (`src/shows.ts`) says which layout a frame shows when: for each of the four ways it can stand, one for all the time and others by day of the week and hour.
 - **Data belongs to no frame and to no widget.** A widget's options are choices: which list, which occasion, whose. An option that picks from the content is marked with `FROM` (`src/kit/options.ts`), and the editor offers what there is.
 - **A frame is known by the user name it logs in with.** `frame` in a layout file is another thing: the model it is made for.
 - Keep the words neutral: people, content, frames. A frame can hang in an office. Only the widgets under *Family* are about families.
@@ -83,19 +83,20 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
   - It can hold a password: `/status`, logs and `problems` (drawn on the image) name settings, never their values.
 - Rendering must be deterministic for the same data. The ETag is the BMP hash, and a changed ETag costs the frame a download and a visible refresh. Don't put a clock or "updated at" on the image. Anything that follows the time of day must use `ctx.window` (the wake window), never `ctx.now`'s minute: a test renders a minute apart and expects the same ETag.
 - **Layout pixels are not always panel pixels.** The 7 is laid out on 600×1000 and drawn at 0.8. Widgets and layouts count in layout pixels (`sizeOf`); photos, `ground.ts` areas and the BMP in panel pixels (`pixelsOf`). A widget never asks which frame it is on, only how large its box is.
+- When a frame wakes is `wakesOf` (`src/frames.ts`), never `wakeTimes` alone: it also wakes when a layout that is only shown at certain times starts and ends.
 - Everything stored about a frame has a key of its own (`keysOf` in `src/pipeline.ts`), so one deployment can serve several. Whatever draws or refreshes goes through `framesInUse`.
 - No widget is known by name outside its own file, `src/widgets/index.ts` and the layout files. The schema, the docs, the editor and the tests are derived from the list.
 - Every widget draws something sensible with no data (source down, nothing configured, nothing from agents).
 - What is stored changes only through `applyOp` (`src/state/state.ts`, pure). Tools validate with zod and never throw for bad input; they return an error the agent can act on.
 - `/api` and `/mcp` take only the bearer `API_TOKEN`; the frame's Basic credentials must not open them. Log tool names, never arguments.
-- `set_layout` must validate, check the fit and test-render before storing. The editor saves through it too. A stored layout that no longer validates falls back to the bundled one.
+- `set_layout` must validate, check the fit and test-render before storing. The editor saves through it too. A stored layout that no longer validates falls back to the standard one for that board.
 - The editor saves only the parts that were changed, and says what they were before. If an agent has changed one meanwhile the answer is 409, and nothing is overwritten.
 - The frame's password must not open `/editor`, and `EDITOR_PASSWORD` must not open what the frame fetches (`src/worker/auth.ts`): the firmware doesn't verify certificates, so the frame's login can be stolen.
 - `/editor` takes a Basic login, and browsers send that along with requests from other sites. So `src/index.ts` refuses anything but `GET` and `HEAD` with a foreign `Origin`.
 - Code 4 (`OPEN`) marks where the photo shows, and 7 and 8 (`VEIL`) where it shows through a box. They must be gone (`fillOpen`) before the BMP is made. The editor gets them as transparent pixels and has the photo behind.
 - It must run on Cloudflare's Free plan. `src/index.ts` gets 10 ms of CPU there, so it only checks credentials; all work goes in `src/worker/frame-do.ts`. No KV, no `limits` in `wrangler.jsonc`, nothing that needs Workers Paid.
 - `refresh()` skips drawing when the SVG and what is behind it are the same as last time. Whatever affects the picture must be in the SVG, in `behind` (`src/pipeline.ts`) or in the code.
-- `X-OpenPaper-Sleep-Seconds` must stay within 60–86400. The frame's HTTP timeout is 10 s, so never make `/frame.bmp` wait on upstreams when a stored image exists. The one exception is a frame that has been turned, which waits 7 s at most.
+- `X-OpenPaper-Sleep-Seconds` must stay within 60–86400. The frame's HTTP timeout is 10 s, so never make `/frame.bmp` wait on upstreams when a stored image exists. The one exception is a frame that is due another layout than the one drawn, because it has been turned or the time has come. It waits 7 s at most.
 - Time zones: Workers run in UTC. Every day boundary and every formatted time goes through `src/time.ts` with `config.timezone`. All-day events are date strings, not instants.
 - `src/` outside `src/worker/` and `src/index.ts` must stay runtime-neutral (Node + Workers). `editor/` imports from it, so what it uses must run in a browser too. Inject `fetch`, `Store` and wasm assets; don't import them.
 - Sources use `ctx.fetch`, never global `fetch`, so fixtures work.

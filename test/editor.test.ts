@@ -11,8 +11,8 @@ import { encodePreviewPng } from "../src/device/png";
 import { BOARDS, boardKey, Code, sizeOf } from "../src/device/spec";
 import { type EditorContext, type EditorState, handleEditor } from "../src/editor/http";
 import { newFrame } from "../src/frames";
-import { DEFAULT_LAYOUTS } from "../src/layout/default";
 import { place } from "../src/layout/engine";
+import { DEFAULT_LAYOUTS } from "../src/layout/library";
 import { type AnyWidget, type Layout, layoutJsonSchema, parseLayout } from "../src/layout/schema";
 import { boardsInUse, previewLayout, refresh, renderDashboard } from "../src/pipeline";
 import { emptyState, MemoryStateStore } from "../src/state/state";
@@ -220,7 +220,7 @@ describe("/editor/api", () => {
       ...base,
       boards: () => boardsInUse(base),
       refresh: () => refresh(base),
-      tryLayout: async (layout, frame) => (await renderDashboard({ ...base, frame }, { layout })).layoutProblems,
+      tryLayout: async (layout) => (await renderDashboard(base, { layout })).layoutProblems,
       preview: async (layout, photo, frame) => {
         const { codes, width, height, cover } = await previewLayout({ ...base, frame, reuseMs: 60_000 }, layout, photo);
         return encodePreviewPng(codes, width, height, "panel", cover);
@@ -251,13 +251,22 @@ describe("/editor/api", () => {
     return form;
   };
   const { L, "7": SEVEN } = DEFAULT_LAYOUTS;
+  const put = (call: ReturnType<typeof setup>["call"], layout: object, id?: string) => call("PUT", "layout", { id, layout });
+  /** Its id. */
+  const add = async (call: ReturnType<typeof setup>["call"], layout: object) => {
+    const r = await put(call, layout);
+    expect(r.status).toBe(200);
+    return ((await r.json()) as { id: string }).id;
+  };
+  const OPTIONS = { wakeTimes: ["06:00", "12:00", "17:00"], lowBatteryMv: 4400 };
 
   it("says what is on each frame, what there is to show, and what to start from", async () => {
     const s = await setup().open();
     expect(s.frames).toMatchObject([
-      { name: "kitchen", label: "kitchen", model: "L", stands: "portrait", nextWake: "12:00", layouts: L },
-      { name: "hall", model: "7", layouts: SEVEN },
+      { name: "kitchen", label: "kitchen", model: "L", stands: "portrait", shows: {}, now: "portrait", nextWake: "12:00" },
+      { name: "hall", model: "7", now: "7-portrait" },
     ]);
+    expect(s.layouts).toEqual(Object.entries(BUNDLED).map(([id, layout]) => ({ id, layout, standard: true, original: true })));
     expect(s.content.settings.people.map((p) => p.name)).toEqual(["Alva", "Noah", "Sam", "Maja", "Farmor"]);
     expect(s.sources.map((x) => x.id).sort()).toEqual(["electricity", "weather"]);
     // The standard board first, then every example in layouts/.
@@ -287,18 +296,59 @@ describe("/editor/api", () => {
     const photo = await upload(call);
     const edit = { ...PLAIN, zoom: 1.5 };
     const { id } = (await (await call("POST", "backgrounds", made(photo, Code.green, edit))).json()) as { id: string };
-    const saved = await call("PUT", "layout", { frame: "kitchen", layout: { ...DEFAULT_LAYOUT, background: id } });
-    expect(((await saved.json()) as EditorState).frames[0].layouts.portrait.background).toBe(id);
+    const saved = (await (await put(call, { ...DEFAULT_LAYOUT, background: id }, "portrait")).json()) as { state: EditorState; id: string };
+    expect(saved.id).toBe("portrait");
+    expect(saved.state.layouts[0]).toMatchObject({ id: "portrait", original: false, layout: { background: id } });
     expect((await open()).photos).toEqual([photo]);
     expect(await (await call("GET", `backgrounds/${id}`)).json()).toEqual({ photo, edit });
     const jpeg = await call("GET", `photos/${photo}`);
     expect(jpeg.headers.get("Content-Type")).toBe("image/jpeg");
     expect(new Uint8Array(await jpeg.arrayBuffer())).toEqual(JPEG);
-    // The photo is on a frame now.
+    // The photo is in a layout now.
     expect((await call("DELETE", `photos/${photo}`)).status).toBe(422);
-    await call("PUT", "layout", { frame: "kitchen", layout: DEFAULT_LAYOUT });
+    expect((await call("DELETE", "layout", { id: "portrait" })).status).toBe(200);
     expect((await call("DELETE", `photos/${photo}`)).status).toBe(200);
     expect((await open()).photos).toEqual([]);
+  });
+
+  it("shows named layouts on several frames, by the day and the hour", async () => {
+    const { call, open } = setup();
+    await call("POST", "frames", { name: "office", model: "L" });
+    const morning = await add(call, { ...DEFAULT_LAYOUT, name: "Morning" });
+    expect(morning).toBe("morning");
+    const save = (name: string, shows: object, before: object = {}) =>
+      call("PUT", "frames", { name, options: OPTIONS, shows, before: { shows: before } });
+    const time = { layout: morning, days: [1, 2, 3, 4, 5], from: "05:00", to: "11:00" };
+    const portrait = { always: "portrait", times: [time] };
+    expect((await save("kitchen", { portrait })).status).toBe(200);
+    expect((await save("office", { portrait: { always: morning, times: [] } })).status).toBe(200);
+    // Ten in the morning on a Wednesday. The kitchen wakes when the time is over.
+    const frame = async (name: string) => (await open()).frames.find((f) => f.name === name);
+    expect(await frame("kitchen")).toMatchObject({ now: morning, shows: { portrait }, nextWake: "11:00" });
+    expect(await frame("office")).toMatchObject({ now: morning, nextWake: "12:00" });
+    // Saved once, it is changed on both.
+    expect((await put(call, { ...TODAY, name: "Early" }, morning)).status).toBe(200);
+    expect((await open()).layouts.find((l) => l.id === morning)).toEqual({
+      id: morning,
+      layout: { ...TODAY, name: "Early" },
+      standard: false,
+      original: false,
+    });
+    const removed = await call("DELETE", "layout", { id: morning });
+    expect(await removed.json()).toEqual({ error: "It is shown by kitchen, office. Choose another layout there first" });
+
+    const overlap = { portrait: { always: "portrait", times: [time, { layout: morning, from: "10:00", to: "12:00" }] } };
+    expect(await (await save("kitchen", overlap, { portrait })).json()).toEqual({
+      error: expect.stringMatching(/weekdays 05:00–11:00 and every day 10:00–12:00 overlap/),
+    });
+    expect((await save("hall", { portrait })).status).toBe(422);
+    expect((await save("kitchen", { sideways: portrait }, { portrait })).status).toBe(422);
+    // Someone else has changed what it shows.
+    expect((await save("kitchen", {})).status).toBe(409);
+    expect((await save("kitchen", {}, { portrait })).status).toBe(200);
+    expect((await save("office", {}, { portrait: { always: morning, times: [] } })).status).toBe(200);
+    expect((await call("DELETE", "layout", { id: morning })).status).toBe(200);
+    expect((await open()).layouts.every((l) => l.original)).toBe(true);
   });
 
   it("uses one photo on frames of different shapes", async () => {
@@ -306,14 +356,14 @@ describe("/editor/api", () => {
     const photo = await upload(call);
     const small = { frame: "7", orientation: "landscape" } as const;
     expect((await call("POST", "backgrounds", made(photo, Code.red, PLAIN, "7-landscape"))).status).toBe(422);
-    for (const [frame, layout, board, bytes] of [
-      ["kitchen", L.portrait, "portrait", photoBytes(UPRIGHT)],
-      ["hall", SEVEN.landscape, "7-landscape", photoBytes(small)],
+    for (const [layout, board, bytes] of [
+      [L.portrait, "portrait", photoBytes(UPRIGHT)],
+      [SEVEN.landscape, "7-landscape", photoBytes(small)],
     ] as const) {
       const { id } = (await (await call("POST", "backgrounds", made(photo, Code.red, PLAIN, board, bytes))).json()) as { id: string };
-      expect((await call("PUT", "layout", { frame, layout: { ...layout, background: id } })).status).toBe(200);
+      expect((await put(call, { ...layout, background: id }, board)).status).toBe(200);
       // It was cropped for that board and is of no use on another.
-      expect((await call("PUT", "layout", { frame: "hall", layout: { ...SEVEN.portrait, background: id } })).status).toBe(422);
+      expect((await put(call, { ...SEVEN.portrait, background: id }, "7-portrait")).status).toBe(422);
     }
     expect((await open()).photos).toEqual([photo]);
   });
@@ -326,9 +376,12 @@ describe("/editor/api", () => {
       { rows: [{ height: 1700, widgets: [{ type: "date" }] }] },
       { ...DEFAULT_LAYOUT, background: "0".repeat(24) },
     ]) {
-      expect((await call("PUT", "layout", { frame: "kitchen", layout })).status).toBe(422);
+      expect((await put(call, layout, "portrait")).status).toBe(422);
     }
-    expect((await call("PUT", "layout", { frame: "attic", layout: DEFAULT_LAYOUT })).status).toBe(422);
+    expect((await put(call, DEFAULT_LAYOUT, "attic")).status).toBe(422);
+    expect((await put(call, DEFAULT_LAYOUT, "landscape")).status).toBe(422);
+    expect((await put(call, DEFAULT_LAYOUT)).status).toBe(422);
+    expect((await put(call, DEFAULT_LAYOUT, "../state")).status).toBe(400);
     expect((await call("PUT", "layout", "nonsense")).status).toBe(400);
     expect((await call("POST", "photos", new Uint8Array([1, 2, 3]))).status).toBe(422);
     expect((await call("POST", "backgrounds", made(photo, 4))).status).toBe(422);
@@ -346,14 +399,16 @@ describe("/editor/api", () => {
     expect(((await add.json()) as EditorState).frames.map((f) => f.name)).toContain("office");
     expect((await call("POST", "frames", { name: "office", model: "7" })).status).toBe(422);
     const options = { label: "Kontoret", wakeTimes: ["08:00", "13:00"], lowBatteryMv: 4400, autoRotation: false };
-    const named = (await (await call("PUT", "frames", { name: "office", options })).json()) as EditorState;
+    const named = (await (
+      await call("PUT", "frames", { name: "office", options, shows: {}, before: { shows: {} } })
+    ).json()) as EditorState;
     expect(named.frames.find((f) => f.name === "office")).toMatchObject({ label: "Kontoret", options, nextWake: "13:00" });
     for (const wrong of [
       { ...options, wakeTimes: ["25:00"] },
       { ...options, wakeTimes: [] },
       { ...options, downloadUrl: "https://x.example" },
     ]) {
-      expect((await call("PUT", "frames", { name: "office", options: wrong })).status).toBe(422);
+      expect((await call("PUT", "frames", { name: "office", options: wrong, shows: {}, before: { shows: {} } })).status).toBe(422);
     }
     const left = (await (await call("DELETE", "frames", { name: "office" })).json()) as EditorState;
     expect(left.frames.map((f) => f.name)).toEqual(["kitchen", "hall"]);
@@ -424,17 +479,21 @@ describe("/editor/api", () => {
   });
 
   describe("export and import", () => {
-    type File = { frames: Record<string, { layouts: Record<string, Record<string, unknown>> }>; settings: Record<string, unknown> };
+    type File = Record<"frames" | "layouts", Record<string, Record<string, unknown>>> & { settings: Record<string, unknown> };
     const exported = async (call: ReturnType<typeof setup>["call"]) => (await (await call("GET", "export")).json()) as File;
 
     it("takes everything to an empty deployment, but for photos", async () => {
       const from = setup();
       const photo = await upload(from.call);
       const { id } = (await (await from.call("POST", "backgrounds", made(photo, Code.green))).json()) as { id: string };
-      await from.call("PUT", "layout", { frame: "kitchen", layout: { ...TODAY, background: id } });
+      await put(from.call, { ...TODAY, background: id }, "portrait");
+      await add(from.call, { ...TODAY, name: "Evening" });
+      const shows = { "portrait-over": { always: "portrait", times: [{ layout: "evening", days: [6, 7], from: "17:00", to: "22:00" }] } };
+      const repeat = { from: "2026-12-10", every: 2, unit: "week", days: [4] } as const;
+      await from.state.apply({ op: "add_note", text: "Sopor", repeat: { ...repeat, days: [4] }, turns: ["Alva", "Noah"] }, "2026-12-09");
       await from.state.apply({ op: "set_list", list: "shopping", items: ["Mjölk"] }, "2026-12-09");
       const options = { label: "Köket", wakeTimes: ["07:00"], lowBatteryMv: 4400, downloadUrl: "https://frame.example/frame.bmp" };
-      await from.call("PUT", "frames", { name: "kitchen", options });
+      expect((await from.call("PUT", "frames", { name: "kitchen", options, shows, before: { shows: {} } })).status).toBe(200);
       const response = await from.call("GET", "export");
       expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="frame-2026-12-09.json"');
       const text = await response.text();
@@ -452,44 +511,66 @@ describe("/editor/api", () => {
       const [then, now] = [await from.state.get(), await to.state.get()];
       expect(now.settings).toEqual(then.settings);
       expect(now.lists).toEqual(then.lists);
-      expect(now.frames.kitchen).toMatchObject({ wakeTimes: ["07:00"], layouts: { portrait: TODAY } });
-      expect(now.frames.kitchen.layouts.portrait).not.toHaveProperty("background");
+      expect(now.notes).toEqual(then.notes);
+      expect(now.layouts).toEqual({ portrait: TODAY, evening: { ...TODAY, name: "Evening" } });
+      expect(now.frames.kitchen).toMatchObject({ wakeTimes: ["07:00"], shows });
 
       // Back where it came from, the photo and the new address are still there.
       const back = (await (await from.call("POST", "import", JSON.parse(text))).json()) as { lost: number };
       expect(back.lost).toBe(0);
       const again = await from.state.get();
       expect(again.frames).toEqual(then.frames);
+      expect(again.layouts).toEqual(then.layouts);
       expect(again.settings).toEqual(then.settings);
     });
 
-    it("leaves alone the frames the file does not have", async () => {
+    it("leaves alone the frames and layouts the file does not have", async () => {
       const { call, state } = setup();
       const file = await exported(call);
       delete file.frames.hall;
+      await add(call, { ...TODAY, name: "Evening" });
       expect((await call("POST", "import", file)).status).toBe(200);
-      expect(Object.keys((await state.get()).frames)).toEqual(["kitchen", "hall"]);
+      const now = await state.get();
+      expect([Object.keys(now.frames), Object.keys(now.layouts)]).toEqual([["kitchen", "hall"], ["evening"]]);
+    });
+
+    it("takes a file from when layouts belonged to frames", async () => {
+      const { call, state } = setup();
+      const { layouts: _, ...file } = await exported(call);
+      const { shows: __, ...kitchen } = file.frames.kitchen;
+      const old = { ...file, version: 1, frames: { kitchen: { ...kitchen, label: "Köket", layouts: { portrait: TODAY } } } };
+      expect((await call("POST", "import", old)).status).toBe(200);
+      const now = await state.get();
+      expect(now.layouts).toEqual({ "kitchen-portrait": { ...TODAY, name: "Köket" } });
+      expect(now.frames.kitchen.shows).toEqual({ portrait: { always: "kitchen-portrait", times: [] } });
     });
 
     it("changes nothing when something in the file is wrong, and does not repeat an address", async () => {
       const { call, state } = setup();
       const good = await exported(call);
       const { kitchen } = good.frames;
+      const WEEKDAY = { layout: "portrait", days: [1] };
       const calendar = { id: "c9", name: "New", color: "red", url: "ftp://calendar.example/SECRET" };
       for (const bad of [
         "nonsense",
         [],
-        { ...good, version: 2 },
+        { ...good, version: 3 },
         { ...good, extra: 1 },
         { ...good, settings: { ...good.settings, calendars: [calendar] } },
         { ...good, settings: { ...good.settings, sources: { electricity: { area: "SE9" } } } },
         { ...good, frames: { "a:b": kitchen } },
         { ...good, frames: { kitchen: { ...kitchen, model: "9" } } },
         { ...good, frames: { kitchen: { ...kitchen, downloadUrl: "https://x.example/frame.bmp" } } },
-        { ...good, frames: { kitchen: { ...kitchen, layouts: { portrait: { rows: [] } } } } },
-        { ...good, frames: { kitchen: { ...kitchen, layouts: { portrait: SEVEN.portrait } } } },
+        { ...good, layouts: { evening: { rows: [] } } },
+        { ...good, layouts: { "../x": TODAY } },
+        // The frame that shows the standard layout would get one made for another.
+        { ...good, layouts: { portrait: SEVEN.portrait } },
+        { ...good, frames: { kitchen: { ...kitchen, shows: { portrait: { always: "attic" } } } } },
+        { ...good, frames: { kitchen: { ...kitchen, shows: { sideways: { always: "portrait" } } } } },
+        { ...good, frames: { kitchen: { ...kitchen, shows: { "landscape-over": { always: "portrait" } } } } },
+        { ...good, frames: { kitchen: { ...kitchen, shows: { portrait: { always: "portrait", times: [WEEKDAY, WEEKDAY] } } } } },
         { ...good, frames: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i}`, kitchen])) },
-        JSON.parse(`{"version":1,"frames":{"__proto__":${JSON.stringify(kitchen)}}}`),
+        JSON.parse(`{"version":2,"frames":{"__proto__":${JSON.stringify(kitchen)}}}`),
       ]) {
         const r = await call("POST", "import", bad);
         expect(r.status, JSON.stringify(bad).slice(0, 80)).toBe(422);

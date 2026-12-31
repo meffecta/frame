@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { parseHHMM } from "./device/schedule";
+import { parseHHMM, type Wakes } from "./device/schedule";
 import type { FrameSettings } from "./device/settings";
-import { FRAMES, type FrameModel, MAX_SETTING_LENGTH, type Orientation } from "./device/spec";
+import { FRAMES, type FrameModel, MAX_SETTING_LENGTH, type Way } from "./device/spec";
+import { changesOf, type Plan, showsOf } from "./shows";
 
 /**
  * The frames that use this deployment. A frame is known by the user name it
@@ -44,8 +45,8 @@ export type FrameOptions = z.output<typeof FrameOptions>;
 
 export interface Frame extends FrameOptions {
   model: FrameModel;
-  /** Set in the editor or by agents, for each way it can stand. Unset: the bundled one. */
-  layouts: Partial<Record<Orientation, unknown>>;
+  /** Which layouts it shows, and when (src/shows.ts). */
+  shows: Plan;
 }
 export type Frames = Record<string, Frame>;
 
@@ -64,12 +65,18 @@ export const frameName = (user: string): string =>
     .slice(0, 40) || FIRST;
 export const Model = z.enum(FRAMES);
 
-export const newFrame = (model: FrameModel): Frame => ({ ...FrameOptions.parse({}), model, layouts: {} });
+export const newFrame = (model: FrameModel): Frame => ({ ...FrameOptions.parse({}), model, shows: {} });
 
 /** Names come from outside, and "constructor" is on every object. */
 export const frameIn = (frames: Frames, name: string): Frame | undefined => (Object.hasOwn(frames, name) ? frames[name] : undefined);
 
 export const framesOf = (frames: Frames): Frames => (Object.keys(frames).length > 0 ? frames : { [FIRST]: newFrame("L") });
+
+/** When a frame that stands this way wakes: at its own times, and when it is time for another layout. */
+export const wakesOf = (frame: Pick<Frame, "wakeTimes" | "model" | "shows">, way: Way): Wakes => [
+  ...frame.wakeTimes,
+  ...changesOf(showsOf(frame, way)),
+];
 
 export const labelOf = (name: string, frame: Pick<Frame, "label">): string => frame.label || name;
 

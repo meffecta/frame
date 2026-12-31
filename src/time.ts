@@ -103,3 +103,8 @@ export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
     }),
   ]).finally(() => clearTimeout(timer));
 }
+
+/** Days since 1970 of a YYYY-MM-DD key. */
+export const dayNumber = (key: string): number => Date.parse(`${key}T00:00:00Z`) / 86_400_000;
+/** 1 is Monday, 7 is Sunday. */
+export const weekdayOf = (key: string): number => ((dayNumber(key) + 3) % 7) + 1;

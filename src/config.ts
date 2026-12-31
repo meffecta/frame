@@ -1,5 +1,7 @@
 import type { Calendar, Person, Settings } from "./content";
-import type { FrameOptions } from "./frames";
+import type { Wakes } from "./device/schedule";
+import type { Way } from "./device/spec";
+import { type Frame, wakesOf } from "./frames";
 
 /**
  * What drawing a board goes by: the settings under Content, what belongs to the
@@ -13,8 +15,8 @@ export interface Config {
   calendars: Calendar[];
   calendarDays: number;
   people: Person[];
-  /** Of the frame the board is for. */
-  wakeTimes: string[];
+  /** When the frame the board is for wakes. */
+  wakeTimes: Wakes;
   lowBatteryMv: number;
   /** What the sources have been set to, by their id. */
   sources: Settings["sources"];
@@ -37,4 +39,9 @@ export function configFor(settings: Settings, secrets: Config["secrets"] = {}, p
   };
 }
 
-export const withFrame = (config: Config, { wakeTimes, lowBatteryMv }: FrameOptions): Config => ({ ...config, wakeTimes, lowBatteryMv });
+/** For a frame that stands this way. */
+export const withFrame = (config: Config, frame: Frame, way: Way): Config => ({
+  ...config,
+  wakeTimes: wakesOf(frame, way),
+  lowBatteryMv: frame.lowBatteryMv,
+});

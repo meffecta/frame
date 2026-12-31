@@ -1,14 +1,15 @@
 import { backgroundPixels } from "./backgrounds";
 import { type Config, withFrame } from "./config";
 import { encodeBmp4 } from "./device/bmp";
-import { orientationOf, toPanel } from "./device/orientation";
-import { type Board, Color, PANELS, pixelsOf } from "./device/spec";
+import { toPanel, wayOf } from "./device/orientation";
+import { wakeWindow } from "./device/schedule";
+import { type Board, boardKey, Color, orientationOf, PANELS, pixelsOf, type Way } from "./device/spec";
 import { modelOf, type Telemetry } from "./device/telemetry";
-import { FIRST, type Frame, type Frames, frameIn, frameName, framesOf, nameFor, newFrame } from "./frames";
+import { FIRST, type Frame, type Frames, frameIn, frameName, framesOf, nameFor, newFrame, wakesOf } from "./frames";
 import { sha256 } from "./hash";
 import { say } from "./kit/words";
-import { resolveLayout } from "./layout/default";
 import { place } from "./layout/engine";
+import { type Layouts, resolveLayout } from "./layout/library";
 import { parseLayout } from "./layout/schema";
 import { buildContext } from "./render/context";
 import { drawBoard } from "./render/dashboard";
@@ -16,8 +17,8 @@ import { requestsOf } from "./render/draw";
 import { areas, fillOpen } from "./render/ground";
 import { strings } from "./render/i18n";
 import { type Ground, type RenderAssets, rasterize } from "./render/renderer";
+import { layoutAt, showsOf } from "./shows";
 import { type Answers, collect, type SourceState } from "./sources/collect";
-
 import { emptyState, type StateStore } from "./state/state";
 import { getJson, putJson, type Store } from "./store";
 import { localParts } from "./time";
@@ -38,6 +39,8 @@ export interface FrameMeta {
 }
 
 export interface RenderStatus extends FrameMeta {
+  /** How the frame stood. */
+  way: Way;
   renderMs: number;
   /** The image differs from the one before. */
   changed: boolean;
@@ -48,8 +51,8 @@ export interface RenderStatus extends FrameMeta {
   /** What the widgets asked for, and how that went. */
   sources: Record<string, SourceState>;
   problems: string[];
-  /** Name of the layout drawn, and whether it was set through the API. */
-  layout?: { name?: string; custom: boolean };
+  /** The layout drawn, and whether it is another than the bundled one. */
+  layout: { id: string; name?: string; custom: boolean };
 }
 
 export interface PipelineContext {
@@ -78,11 +81,14 @@ export interface RenderOptions {
 /** A frame that has not called for this long is not drawn for any more. */
 const GONE_MS = 30 * 86_400_000;
 
-/** A frame, and how it stands. */
+/** A frame, how it stands, and the id of the layout it is to show. */
 export interface Standing extends Board {
   name: string;
+  way: Way;
+  layout: string;
 }
 type Lookup = Pick<PipelineContext, "store" | "now" | "state" | "frame">;
+type Clock = Lookup & { config: Pick<Config, "timezone"> };
 
 const allFrames = async ({ state }: Pick<PipelineContext, "state">): Promise<Frames> => framesOf((await state?.get())?.frames ?? {});
 const telemetryOf = ({ store }: Pick<PipelineContext, "store">, name: string) => getJson<Telemetry>(store, keysOf(name).telemetry);
@@ -115,28 +121,38 @@ export async function identify(ctx: Lookup & { state: StateStore }, user: string
 }
 
 /**
- * The frame and which way up it stands: what it said the last time it asked
- * for the image, or as the image already is when it did not say.
+ * Which layout is for now, or for the wake that is coming up: the picture for
+ * 17:00 is drawn some minutes before, and is to be the one for the evening.
  */
-export async function currentBoard(ctx: Lookup): Promise<Standing> {
+function layoutNow({ now, config }: Pick<Clock, "now" | "config">, frame: Frame, way: Way): string {
+  const { start } = wakeWindow(now, wakesOf(frame, way), config.timezone);
+  const { hour, minute, weekday } = localParts(start > now ? start : now, config.timezone);
+  return layoutAt(showsOf(frame, way), weekday || 7, hour * 60 + minute);
+}
+
+/**
+ * The frame and which way up it stands: what it said the last time it asked
+ * for the image, or as it was drawn for when it did not say.
+ */
+export async function currentBoard(ctx: Clock): Promise<Standing> {
   const name = ctx.frame ?? (await framesInUse(ctx))[0];
-  const { model, autoRotation } = frameIn(await allFrames(ctx), name) ?? newFrame("L");
-  // The frame has been told not to turn, so it is not to turn from here either.
-  if (autoRotation === false) return { name, frame: model, orientation: "portrait" };
-  const said = orientationOf((await telemetryOf(ctx, name))?.orientation);
-  const drawn = (await getJson<RenderStatus>(ctx.store, keysOf(name).status))?.orientation;
-  return { name, frame: model, orientation: said ?? drawn ?? "portrait" };
+  const frame = frameIn(await allFrames(ctx), name) ?? newFrame("L");
+  const said = wayOf((await telemetryOf(ctx, name))?.orientation);
+  const drawn = (await getJson<RenderStatus>(ctx.store, keysOf(name).status))?.way;
+  // When the frame has been told not to turn, it is not to turn from here either.
+  const way = frame.autoRotation === false ? "portrait" : (said ?? drawn ?? "portrait");
+  return { name, frame: frame.model, orientation: orientationOf(way), way, layout: layoutNow(ctx, frame, way) };
 }
 
 /** Every frame in use and how it stands, the one that called last first. */
-export async function boardsInUse(ctx: Lookup): Promise<Standing[]> {
+export async function boardsInUse(ctx: Clock): Promise<Standing[]> {
   return Promise.all((await framesInUse(ctx)).map((frame) => currentBoard({ ...ctx, frame })));
 }
 
-function chooseLayout(standing: Standing, layouts: Frame["layouts"], wanted: unknown) {
-  if (wanted === undefined) return resolveLayout(layouts, standing);
+function chooseLayout(standing: Standing, layouts: Layouts, wanted: unknown) {
+  if (wanted === undefined) return resolveLayout(layouts, standing, standing.layout);
   const { layout, problems } = parseLayout(wanted);
-  return layout ? { layout, custom: true, problems: [] } : { ...resolveLayout({}, { ...standing, orientation: "portrait" }), problems };
+  return layout ? { id: "", layout, custom: true, problems: [] } : { ...resolveLayout({}, standing, boardKey(standing)), problems };
 }
 
 /** Load what the layout needs and lay the board out as SVG. This is the cheap part of a render. */
@@ -145,9 +161,9 @@ async function compose(ctx: PipelineContext, options: RenderOptions = {}) {
   const state = (await ctx.state?.get()) ?? emptyState();
   const standing = await currentBoard(ctx);
   const own = frameIn(framesOf(state.frames), standing.name) ?? newFrame(standing.frame);
-  const config = withFrame(ctx.config, own);
+  const config = withFrame(ctx.config, own, standing.way);
   const t = strings(config.locale);
-  const resolved = chooseLayout(standing, own.layouts, options.layout);
+  const resolved = chooseLayout(standing, state.layouts, options.layout);
   const { layout } = resolved;
   const { background, frame, orientation } = layout;
   const board: Board = { frame, orientation };
@@ -181,10 +197,11 @@ async function compose(ctx: PipelineContext, options: RenderOptions = {}) {
     ground,
     photo,
     board,
+    standing,
     /** Identifies what is behind the widgets. */
     behind: JSON.stringify([ground, photo ? background : null]),
     sources: Object.fromEntries([...answers].map(([key, a]) => [key, a.status])),
-    layout: { name: layout.name, custom: resolved.custom },
+    layout: { id: resolved.id, name: layout.name, custom: resolved.custom },
     layoutProblems: [...layoutProblems, ...broken],
   };
 }
@@ -236,6 +253,7 @@ export async function refresh(ctx: PipelineContext, options: { force?: boolean }
     etag,
     renderedAt,
     orientation,
+    way: board.standing.way,
     renderMs: Date.now() - started,
     changed,
     drawn: drawn !== undefined,

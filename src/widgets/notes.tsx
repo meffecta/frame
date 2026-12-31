@@ -6,7 +6,8 @@ export const notes = defineWidget({
   type: "notes",
   name: "Notes",
   group: "Family",
-  description: "Notes for everyone, set by agents through the API (notes for one person appear in that person's row instead).",
+  description:
+    "Notes for everyone, and recurring ones on their day and the day before (notes for one person appear in that person's row instead).",
   options: {
     title: heading("'Kom ihåg' / 'Remember'"),
     max: z
@@ -33,10 +34,10 @@ export const notes = defineWidget({
     let room = Math.floor((rect.h - HEAD_H) / lineH);
     const shown: { text: string; lines: number }[] = [];
     for (const note of notes.slice(0, options.max)) {
-      const lines = Math.min(2, Math.ceil(note.text.length / perLine));
+      const lines = Math.min(2, Math.ceil(note.length / perLine));
       if (lines > room) break;
       room -= lines;
-      shown.push({ text: note.text, lines });
+      shown.push({ text: note, lines });
     }
     return (
       <div style={{ display: "flex", flexDirection: "column", width: rect.w, height: rect.h, overflow: "hidden" }}>

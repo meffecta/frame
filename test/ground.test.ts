@@ -133,10 +133,7 @@ describe("a background photo", () => {
     const ids = [];
     for (const c of [Code.green, Code.blue]) ids.push(await keep(ctx.store, { pixels: plain(c), edit, board: UPRIGHT }));
     const use = (id: string) =>
-      ctx.state.apply(
-        { op: "set_layout", frame: "frame", orientation: "portrait", layout: { ...board(text({})), background: id } },
-        "2026-12-09",
-      );
+      ctx.state.apply({ op: "set_layout", id: "portrait", layout: { ...board(text({})), background: id } }, "2026-12-09");
     await use(ids[0]);
     await refresh(ctx);
     expect(await refresh(ctx)).toMatchObject({ drawn: false });

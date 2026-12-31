@@ -1,12 +1,15 @@
 import { emptySettings, type Settings } from "../content";
-import type { FrameModel, Orientation } from "../device/spec";
-import { type FrameOptions, type Frames, frameIn, framesOf, MAX_FRAMES, newFrame } from "../frames";
+import { BOARDS, type Board, boardKey, type FrameModel, orientationOf, WAYS } from "../device/spec";
+import { type FrameOptions, type Frames, frameIn, framesOf, labelOf, MAX_FRAMES, newFrame } from "../frames";
+import { BUNDLED } from "../layout/bundled";
+import type { Repeat } from "../repeat";
+import { type Plan, showsOf } from "../shows";
 import { addDays } from "../time";
 
 /**
  * Everything that is set while the system runs: the content all frames share
- * (settings, notes, lists, the meal plan and occasions to count down to), and
- * the frames with their layouts. One small JSON document. Notes, lists, meals,
+ * (settings, notes, lists, the meal plan and occasions to count down to), the
+ * layouts, and the frames that show them. One small JSON document. Notes, lists, meals,
  * occasions and layouts can be changed by agents too.
  * `applyOp` is the only way it changes, so the Durable Object, tests and
  * `pnpm render --state` all behave the same.
@@ -17,6 +20,10 @@ export interface Note {
   text: string;
   /** Show in this person's row. Omitted: a note for everyone. */
   person?: string;
+  /** Show it on the days it falls on, and the day before as something for tomorrow. Omitted: every day. */
+  repeat?: Repeat;
+  /** With `repeat`: whose turn it is goes round among these, one time each. Takes the place of `person`. */
+  turns?: string[];
   /** Last local day the note is shown (YYYY-MM-DD). Omitted: until removed. */
   until?: string;
 }
@@ -41,11 +48,13 @@ export interface BoardState {
   /** Dinner per local date. */
   meals: Record<string, string>;
   countdowns: Countdown[];
+  /** By id (src/layout/library.ts). Any frame of the right kind can show them. */
+  layouts: Record<string, unknown>;
   frames: Frames;
 }
 
 export const LIMITS = {
-  notes: 20,
+  notes: 40,
   noteText: 80,
   lists: 8,
   listItems: 30,
@@ -53,15 +62,16 @@ export const LIMITS = {
   mealText: 60,
   mealDays: 21,
   countdowns: 20,
+  layouts: 40,
   title: 40,
 } as const;
 
 export function emptyState(): BoardState {
-  return { rev: 0, settings: emptySettings(), notes: [], lists: {}, meals: {}, countdowns: [], frames: {} };
+  return { rev: 0, settings: emptySettings(), notes: [], lists: {}, meals: {}, countdowns: [], layouts: {}, frames: {} };
 }
 
 export type Op =
-  | { op: "add_note"; text: string; person?: string; until?: string }
+  | { op: "add_note"; text: string; person?: string; repeat?: Repeat; turns?: string[]; until?: string }
   | { op: "remove_note"; id: string }
   | { op: "clear_notes"; person?: string }
   | { op: "set_list"; list: string; title?: string; items: string[] }
@@ -72,14 +82,17 @@ export type Op =
   | { op: "remove_countdown"; id: string }
   /** From the editor: these parts of the content as they are to be, checked by the caller. */
   | { op: "set_content"; content: Partial<Pick<BoardState, "settings" | "notes" | "lists" | "meals" | "countdowns">> }
-  /** From a file: all of the content, and the frames. Checked by the caller. */
+  /** From a file: all of the content, the layouts and the frames. Checked by the caller. */
   | { op: "restore"; content: Omit<BoardState, "rev"> }
   /** A frame that is new. With `replaces`, it takes over what was arranged before any frame had called. */
   | { op: "add_frame"; frame: string; model: FrameModel; replaces?: string }
-  | { op: "set_frame"; frame: string; options: FrameOptions }
+  /** Its settings, or what it shows, or both. */
+  | { op: "set_frame"; frame: string; options?: FrameOptions; shows?: Plan }
   | { op: "remove_frame"; frame: string }
-  | { op: "set_layout"; frame: string; orientation: Orientation; layout: unknown }
-  | { op: "reset_layout"; frame: string; orientation: Orientation };
+  /** Checked by the caller. Without an id it is a new one. */
+  | { op: "set_layout"; id?: string; layout: unknown }
+  /** A standard one goes back to how it came. */
+  | { op: "remove_layout"; id: string };
 
 export class StateError extends Error {}
 
@@ -120,7 +133,15 @@ export function applyOp(input: BoardState, op: Op, today: string): { state: Boar
       const used = new Set(state.notes.map((n) => n.id));
       let n = state.notes.length + 1;
       while (used.has(`n${n}`)) n++;
-      const note: Note = { id: `n${n}`, text, ...(op.person ? { person: op.person } : {}), ...(op.until ? { until: op.until } : {}) };
+      const { person, repeat, turns, until } = op;
+      const note: Note = {
+        id: `n${n}`,
+        text,
+        ...(person ? { person } : {}),
+        ...(repeat ? { repeat } : {}),
+        ...(turns ? { turns } : {}),
+        ...(until ? { until } : {}),
+      };
       state.notes.push(note);
       result = { note };
       break;
@@ -206,27 +227,55 @@ export function applyOp(input: BoardState, op: Op, today: string): { state: Boar
       const { [op.replaces ?? ""]: before, ...others } = op.replaces ? framesOf(state.frames) : state.frames;
       if (frameIn(others, op.frame)) throw new StateError(`There is a frame called "${op.frame}" already`);
       if (Object.keys(others).length >= MAX_FRAMES) throw new StateError(`There can be at most ${MAX_FRAMES} frames`);
-      // A layout made for the other model does not fit.
-      const layouts = before?.model === op.model ? before.layouts : {};
-      state.frames = { ...others, [op.frame]: { ...newFrame(op.model), ...before, model: op.model, layouts } };
+      // Layouts made for the other model do not fit.
+      const shows = before?.model === op.model ? before.shows : {};
+      state.frames = { ...others, [op.frame]: { ...newFrame(op.model), ...before, model: op.model, shows } };
       result = { frame: op.frame };
       break;
     }
     case "set_frame": {
-      const { model, layouts } = known(state, op.frame);
-      state.frames[op.frame] = { ...op.options, model, layouts };
+      const { model, shows, ...options } = known(state, op.frame);
+      const frame = { ...(op.options ?? options), model, shows: op.shows ?? shows };
+      const wrong = misplaced(state.layouts, frame);
+      if (wrong) throw new StateError(wrong);
+      state.frames[op.frame] = frame;
       break;
     }
     case "remove_frame":
       known(state, op.frame);
       delete state.frames[op.frame];
       break;
-    case "set_layout":
-      known(state, op.frame).layouts[op.orientation] = op.layout;
+    case "set_layout": {
+      const now = op.id === undefined ? undefined : headOf(state.layouts, op.id);
+      if (op.id !== undefined && !now) throw new StateError(`No layout "${op.id}"`);
+      const next = { ...now, ...headOfRaw(op.layout) };
+      const name = clean(next.name ?? "", LIMITS.title);
+      if (!name) throw new StateError("The layout needs a name");
+      if (now && boardKey(now) !== boardKey(next)) throw new StateError(`"${now.name}" is made for another kind of frame`);
+      const there = layoutIds(state.layouts).some((id) => {
+        const other = headOf(state.layouts, id)!;
+        return id !== op.id && boardKey(other) === boardKey(next) && same(other.name ?? "", name);
+      });
+      if (there) throw new StateError(`There is a layout called "${name}" already`);
+      if (!now && Object.keys(state.layouts).length >= LIMITS.layouts)
+        throw new StateError(`There can be at most ${LIMITS.layouts} layouts`);
+      let id = op.id ?? slug(name);
+      for (let n = 2; !now && headOf(state.layouts, id); n++) id = `${slug(name)}-${n}`;
+      state.layouts[id] = { ...(op.layout as object), name };
+      result = { id, name };
       break;
-    case "reset_layout":
-      delete known(state, op.frame).layouts[op.orientation];
+    }
+    case "remove_layout": {
+      if (!Object.hasOwn(state.layouts, op.id)) throw new StateError(`No layout "${op.id}" to remove`);
+      const frames = Object.entries(state.frames).filter(([, f]) => shownBy(f).has(op.id));
+      if (!Object.hasOwn(BUNDLED, op.id) && frames.length > 0) {
+        const names = frames.map(([name, f]) => labelOf(name, f)).join(", ");
+        throw new StateError(`It is shown by ${names}. Choose another layout there first`);
+      }
+      delete state.layouts[op.id];
+      result = { removed: op.id };
       break;
+    }
   }
   state.rev = input.rev + 1;
   return { state, result };
@@ -238,6 +287,43 @@ function known(state: BoardState, name: string) {
   const frame = frameIn(state.frames, name);
   if (!frame) throw new StateError(`No frame called "${name}". Frames: ${Object.keys(state.frames).join(", ")}`);
   return frame;
+}
+
+/** What the rules here need to know of a layout. The rest has been checked by whoever saves it. */
+type Head = Board & { name?: string };
+function headOfRaw(raw: unknown): Head {
+  const { name, frame = "L", orientation = "portrait" } = raw as Partial<Head>;
+  return { ...(name ? { name } : {}), frame, orientation };
+}
+/** A layout that is there, saved or bundled. */
+function headOf(layouts: BoardState["layouts"], id: string): Head | undefined {
+  const raw = Object.hasOwn(layouts, id) ? layouts[id] : Object.hasOwn(BUNDLED, id) ? BUNDLED[id] : undefined;
+  return raw === undefined ? undefined : headOfRaw(raw);
+}
+const layoutIds = (layouts: BoardState["layouts"]) => [...new Set([...BOARDS.map(boardKey), ...Object.keys(layouts)])];
+
+type Showing = Pick<Frames[string], "model" | "shows">;
+/** The layouts a frame can come to show. */
+const shownBy = (frame: Showing): Set<string> =>
+  new Set(
+    WAYS.flatMap((way) => {
+      const { always, times } = showsOf(frame, way);
+      return [always, ...times.map((t) => t.layout)];
+    }),
+  );
+
+/** What is wrong with the layouts a frame is to show, if anything: they have to be there, and be made for it. */
+export function misplaced(layouts: BoardState["layouts"], frame: Showing): string | undefined {
+  for (const way of WAYS) {
+    const { always, times } = showsOf(frame, way);
+    for (const id of [always, ...times.map((t) => t.layout)]) {
+      const head = headOf(layouts, id);
+      if (!head) return `There is no layout "${id}"`;
+      if (boardKey(head) !== boardKey({ frame: frame.model, orientation: orientationOf(way) }))
+        return `"${head.name}" is made for another kind of frame, or for another way to stand`;
+    }
+  }
+  return undefined;
 }
 
 function dedupe(items: string[]): string[] {

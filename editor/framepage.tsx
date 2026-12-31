@@ -1,30 +1,36 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { FRAMES, PANELS } from "../src/device/spec";
+import { FRAMES, PANELS, pixelsOf } from "../src/device/spec";
+import { Plan } from "../src/shows";
 import { api, type EditorState, type FrameView } from "./api";
-import { Choice, Cross, Field, Range, TextInput } from "./fields";
+import { Choice, Cross, Field, Plus, Range, TextInput } from "./fields";
+import { hashOf } from "./place";
+import { layoutName, PlanForm, WAY_NAMES } from "./shows";
 import { type Said, Top, useGuard } from "./top";
 
 const when = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const volts = (mv: number) => `${(mv / 1000).toFixed(2)} V`;
 
 /** The frames there are, beside the settings of one of them. */
-export function FrameList({ frames, chosen, onChoose, onAdd }: ListProps) {
+export function FrameList({ frames, chosen, unsaved }: ListProps) {
   return (
     <nav class="shelf" aria-label="Frames">
       <ul class="places">
         {frames.map((f) => (
           <li key={f.name}>
-            <button type="button" aria-current={f.name === chosen ? "page" : undefined} onClick={() => onChoose(f.name)}>
+            <a href={hashOf({ part: "frames", frame: f.name })} aria-current={f.name === chosen ? "page" : undefined}>
               {f.label}
-              <small>{f.lastCall ? `Called ${when.format(new Date(f.lastCall))}` : "Has never called"}</small>
-            </button>
+              <small>
+                {unsaved(f.name) ? "Not saved" : f.lastCall ? `Called ${when.format(new Date(f.lastCall))}` : "Has never called"}
+              </small>
+            </a>
           </li>
         ))}
         <li>
-          <button type="button" aria-current={chosen === undefined ? "page" : undefined} onClick={onAdd}>
-            <span aria-hidden="true">+ </span>Add a frame
-          </button>
+          <a href={hashOf({ part: "frames", add: true })} aria-current={chosen === undefined ? "page" : undefined}>
+            <Plus />
+            Add a frame
+          </a>
         </li>
       </ul>
     </nav>
@@ -34,12 +40,12 @@ interface ListProps {
   frames: FrameView[];
   /** None of them: a new one is being added. */
   chosen?: string;
-  onChoose(name: string): void;
-  onAdd(): void;
+  unsaved(name: string): boolean;
 }
 
 interface Props {
   frame: FrameView;
+  layouts: EditorState["layouts"];
   active: boolean;
   nav: ComponentChildren;
   list: ComponentChildren;
@@ -51,6 +57,9 @@ const KEEP = "as it is";
 const SETTING = [KEEP, "on", "off"] as const;
 const shown = (v: boolean | undefined) => (v === undefined ? KEEP : v ? "on" : "off");
 const meant = (v: (typeof SETTING)[number]) => (v === KEEP ? undefined : v === "on");
+
+/** The same text for the same plan, in whatever order the ways were set. */
+const showsText = (plan: FrameView["shows"]) => JSON.stringify(Object.entries(plan).sort(([a], [b]) => a.localeCompare(b)));
 
 const FIRMWARE = "https://paperlesspaper.github.io/paperlesspaper-firmware-offline/";
 
@@ -98,15 +107,52 @@ function Connection({ user }: { user: string }) {
   );
 }
 
-/** What is set for one frame. What it shows is arranged elsewhere (arrange.tsx). */
-export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Props) {
+/** What the frame shows now, drawn by the backend. */
+function Now({ frame, layouts, active }: Pick<Props, "frame" | "layouts" | "active">) {
+  const shown = layouts.find((l) => l.id === frame.now);
+  const [picture, setPicture] = useState<string>();
+  useEffect(() => {
+    if (!active || !shown) return;
+    const abort = new AbortController();
+    api.preview(frame.name, shown.layout, false, abort.signal).then(
+      (png) =>
+        setPicture((old) => {
+          if (old) URL.revokeObjectURL(old);
+          return URL.createObjectURL(png);
+        }),
+      () => undefined,
+    );
+    return () => abort.abort();
+  }, [active, shown, frame.name]);
+  if (!shown) return null;
+  const { width, height } = pixelsOf(shown.layout);
+  return (
+    <a class="now" href={hashOf({ part: "layouts", layout: shown.id })} style={{ aspectRatio: `${width} / ${height}` }}>
+      {picture ? <img src={picture} alt={`${frame.label} with the layout ${layoutName(shown)}`} /> : null}
+    </a>
+  );
+}
+
+/** One frame: what it shows and when, and what is set for it. The layouts themselves are arranged elsewhere (arrange.tsx). */
+export function FramePage({ frame, layouts, active, nav, list, onDirty, onState }: Props) {
+  const [opened, setOpened] = useState(frame);
   const [options, setOptions] = useState(frame.options);
+  const [shows, setShows] = useState(frame.shows);
   const [said, setSaid] = useState<Said>();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
-  const dirty = JSON.stringify(options) !== JSON.stringify(frame.options);
+  const dirty = JSON.stringify(options) !== JSON.stringify(opened.options) || showsText(shows) !== showsText(opened.shows);
   useEffect(() => onDirty(dirty), [dirty]);
   useGuard(dirty);
+  const start = (f: FrameView) => {
+    setOpened(f);
+    setOptions(f.options);
+    setShows(f.shows);
+  };
+  // An agent has changed what it shows. Unless something is being changed here, that is what to see.
+  useEffect(() => {
+    if (!dirty) start(frame);
+  }, [frame]);
   const set = (change: Partial<FrameView["options"]>) => {
     setOptions((o) => ({ ...o, ...change }));
     setSaid(undefined);
@@ -126,50 +172,91 @@ export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Pr
   const save = () => {
     const label = options.label?.trim();
     const wakeTimes = [...new Set(options.wakeTimes.filter(Boolean))].sort();
+    const plan = Plan.safeParse(shows);
+    if (!plan.success) return setSaid({ text: `Not saved. ${plan.error.issues[0].message}.`, bad: true });
     act(
-      () => api.saveFrame(frame.name, { ...options, label: label || undefined, wakeTimes }),
+      () =>
+        api.saveFrame(frame.name, {
+          options: { ...options, label: label || undefined, wakeTimes },
+          shows: plan.data,
+          before: { shows: opened.shows },
+        }),
       (next) => {
         const now = next.frames.find((f) => f.name === frame.name);
-        if (now) setOptions(now.options);
-        setSaid({ text: "Saved. The frame gets it the next time it wakes." });
+        if (now) start(now);
+        setSaid({ text: now?.lastCall ? `Saved. The frame gets it when it wakes, at ${now.nextWake}.` : "Saved." });
       },
     );
   };
   const { wakeTimes } = options;
+  const current = layouts.find((l) => l.id === frame.now);
   return (
     <div class="app page" hidden={!active}>
       <Top nav={nav} said={said ?? { text: dirty ? "Not saved yet." : "" }}>
-        <button type="button" class="quiet" disabled={!dirty || busy} onClick={() => setOptions(frame.options)}>
+        <button type="button" class="quiet" disabled={!dirty || busy} onClick={() => start(frame)}>
           Undo changes
         </button>
         <button type="button" class="save" disabled={!dirty || busy} onClick={save}>
-          {busy ? "Saving…" : "Save settings"}
+          {busy ? "Saving…" : "Save frame"}
         </button>
       </Top>
       {list}
       <main class="sheet">
-        <div class="form">
+        <div class="form roomy">
           <h2>{frame.label}</h2>
-          <dl class="facts">
-            <dt>Model</dt>
-            <dd>{PANELS[frame.model].name}</dd>
-            <dt>User name</dt>
-            <dd>{frame.name}</dd>
-            <dt>Last called</dt>
-            <dd>{frame.lastCall ? when.format(new Date(frame.lastCall)) : "Never"}</dd>
-            {frame.lastCall ? (
-              <>
-                <dt>Wakes next</dt>
-                <dd>{frame.nextWake}</dd>
-              </>
-            ) : null}
-            {frame.batteryMv ? (
-              <>
-                <dt>Battery</dt>
-                <dd>{volts(frame.batteryMv)}</dd>
-              </>
-            ) : null}
-          </dl>
+          <div class="overview">
+            <Now frame={frame} layouts={layouts} active={active} />
+            <dl class="facts">
+              {current ? (
+                <>
+                  <dt>Shows now</dt>
+                  <dd>{layoutName(current)}</dd>
+                </>
+              ) : null}
+              {frame.lastCall ? (
+                <>
+                  <dt>Stands</dt>
+                  <dd>{WAY_NAMES[frame.stands]}</dd>
+                </>
+              ) : null}
+              <dt>Model</dt>
+              <dd>{PANELS[frame.model].name}</dd>
+              <dt>User name</dt>
+              <dd>{frame.name}</dd>
+              <dt>Last called</dt>
+              <dd>{frame.lastCall ? when.format(new Date(frame.lastCall)) : "Never"}</dd>
+              {frame.lastCall ? (
+                <>
+                  <dt>Wakes next</dt>
+                  <dd>{frame.nextWake}</dd>
+                </>
+              ) : null}
+              {frame.batteryMv ? (
+                <>
+                  <dt>Battery</dt>
+                  <dd>{volts(frame.batteryMv)}</dd>
+                </>
+              ) : null}
+            </dl>
+          </div>
+
+          <h3>What it shows</h3>
+          <p class="hint">
+            One layout for all the time, and others for certain days and hours. The frame wakes when a time starts and when it ends. Turn
+            the frame, and it shows what is chosen for how it stands. Layouts are made under{" "}
+            <a href={hashOf({ part: "layouts" })}>Layouts</a>.
+          </p>
+          <PlanForm
+            frame={frame}
+            plan={shows}
+            layouts={layouts}
+            onPlan={(p) => {
+              setShows(p);
+              setSaid(undefined);
+            }}
+          />
+
+          <h3>Settings</h3>
 
           <Field label="Name" help="What it is called here. Without one: its user name.">
             {(id) => (
@@ -206,9 +293,12 @@ export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Pr
               ))}
             </ul>
             <button type="button" class="more" disabled={wakeTimes.length >= 24} onClick={() => set({ wakeTimes: [...wakeTimes, ""] })}>
+              <Plus />
               Add a time
             </button>
-            <p class="help">It fetches a new picture each time. More often drains the battery sooner.</p>
+            <p class="help">
+              It fetches a new picture each time, and also when one of the times above starts or ends. More often drains the battery sooner.
+            </p>
           </fieldset>
           <Range
             label="Say that the battery is low below"
@@ -226,13 +316,17 @@ export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Pr
             value={shown(options.autoRotation)}
             onChange={(v) => set({ autoRotation: meant(v) })}
           />
+          <p class="help">Off: it always shows what is chosen for upright.</p>
           <Choice
             label="Wake when it is moved"
             options={SETTING}
             value={shown(options.motionWakeup)}
             onChange={(v) => set({ motionWakeup: meant(v) })}
           />
-          <p class="help">"As it is" leaves what is set in the frame itself.</p>
+          <p class="help">
+            On: turn the frame, and it changes at once. Off: it does so the next time it wakes, or when you press its button. "As it is"
+            leaves what is set in the frame itself.
+          </p>
 
           <Connection user={frame.name} />
 
@@ -257,7 +351,7 @@ export function FrameSettings({ frame, active, nav, list, onDirty, onState }: Pr
 
           <h3>Remove</h3>
           <p class="hint">
-            Its settings and both its layouts go. A frame that is still in use comes back by itself, with the standard ones.
+            Its settings go, and the layouts stay. A frame that is still in use comes back by itself, with the standard layout.
           </p>
           {asking ? (
             <div class="buttons">
@@ -313,6 +407,7 @@ export function NewFrame({ nav, list, onAdded }: { nav: ComponentChildren; list:
           </Field>
           <Choice label="Model" options={FRAMES} value={model} name={(m) => PANELS[m].name} onChange={(m) => setModel(m)} />
           <button type="submit" class="more" disabled={!name.trim() || busy}>
+            <Plus />
             Add the frame
           </button>
           <Connection user={name.trim()} />
