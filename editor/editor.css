@@ -798,6 +798,10 @@ input[aria-invalid="true"] {
   border-left: 1px solid var(--line);
   background: #fff;
 }
+/* Nothing beside it to be parted from. */
+.alone .sheet {
+  border-left: 0;
+}
 .form {
   max-width: 760px;
   padding: 32px 40px 80px;
