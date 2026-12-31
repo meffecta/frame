@@ -80,6 +80,16 @@ const siteFetch: typeof fetch = async (input, init) => {
   return fixtureFetch(input, init);
 };
 
+/** The same weather and prices two days later: the fixtures have no hours for the weekend. */
+const weekendFetch: typeof fetch = async (input, init) => {
+  const url = String(input instanceof Request ? input.url : input);
+  const shift = (text: string, days: number) =>
+    text.replace(/2026-12-(\d\d)/g, (_, d) => new Date(Date.UTC(2026, 11, Number(d) + days)).toISOString().slice(0, 10));
+  if (url.includes("api.met.no")) return new Response(shift(await (await siteFetch(input, init)).text(), 2));
+  if (url.endsWith("/12-12_SE3.json")) return new Response(shift(fixtureFile("electricity-2026-12-09.json"), 3));
+  return siteFetch(input, init);
+};
+
 const config = fixtureConfig({
   locale: "en-GB",
   people: [
@@ -94,22 +104,19 @@ const config = fixtureConfig({
 const assets = loadNodeAssets();
 mkdirSync("site/boards", { recursive: true });
 
-async function render(name: string, layout: unknown, now: string) {
+async function render(name: string, layout: unknown, now: string, fetch = siteFetch) {
   // Without a notes widget, notes for everyone go in the shared row. Leave them out there: the example stays easy to read.
   const shared = JSON.stringify(layout).includes('"notes"');
   const notes = NOTES.filter((n) => shared || n.person);
   const state = new MemoryStateStore({ ...emptyState(), ...STATE, notes });
-  const result = await renderDashboard(
-    { config, now: new Date(now), store: new MemoryStore(), fetch: siteFetch, assets, state },
-    { layout },
-  );
+  const result = await renderDashboard({ config, now: new Date(now), store: new MemoryStore(), fetch, assets, state }, { layout });
   const problems = [...config.problems, ...result.layoutProblems];
   if (problems.length > 0) throw new Error(`${name}: ${problems.join("; ")}`);
   return result;
 }
 
-async function draw(name: string, file: string, now: string) {
-  const { codes, width, height } = await render(name, JSON.parse(readFileSync(file, "utf8")), now);
+async function draw(name: string, file: string, now: string, fetch = siteFetch) {
+  const { codes, width, height } = await render(name, JSON.parse(readFileSync(file, "utf8")), now, fetch);
   writeFileSync(`site/boards/${name}.png`, await encodePreviewPng(codes, width, height, "panel"));
   console.log(`site/boards/${name}.png`);
 }
@@ -122,6 +129,11 @@ for (const [time, utcHour] of [
 ]) {
   await draw(`today-${time}`, "layouts/today.json", `2026-12-10T${utcHour}:00:00Z`);
 }
+
+// One frame, by the day and the hour: Friday morning, Saturday, and an evening.
+await draw("weekday", "layouts/today.json", "2026-12-11T05:00:00Z");
+await draw("weekend", "layouts/kitchen.json", "2026-12-12T08:00:00Z", weekendFetch);
+await draw("evening", "layout.json", "2026-12-10T16:00:00Z");
 
 const layouts = [];
 for (const [id, file] of [

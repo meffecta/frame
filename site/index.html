@@ -27,6 +27,7 @@
     <header class="top wrap">
       <a class="name" href="./">frame</a>
       <nav aria-label="Main">
+        <a href="#editor">Editor</a>
         <a href="#layout">Layout</a>
         <a href="#widgets">Widgets</a>
         <a href="#assistants">Assistants</a>
@@ -96,8 +97,8 @@
             </tr>
             <tr>
               <th scope="row"><i class="dot yellow"></i>Reminders</th>
-              <td>Notes, the shopping list, dinner for the week, and the days left until something nice.</td>
-              <td>Your AI assistant, or any script of your own</td>
+              <td>Notes, whose turn it is to take the bins out, the shopping list, dinner for the week, and the days left until something nice.</td>
+              <td>You, in the editor, or your AI assistant</td>
             </tr>
             <tr>
               <th scope="row"><i class="dot green"></i>Electricity</th>
@@ -109,11 +110,41 @@
         <p class="after">The board speaks English, Swedish, Norwegian and German.</p>
       </section>
 
+      <section class="wrap editor" id="editor" aria-labelledby="editor-title">
+        <h2 id="editor-title">Another board for the weekend</h2>
+        <p class="sub">
+          Make several boards, and choose the days and hours each is shown. The frame wakes when it is time for the next one. Turn
+          the frame upside down, and it can show something else again.
+        </p>
+        <ul class="times">
+          <li>
+            <h3>Weekday mornings</h3>
+            <div class="board">
+              <img src="boards/weekday.png" width="1200" height="1600" loading="lazy" alt="The board on a Friday morning: the next twelve hours of weather, and what everyone needs today and tomorrow." />
+            </div>
+          </li>
+          <li>
+            <h3>Weekends</h3>
+            <div class="board">
+              <img src="boards/weekend.png" width="1200" height="1600" loading="lazy" alt="The board on a Saturday: a countdown to Christmas Eve, the dinner plan and the shopping list." />
+            </div>
+          </li>
+          <li>
+            <h3>The rest of the time</h3>
+            <div class="board">
+              <img src="boards/evening.png" width="1200" height="1600" loading="lazy" alt="The board on a Thursday evening: the date, the temperature and a row each for Alva, Noah, Sam and Maja." />
+            </div>
+          </li>
+        </ul>
+        <p class="sub browser">You make them in your browser. Pull a widget onto the frame, and see it with today’s weather and calendars.</p>
+        <img class="screen" src="editor.png" width="1288" height="915" loading="lazy" alt="The editor: widgets to add on the left, the frame in the middle, and settings for the chosen widget on the right." />
+      </section>
+
       <section class="wrap layout" id="layout" aria-labelledby="layout-title">
         <div class="layout-text">
-          <h2 id="layout-title">Move things around in one file</h2>
+          <h2 id="layout-title">Underneath, it is one file</h2>
           <p class="sub">
-            The board is a stack of rows, described in a small JSON file. Point at a row to see where it ends up, or start from one of the
+            A board is a stack of rows, described in a small JSON file that you can also write yourself. Point at a row to see where it ends up, or start from one of the
             other examples.
           </p>
           <fieldset class="pick" hidden>
@@ -182,7 +213,7 @@
           </li>
           <li>
             <h3>notes</h3>
-            <p>Notes for everyone, set by agents through the API (notes for one person appear in that person's row instead).</p>
+            <p>Notes for everyone, and recurring ones on their day and the day before (notes for one person appear in that person's row instead).</p>
             <img src="widgets/notes.png" width="1136" height="230" loading="lazy" alt="The notes widget with example data." />
           </li>
           <li>

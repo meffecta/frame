@@ -40,6 +40,8 @@ Open `https://frame.<you>.workers.dev/editor` and log in with your `EDITOR_PASSW
 - That can be set for each way the frame can stand: upright, upside down or on either side. Upside down shows the same as the right way up until you change it.
 - **Settings** has the frame's name, the times it wakes and the like.
 
+![A frame: what it shows now, and which layouts it shows on weekday mornings, on weekends and the rest of the time](docs/editor-frames.png)
+
 **Layouts** is all of them by name. A layout belongs to no frame, so several frames can show the same one, and a change to it is on all of them:
 
 ![The editor: widgets to add on the left, the frame in the middle, settings for the chosen widget on the right](docs/editor.png)

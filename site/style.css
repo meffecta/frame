@@ -315,6 +315,7 @@ h1 {
 }
 
 .shows,
+.editor,
 .layout,
 .widgets,
 .assistants,
@@ -349,6 +350,28 @@ tbody th {
 td:last-child {
   width: 30%;
   padding-right: 0;
+}
+
+.times {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px clamp(24px, 4vw, 64px);
+  margin-top: 48px;
+  padding: 0;
+  list-style: none;
+}
+.times .board {
+  margin-top: 16px;
+}
+.browser {
+  margin-top: 64px;
+}
+.screen {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 32px;
+  border: 2px solid var(--black);
 }
 
 .layout {
@@ -559,6 +582,10 @@ footer {
     grid-template-columns: minmax(0, 1fr);
   }
   .layout .board {
+    max-width: 480px;
+  }
+  .times {
+    grid-template-columns: minmax(0, 1fr);
     max-width: 480px;
   }
   .widgets ul {
