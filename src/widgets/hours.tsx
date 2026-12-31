@@ -5,13 +5,13 @@ import { weatherIconUri } from "../render/icons";
 import { WET_MM } from "../render/precip";
 import { weather } from "../sources/weather";
 
-/** How far left of an hour's text its field begins. */
-const EDGE = 12;
+/** Between the two bars of rain in a column. */
+const GAP = 8;
 
 /**
  * The next 12 hours as one band: blue while the sun is up, black while it is
  * down, with the time of the change in bold. On it, every other hour, the
- * weather and the temperature, and a bar of rain for each hour that has any
+ * weather and the temperature, each in the middle of its two hours, and a bar of rain for each hour that has any
  * (square-root scale, so drizzle is visible next to a downpour).
  */
 export const hours = defineWidget({
@@ -32,10 +32,16 @@ export const hours = defineWidget({
     if (hours.length < 2) return <Empty text={t.nothing} />;
     const sun = sunTimes(ctx);
     const { w, h } = rect;
-    // Edge to edge, the first hour lines up with the text above and below.
-    const inset = rect.x === 0 ? ctx.layout.margin : 28;
-    const slot = (w - 2 * inset) / hours.length;
-    const x = (i: number) => Math.round(inset + i * slot);
+    // Two hours to a column, and the columns share the whole width: as far from the left edge as from the right.
+    const slot = w / (2 * Math.ceil(hours.length / 2));
+    const x = (i: number) => Math.round(i * slot);
+    const column = (i: number) => ({
+      position: "absolute" as const,
+      left: x(i),
+      width: x(i + 2) - x(i),
+      display: "flex",
+      justifyContent: "center",
+    });
     const start = Date.parse(hours[0].time);
 
     // Where the sky changes: at the nearest hour that has a label, so that no
@@ -54,9 +60,8 @@ export const hours = defineWidget({
     const upAtStart = !location || (turns.length > 0 ? !turns[0].up : sunAltitude(new Date(start), location.lat, location.lon) > 0);
     const sky = (i: number) => ((turns.findLast((s) => s.i <= i)?.up ?? upAtStart) ? "blue" : "black");
     const fields = hours.map((_, i) => {
-      const from = i === 0 ? 0 : x(i) - EDGE;
-      const to = i === hours.length - 1 ? w : x(i + 1) - EDGE;
-      return `<rect x="${from}" y="0" width="${to - from}" height="${h}" fill="${Color[sky(i)]}"/>`;
+      const to = i === hours.length - 1 ? w : x(i + 1);
+      return `<rect x="${x(i)}" y="0" width="${to - x(i)}" height="${h}" fill="${Color[sky(i)]}"/>`;
     });
 
     const pad = Math.max(16, Math.round(h * 0.11));
@@ -65,11 +70,13 @@ export const hours = defineWidget({
     const spare = base - pad - 62; // between the temperatures and the baseline
     const icons = options.icons && spare - 66 >= 20; // a low band goes without
     const barMax = Math.max(8, Math.min(64, icons ? spare - 66 : spare));
+    // The two hours of a column stand close together, under its temperature.
+    const barW = Math.round(slot * 0.62);
     const bars = hours.map((p, i) => {
       const mm = p.precip ?? 0;
       if (mm < WET_MM) return "";
       const bh = Math.max(8, Math.round(barMax * Math.min(1, Math.sqrt(mm / 4))));
-      return `<rect x="${x(i)}" y="${base - bh}" width="${x(i + 1) - x(i) - EDGE - 2}" height="${bh}" fill="${Color.white}"/>`;
+      return `<rect x="${i % 2 === 0 ? x(i + 1) - GAP / 2 - barW : x(i) + GAP / 2}" y="${base - bh}" width="${barW}" height="${bh}" fill="${Color.white}"/>`;
     });
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${fields.join("")}${bars.join("")}</svg>`;
 
@@ -79,10 +86,8 @@ export const hours = defineWidget({
         {hours.map((p, i) => {
           if (i % 2 === 1) return null;
           return (
-            <div style={{ position: "absolute", left: x(i), top: pad, display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
-              {icons ? (
-                <img alt="" src={weatherIconUri(p.symbol, sky(i))} width={64} height={64} style={{ marginLeft: -7, marginBottom: 2 }} />
-              ) : null}
+            <div style={{ ...column(i), top: pad, flexDirection: "column", alignItems: "center" }}>
+              {icons ? <img alt="" src={weatherIconUri(p.symbol, sky(i))} width={64} height={64} style={{ marginBottom: 2 }} /> : null}
               <div style={{ fontSize: 48, fontWeight: 500, lineHeight: 1, letterSpacing: -1 }}>{temp(p.temp)}</div>
             </div>
           );
@@ -94,8 +99,7 @@ export const hours = defineWidget({
           return (
             <div
               style={{
-                position: "absolute",
-                left: x(i),
+                ...column(i),
                 top: hourTop,
                 fontSize: T.small,
                 fontWeight: turn ? 600 : 400,

@@ -15,6 +15,7 @@ import { Shows } from "../shows-schema";
 import { LIMITS } from "../state/limits";
 import { type Op, prune, StateError, type StateStore, slug } from "../state/state";
 import { localDateKey, localParts } from "../time";
+import { msg, Told } from "../told";
 
 /**
  * What agents can do to the board. One list of tools, exposed three ways:
@@ -34,7 +35,7 @@ export interface ToolContext {
   tryLayout(layout: unknown): Promise<string[]>;
 }
 
-export class ToolError extends Error {}
+export class ToolError extends Told {}
 
 export interface Tool<S extends z.ZodType = z.ZodType> {
   name: string;
@@ -145,11 +146,11 @@ const usedIn = ({ always, times }: Shows, id: string) => always === id || times.
 /** Refuses a layout that is not valid, does not fit or cannot be drawn. */
 export async function checkLayout(raw: unknown, ctx: Pick<ToolContext, "tryLayout">): Promise<Layout> {
   const { layout, problems } = parseLayout(raw);
-  if (!layout) throw new ToolError(`The layout is not valid: ${problems.join("; ")}`);
+  if (!layout) throw new ToolError(msg("The layout is not valid: {why}", { why: problems.join("; ") }));
   const fit = place(layout).problems;
-  if (fit.length > 0) throw new ToolError(`The layout does not fit the panel: ${fit.join("; ")}`);
+  if (fit.length > 0) throw new ToolError(msg("The layout does not fit the panel: {why}", { why: fit.join("; ") }));
   const broken = await ctx.tryLayout(raw);
-  if (broken.length > 0) throw new ToolError(`The layout could not be drawn: ${broken.join("; ")}`);
+  if (broken.length > 0) throw new ToolError(msg("The layout could not be drawn: {why}", { why: broken.join("; ") }));
   return layout;
 }
 

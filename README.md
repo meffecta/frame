@@ -30,7 +30,7 @@ The images above are drawn from the example data in `fixtures/`.
 
 Open `https://frame.<you>.workers.dev/editor` and log in with your `EDITOR_PASSWORD`. Any user name will do. The editor has two parts.
 
-**Content** is what the frames can show: people with their colours and birthdays, calendars, occasions, notes, things that come back (the bins every other Thursday, whose turn it is to do the dishes), lists, meals, photos, the place and the language. It belongs to no frame, so a calendar or a birthday is entered once and can be on all of them.
+**Content** is what the frames can show: people with their colours and birthdays, calendars, occasions, notes, things that come back (the bins every other Thursday, whose turn it is to do the dishes), lists, meals, photos, the place and the language of the frames. The language of the editor is chosen here too, for each browser. It belongs to no frame, so a calendar or a birthday is entered once and can be on all of them.
 
 ![Content: a list of people with their colours and birthdays](docs/editor-content.png)
 
@@ -152,6 +152,7 @@ pnpm check       # typecheck + biome + tests
 - [docs/deploy.md](docs/deploy.md): getting it running on Cloudflare
 - [docs/layout.md](docs/layout.md): the layout file and every widget
 - [docs/extending.md](docs/extending.md): adding a widget or a data source
+- [docs/languages.md](docs/languages.md): the languages, and how to add one
 - [docs/agents.md](docs/agents.md): the API and MCP server for assistant bots
 - [docs/architecture.md](docs/architecture.md): how it fits together, and why
 - [docs/integrations.md](docs/integrations.md): where the data comes from: weather, calendars, people, prices

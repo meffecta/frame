@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg, Told } from "../told";
 
 /**
  * Where a town or village is, from Open-Meteo's search in the GeoNames list.
@@ -17,7 +18,7 @@ export interface Place {
 }
 
 /** Says what went wrong in words for the one who searched. */
-export class PlacesError extends Error {}
+export class PlacesError extends Told {}
 
 const Found = z.object({
   results: z
@@ -46,7 +47,7 @@ export async function findPlaces(name: string, locale: string, get: typeof fetch
     if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
     found = Found.parse(await res.json());
   } catch {
-    throw new PlacesError("The search for places does not answer. Try again, or fill in the numbers yourself.");
+    throw new PlacesError(msg("The search for places does not answer. Try again, or fill in the numbers yourself."));
   }
   const places = found.results.map((p) => ({
     name: p.name,

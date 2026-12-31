@@ -15,7 +15,7 @@ import { buildContext } from "./render/context";
 import { drawBoard } from "./render/dashboard";
 import { requestsOf } from "./render/draw";
 import { areas, fillOpen } from "./render/ground";
-import { strings } from "./render/i18n";
+import { sharedText, strings } from "./render/i18n";
 import { type Ground, type RenderAssets, rasterize } from "./render/renderer";
 import { layoutAt, showsOf } from "./shows";
 import { type Answers, collect, type SourceState } from "./sources/collect";
@@ -276,7 +276,7 @@ function buildNotices(answers: Answers, config: Config): string[] {
     else if (s.state === "stale") {
       const p = localParts(new Date(s.loadedAt), config.timezone);
       out.push(`${name}: ${t.stale} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`);
-    } else if (s.state === "off") out.push(`${name}: ${s.reason}`);
+    } else if (s.state === "off") out.push(`${name}: ${sharedText(s.reason, t)}`);
     if (data !== undefined) out.push(...(source.warnings?.(data) ?? []));
   }
   out.push(...config.problems);

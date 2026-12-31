@@ -6,6 +6,7 @@ import { parseLayout } from "../layout/schema";
 import { LayoutId, Plan } from "../shows-schema";
 import { LIMITS } from "../state/limits";
 import { type BoardState, misplaced } from "../state/state";
+import { msg, Told } from "../told";
 import { ContentInput, contentToStore } from "./content";
 
 /**
@@ -46,7 +47,7 @@ export function backupOf({ rev: _, frames, ...content }: BoardState): Backup {
   };
 }
 
-export class BackupError extends Error {}
+export class BackupError extends Told {}
 
 /**
  * What to store from a file. The content in it takes the place of what there
@@ -56,21 +57,21 @@ export class BackupError extends Error {}
  */
 export function fromBackup(file: unknown, state: BoardState, backgrounds: string[]): { content: Omit<BoardState, "rev">; lost: number } {
   if (typeof file !== "object" || file === null || !("version" in file) || !("frames" in file)) {
-    throw new BackupError("This is not a file that was exported here");
+    throw new BackupError(msg("This is not a file that was exported here"));
   }
-  if (file.version !== 2) throw new BackupError("This file is from another version of Frame");
+  if (file.version !== 2) throw new BackupError(msg("This file is from another version of Frame"));
   const parsed = Backup.safeParse(file);
   if (!parsed.success) {
     // By place, never by value: there are addresses in it.
     const { path, message } = parsed.error.issues[0];
-    throw new BackupError(`Something in the file is not valid: ${path.join(" ")} ${message}`);
+    throw new BackupError(msg("Something in the file is not valid: {what}", { what: `${path.join(" ")} ${message}` }));
   }
   const { version: _, frames, layouts, settings, ...content } = parsed.data;
   let lost = 0;
   const layoutFrom = (id: string, raw: unknown) => {
     const { layout, problems } = parseLayout(raw);
     const wrong = layout ? place(layout).problems : problems;
-    if (!layout || wrong.length > 0) throw new BackupError(`The layout "${id}" is not valid: ${wrong.join("; ")}`);
+    if (!layout || wrong.length > 0) throw new BackupError(msg('The layout "{id}" is not valid: {why}', { id, why: wrong.join("; ") }));
     if (!layout.background || backgrounds.includes(layout.background)) return layout;
     lost++;
     const { background: _, ...without } = layout;
@@ -80,17 +81,18 @@ export function fromBackup(file: unknown, state: BoardState, backgrounds: string
     ...state.layouts,
     ...Object.fromEntries(Object.entries(layouts).map(([id, raw]) => [id, layoutFrom(id, raw)])),
   };
-  if (Object.keys(allLayouts).length > LIMITS.layouts) throw new BackupError(`There can be at most ${LIMITS.layouts} layouts`);
+  if (Object.keys(allLayouts).length > LIMITS.layouts)
+    throw new BackupError(msg("There can be at most {max} layouts", { max: LIMITS.layouts }));
   const allFrames: Frames = { ...state.frames };
   for (const [name, frame] of Object.entries(frames)) {
     const { downloadUrl } = frameIn(state.frames, name) ?? {};
     allFrames[name] = { ...frame, ...(downloadUrl ? { downloadUrl } : {}) };
   }
-  if (Object.keys(allFrames).length > MAX_FRAMES) throw new BackupError(`There can be at most ${MAX_FRAMES} frames`);
+  if (Object.keys(allFrames).length > MAX_FRAMES) throw new BackupError(msg("There can be at most {max} frames", { max: MAX_FRAMES }));
   // Also of the frames that stay: a layout they show can have been in the file.
   for (const [name, frame] of Object.entries(allFrames)) {
     const wrong = misplaced(allLayouts, frame);
-    if (wrong) throw new BackupError(`What "${name}" shows is not valid: ${wrong}`);
+    if (wrong) throw new BackupError(msg('What "{name}" shows is not valid: {why}', { name, why: wrong }));
   }
   return {
     content: { ...contentToStore({ settings, ...content }, state), layouts: allLayouts, frames: allFrames } as Omit<BoardState, "rev">,

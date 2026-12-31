@@ -5,7 +5,7 @@ export const meals = defineWidget({
   type: "meals",
   name: "Dinner plan",
   group: "Family",
-  description: "The dinner plan for the coming days, set by agents through the API.",
+  description: "The dinner plan for the coming days.",
   options: {
     title: heading("'Middag' / 'Dinner'"),
     days: z.number().int().min(1).max(7).default(4).describe("How many days to list, starting today."),

@@ -1,0 +1,28 @@
+import type { SharedText } from "../sv/shared";
+
+export const shared: Record<SharedText, string> = {
+  Date: "Datum",
+  "Weather now": "Wetter jetzt",
+  "Day line": "Tageslinie",
+  "Next 12 hours": "Nächste 12 Stunden",
+  "Coming days": "Kommende Tage",
+  "Sunrise and sunset": "Sonnenaufgang und Sonnenuntergang",
+  "Everyone's day": "Der Tag für alle",
+  "Coming up": "Demnächst",
+  Notes: "Notizen",
+  List: "Liste",
+  "Dinner plan": "Essensplan",
+  Countdown: "Countdown",
+  Birthdays: "Geburtstage",
+  "Electricity price": "Strompreis",
+  "Quote of the day": "Zitat des Tages",
+  Text: "Text",
+  "Empty space": "Leerraum",
+  Everyone: "Alle",
+  "set the place": "Ort angeben",
+  "add a calendar": "Kalender hinzufügen",
+  "add people or a calendar": "Personen oder einen Kalender hinzufügen",
+  "only when the language is Swedish": "nur wenn die Sprache Schwedisch ist",
+  "set electricity area": "Strompreiszone angeben",
+  "set contact for the weather service": "Kontakt für den Wetterdienst angeben",
+};

@@ -1,0 +1,365 @@
+<!doctype html>
+<!-- Written by `pnpm site` from scripts/site-page.ts and languages/. Do not edit by hand. -->
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>frame: en familjetavla på e-papper</title>
+    <meta
+      name="description"
+      content="En familjetavla med öppen källkod, utvecklad för e-pappersskärmarna OpenPaper från paperlesspaper: väder, allas kalendrar, middag och påminnelser. Körs på Cloudflares gratisplan."
+    />
+    <meta name="theme-color" content="#d6d6d6" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="sv_SE" />
+    <meta property="og:title" content="frame: en familjetavla på e-papper" />
+    <meta property="og:description" content="Väder, allas kalendrar, middag och påminnelser på köksväggen. Öppen källkod." />
+    <meta property="og:url" content="https://frame.meffecta.com/sv/" />
+    <meta property="og:image" content="https://frame.meffecta.com/sv/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://frame.meffecta.com/sv/" />
+    <link rel="alternate" hreflang="en" href="https://frame.meffecta.com/" />
+    <link rel="alternate" hreflang="de" href="https://frame.meffecta.com/de/" />
+    <link rel="alternate" hreflang="sv" href="https://frame.meffecta.com/sv/" />
+    <link rel="alternate" hreflang="x-default" href="https://frame.meffecta.com/" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="../fonts/jost-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <script src="../layouts.js" defer></script>
+    <script src="../site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Hoppa till innehållet</a>
+    <header class="top wrap">
+      <a class="name" href="./">frame</a>
+      <nav aria-label="Huvudmeny">
+        <a href="#editor">Redigerare</a>
+        <a href="#layout">Layout</a>
+        <a href="#widgets">Widgetar</a>
+        <a href="#assistants">Assistenter</a>
+        <a href="#set-up">Kom igång</a>
+        <a href="https://github.com/meffecta/frame">GitHub</a>
+      </nav>
+      <details class="languages">
+        <summary><span class="hidden">Språk: </span>Svenska</summary>
+        <ul>
+          <li><a href="../" lang="en" hreflang="en">English</a></li>
+          <li><a href="../de/" lang="de" hreflang="de">Deutsch</a></li>
+          <li><a href="../sv/" lang="sv" hreflang="sv" aria-current="page">Svenska</a></li>
+        </ul>
+      </details>
+    </header>
+
+    <main id="main">
+      <section class="hero" data-time="12">
+        <div class="wrap hero-grid">
+          <h1>Allas dag, <br />på köksväggen</h1>
+
+          <fieldset class="wake">
+            <legend>Ramen vaknar kl.</legend>
+            <label><input type="radio" name="wake" value="06" data-now="Mörkt till 09:06. Alva behöver gympapåsen idag." data-alt="Tavlan klockan 06:00 torsdagen den 10 december, med vädret de närmaste tolv timmarna och var sin rad för Alva, Noah, Sam och Maja." /><span>06:00</span></label>
+            <label><input type="radio" name="wake" value="12" data-now="Ljust till 15:12. Sam ska till tandläkaren 14:30." data-alt="Tavlan klockan 12:00 torsdagen den 10 december, med vädret de närmaste tolv timmarna och var sin rad för Alva, Noah, Sam och Maja." checked /><span>12:00</span></label>
+            <label><input type="radio" name="wake" value="17" data-now="Redan mörkt. Simning 18:00, bokklubb 19:30." data-alt="Tavlan klockan 17:00 torsdagen den 10 december, med vädret de närmaste tolv timmarna och var sin rad för Alva, Noah, Sam och Maja." /><span>17:00</span></label>
+          </fieldset>
+
+          <div class="intro">
+            <p class="now" aria-live="polite">Ljust till 15:12. Sam ska till tandläkaren 14:30.</p>
+            <p class="lede">
+              frame är en tavla för hela familjen: vädret, allas kalendrar och det som ska kommas ihåg. Den är utvecklad för OpenPaper L och den mindre OpenPaper 7, färgskärmarna av <span class="keep">e-papper</span> från <a href="https://paperlesspaper.de/en">paperlesspaper</a>.
+            </p>
+            <p>Den har öppen källkod och körs på Cloudflares gratisplan.</p>
+            <p class="actions">
+              <a class="button" href="#set-up">Skaffa en egen</a>
+              <a href="https://github.com/meffecta/frame">Se koden på GitHub</a>
+            </p>
+          </div>
+
+          <div class="board" id="hero-board">
+            <img src="boards/today-12.png" width="1200" height="1600" alt="Tavlan klockan 12:00 torsdagen den 10 december, med vädret de närmaste tolv timmarna och var sin rad för Alva, Noah, Sam och Maja." />
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap photos" aria-labelledby="photos-title">
+        <h2 id="photos-title">Med ditt eget foto bakom</h2>
+        <p class="sub">Välj ett foto i redigeraren, beskär det, och lägg dagen runt det viktiga i bilden. Häng ramen stående eller liggande.</p>
+        <ul class="hung">
+          <li>
+            <div class="frame"><div class="mat"><img src="../photos/lake.png" width="1200" height="1600" loading="lazy" alt="" /><img src="boards/photo-lake.png" width="1200" height="1600" loading="lazy" alt="Snöiga träd ovanför en blå sjö, med datumet och vädret i dimman och en rad för varje person i en ljus ruta på vattnet." /></div></div>
+          </li>
+          <li class="landscape">
+            <div class="frame"><div class="mat"><img src="../photos/beach.png" width="1600" height="1200" loading="lazy" alt="" /><img src="boards/photo-beach.png" width="1600" height="1200" loading="lazy" alt="En familj på en strand i solnedgången, på en liggande ram, med datumet och vädret i himlen och de kommande dagarna på sanden bredvid dem." /></div></div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap shows" aria-labelledby="shows-title">
+        <h2 id="shows-title">Läs den från andra sidan rummet</h2>
+        <p class="sub">Datumet och temperaturen är stora. Allt annat är lugnt, och finns på samma plats varje dag.</p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col"><span class="hidden">Del av tavlan</span></th>
+              <th scope="col">Det här ser du</th>
+              <th scope="col">Härifrån kommer det</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><i class="dot blue"></i>Väder</th>
+              <td>De närmaste 12 timmarna i ett band, blått när solen är uppe och svart när den är nere, med temperatur och regn.</td>
+              <td>MET Norway, tjänsten bakom yr.no</td>
+            </tr>
+            <tr>
+              <th scope="row"><i class="dot red"></i>Personer</th>
+              <td>En rad var, med idag och imorgon sida vid sida. Påminnelser står i fetstil.</td>
+              <td>Dina kalendrar, till exempel Google Kalender</td>
+            </tr>
+            <tr>
+              <th scope="row"><i class="dot yellow"></i>Påminnelser</th>
+              <td>Anteckningar, vems tur det är att gå ut med soporna, inköpslistan, veckans middagar och dagarna kvar till något roligt.</td>
+              <td>Du, i redigeraren, eller din AI-assistent</td>
+            </tr>
+            <tr>
+              <th scope="row"><i class="dot green"></i>El</th>
+              <td>Dagens pris timme för timme, med de billiga timmarna i grönt. För Sverige.</td>
+              <td>Elpriset just nu</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="after">Tavlan och redigeraren talar flera språk. Saknas ditt kan du <a href="https://github.com/meffecta/frame/blob/main/docs/languages.md" hreflang="en">lägga till det</a>.</p>
+      </section>
+
+      <section class="wrap editor" id="editor" aria-labelledby="editor-title">
+        <h2 id="editor-title">En annan tavla till helgen</h2>
+        <p class="sub">
+          Gör flera tavlor, och välj vilka dagar och tider var och en visas. Ramen vaknar när det är dags för nästa. Vänd ramen upp och ned, så kan den visa något helt annat.
+        </p>
+        <ul class="times">
+          <li>
+            <h3>Vardagsmorgnar</h3>
+            <div class="frame"><div class="mat"><img src="boards/weekday.png" width="1200" height="1600" loading="lazy" alt="Tavlan en fredagsmorgon: vädret de närmaste tolv timmarna, och det alla behöver idag och imorgon." /></div></div>
+          </li>
+          <li>
+            <h3>Helger</h3>
+            <div class="frame"><div class="mat"><img src="boards/weekend.png" width="1200" height="1600" loading="lazy" alt="Tavlan en lördag: nedräkning till julafton, middagsplanen och inköpslistan." /></div></div>
+          </li>
+          <li>
+            <h3>Resten av tiden</h3>
+            <div class="frame"><div class="mat"><img src="../photos/dog.png" width="1200" height="1600" loading="lazy" alt="" /><img src="boards/photo-dog.png" width="1200" height="1600" loading="lazy" alt="Tavlan en torsdagskväll: en husky i snön, med datumet och vädret under." /></div></div>
+          </li>
+        </ul>
+        <p class="sub browser">Du gör dem i webbläsaren. Dra en widget till ramen, och se den med dagens väder och kalendrar.</p>
+        <img class="screen" src="editor.png" width="1490" height="1058" loading="lazy" alt="Redigeraren: widgetar att lägga till till vänster, ramen i mitten och inställningar för den valda widgeten till höger." />
+      </section>
+
+      <section class="wrap layout" id="layout" aria-labelledby="layout-title">
+        <div class="layout-text">
+          <h2 id="layout-title">Under ytan är det en fil</h2>
+          <p class="sub">
+            En tavla är rader på varandra, beskrivna i en liten JSON-fil som du också kan skriva själv. Peka på en rad för att se var den hamnar, eller utgå från ett av de andra exemplen.
+          </p>
+          <fieldset class="pick" hidden>
+            <legend class="hidden">Layout</legend>
+            <label><input type="radio" name="layout" value="family" data-alt="Tavlan ritad med layouten Familj." checked /><span>Familj</span></label>
+            <label><input type="radio" name="layout" value="today" data-alt="Tavlan ritad med layouten Idag." /><span>Idag</span></label>
+            <label><input type="radio" name="layout" value="kitchen" data-alt="Tavlan ritad med layouten Kök." /><span>Kök</span></label>
+            <label><input type="radio" name="layout" value="minimal" data-alt="Tavlan ritad med layouten Minimal." /><span>Minimal</span></label>
+          </fieldset>
+          <div class="code" id="layout-code"></div>
+          <p class="after"><a href="https://github.com/meffecta/frame/blob/main/docs/layout.md" hreflang="en">Så fungerar layoutfilen (på engelska)</a></p>
+        </div>
+        <div class="board" id="layout-board">
+          <img src="boards/family.png" width="1200" height="1600" loading="lazy" alt="Tavlan ritad med layouten Familj." />
+          <div class="mark" hidden></div>
+        </div>
+      </section>
+
+      <section class="wrap widgets" id="widgets" aria-labelledby="widgets-title">
+        <h2 id="widgets-title">Välj de widgetar du vill ha</h2>
+        <p class="sub">
+          De här följer med frame. Saknas den du vill ha kan du <a href="https://github.com/meffecta/frame/blob/main/docs/extending.md" hreflang="en">göra den</a> och dela den med alla andra.
+        </p>
+        <ul>
+          <li>
+            <h3>Datum</h3>
+            <p>Veckodag och datum, veckonummer och namnsdag. Rött på söndagar och helgdagar, som i almanackan.</p>
+            <img src="widgets/date.png" width="1136" height="256" loading="lazy" alt="Datum, med exempeldata." />
+          </li>
+          <li>
+            <h3>Vädret nu</h3>
+            <p>Vädret just nu i text. I en ruta lägre än 320 pixlar: temperaturen stort och regnet i korthet under, att ha bredvid datumet. I en högre även en symbol, dagens högsta och lägsta temperatur, och vind.</p>
+            <img src="widgets/weather.png" width="1136" height="256" loading="lazy" alt="Vädret nu, med exempeldata." />
+          </li>
+          <li>
+            <h3>Dagslinje</h3>
+            <p>De närmaste 12 timmarna som en tunn linje, blå när solen är uppe och svart när den är nere, med temperaturen varannan timme, eller var tredje där det är smalt. Gör sig bäst på en egen rad från kant till kant.</p>
+            <img src="widgets/dayline.png" width="1136" height="130" loading="lazy" alt="Dagslinje, med exempeldata." />
+          </li>
+          <li>
+            <h3>Närmaste 12 timmarna</h3>
+            <p>De närmaste 12 timmarna som ett band, blått när solen är uppe och svart när den är nere: temperaturen varannan timme och en stapel för varje timme med regn eller snö. Gör sig bäst på en egen rad från kant till kant.</p>
+            <img src="widgets/hours.png" width="1136" height="264" loading="lazy" alt="Närmaste 12 timmarna, med exempeldata." />
+          </li>
+          <li>
+            <h3>Kommande dagar</h3>
+            <p>De kommande dagarna: veckodag, symbol, högsta och lägsta temperatur.</p>
+            <img src="widgets/forecast.png" width="1136" height="180" loading="lazy" alt="Kommande dagar, med exempeldata." />
+          </li>
+          <li>
+            <h3>Soluppgång och solnedgång</h3>
+            <p>Soluppgång, solnedgång och hur länge det är ljust, med skillnaden mot igår.</p>
+            <img src="widgets/sun.png" width="1136" height="108" loading="lazy" alt="Soluppgång och solnedgång, med exempeldata." />
+          </li>
+          <li>
+            <h3>Allas dag</h3>
+            <p>En rad per person med idag och imorgon sida vid sida. Påminnelser (heldagshändelser, titlar som börjar med ”!”, anteckningar till en person) står i fetstil.</p>
+            <img src="widgets/people.png" width="1136" height="640" loading="lazy" alt="Allas dag, med exempeldata." />
+          </li>
+          <li>
+            <h3>Kommande</h3>
+            <p>Dagarna efter imorgon, en rad för varje.</p>
+            <img src="widgets/upcoming.png" width="1136" height="230" loading="lazy" alt="Kommande, med exempeldata." />
+          </li>
+          <li>
+            <h3>Anteckningar</h3>
+            <p>Anteckningar för alla, och återkommande på sin dag och dagen innan (anteckningar till en person hamnar i stället på personens rad).</p>
+            <img src="widgets/notes.png" width="1136" height="230" loading="lazy" alt="Anteckningar, med exempeldata." />
+          </li>
+          <li>
+            <h3>Lista</h3>
+            <p>En av listorna under Innehåll, till exempel inköpslistan.</p>
+            <img src="widgets/list.png" width="1136" height="230" loading="lazy" alt="Lista, med exempeldata." />
+          </li>
+          <li>
+            <h3>Middagsplan</h3>
+            <p>Middagarna de kommande dagarna.</p>
+            <img src="widgets/meals.png" width="1136" height="230" loading="lazy" alt="Middagsplan, med exempeldata." />
+          </li>
+          <li>
+            <h3>Nedräkning</h3>
+            <p>Dagar kvar till en händelse under Innehåll: en du väljer, eller den närmaste.</p>
+            <img src="widgets/countdown.png" width="1136" height="130" loading="lazy" alt="Nedräkning, med exempeldata." />
+          </li>
+          <li>
+            <h3>Födelsedagar</h3>
+            <p>Dagar kvar till nästa födelsedag bland personerna under Innehåll. På dagen gratulerar den.</p>
+            <img src="widgets/birthdays.png" width="1136" height="190" loading="lazy" alt="Födelsedagar, med exempeldata." />
+          </li>
+          <li>
+            <h3>Elpris</h3>
+            <p>Dagens elpris timme för timme, med de billigaste timmarna i grönt. Svenska elområden.</p>
+            <img src="widgets/electricity.png" width="1136" height="150" loading="lazy" alt="Elpris, med exempeldata." />
+          </li>
+          <li>
+            <h3>Dagens citat</h3>
+            <p>Ett citat och vem som sa det, ett nytt varje dag, så stort som får plats. Följer tavlans språk: tyska, svenska (mest ordspråk) eller annars engelska.</p>
+            <img src="widgets/quote.png" width="1136" height="230" loading="lazy" alt="Dagens citat, med exempeldata." />
+          </li>
+          <li>
+            <h3>Text</h3>
+            <p>En rad text som alltid är densamma.</p>
+            <img src="widgets/text.png" width="1136" height="80" loading="lazy" alt="Text, med exempeldata." />
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap assistants" id="assistants" aria-labelledby="assistants-title">
+        <h2 id="assistants-title">Din assistent kan skriva på den</h2>
+        <p class="sub">
+          Ge en AI-assistent adressen och en nyckel, så kan den hålla tavlan uppdaterad. Det fungerar över MCP eller vanlig HTTP.
+        </p>
+        <ul class="asks">
+          <li>
+            <p class="say">”Mjölken och äggen är slut.”</p>
+            <pre><code>add_list_items
+{ "items": ["Mjölk", "Ägg"] }</code></pre>
+            <div class="crop list" style="background-image: url(boards/kitchen.png)" role="img" aria-label="Inköpslistan på tavlan, med mjölk och ägg överst."></div>
+          </li>
+          <li>
+            <p class="say">”Påminn Maja om att ringa farmor.”</p>
+            <pre><code>add_note
+{ "text": "Ring farmor",
+  "person": "Maja" }</code></pre>
+            <div class="crop note" style="background-image: url(boards/kitchen.png)" role="img" aria-label="Majas rad på tavlan, med Ring farmor i fetstil."></div>
+          </li>
+          <li>
+            <p class="say">”Hur långt är det till julafton?”</p>
+            <pre><code>set_countdown
+{ "title": "Julafton",
+  "date": "2026-12-24" }</code></pre>
+            <div class="crop count" style="background-image: url(boards/kitchen.png)" role="img" aria-label="Nedräkningen på tavlan: 14 dagar till julafton."></div>
+          </li>
+        </ul>
+        <p class="after"><a href="https://github.com/meffecta/frame/blob/main/docs/agents.md" hreflang="en">Alla verktyg, och hur du ansluter (på engelska)</a></p>
+      </section>
+
+      <section class="night" aria-labelledby="night-title">
+        <div class="wrap">
+          <h2 id="night-title">Sover nästan hela dagen</h2>
+          <dl>
+            <div>
+              <dt>Var 15:e minut</dt>
+              <dd>Ditt eget frame, på Cloudflare, tittar på vädret och kalendrarna. Har något ändrats ritar det en ny bild.</dd>
+            </div>
+            <div>
+              <dt>De tider du väljer</dt>
+              <dd>Skärmen vaknar, hämtar den färdiga bilden och somnar om. Finns inget nytt låter den bilden vara.</dd>
+            </div>
+            <div>
+              <dt>När du inte kan vänta</dt>
+              <dd>Tryck på skärmens knapp, så sitter den senaste bilden på väggen inom ungefär en och en halv minut.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="wrap setup" id="set-up" aria-labelledby="setup-title">
+        <h2 id="setup-title">Skaffa en egen</h2>
+        <ol>
+          <li>
+            <h3>Skaffa skärmen</h3>
+            <p>
+              frame är gjort för <a href="https://paperlesspaper.de/en/openpaper-l">OpenPaper L</a> på 13,3 tum och <a href="https://paperlesspaper.de/en/buy-7-inch-epaper-picture-frame">OpenPaper 7</a> på 7,3 tum från <a href="https://paperlesspaper.de/en">paperlesspaper</a>. Stödet för OpenPaper 7 är nytt och har inte provats på en riktig skärm än. Du behöver också ett konto hos Cloudflare, och gratisplanen räcker.
+            </p>
+            <p>paperlesspaper publicerar sin firmware och sina hårdvarufiler <a href="https://github.com/paperlesspaper">på GitHub</a>.</p>
+          </li>
+          <li>
+            <h3>Starta ditt eget</h3>
+            <p>
+              Knappen kopierar koden till ditt eget konto på GitHub eller GitLab, ber om två lösenord och startar det. Sedan öppnar du redigeraren och fyller i plats, kalendrar och personer.
+            </p>
+            <p>
+              <a class="button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/meffecta/frame">Starta på Cloudflare</a>
+            </p>
+          </li>
+          <li>
+            <h3>Byt firmware</h3>
+            <p>
+              Från början tar skärmen bara emot bilder från paperlesspapers molntjänst. Med deras <a href="https://paperlesspaper.github.io/paperlesspaper-firmware-offline/">offline-firmware</a> kan den hämta från en adress du väljer. Du installerar den från Chrome eller Edge, och <a href="https://github.com/paperlesspaper/paperlesspaper-firmware-offline">koden finns på GitHub</a>.
+            </p>
+            <p class="warn">
+              <i class="dot red"></i><span><strong>Säkerhetskopiera certifikatpartitionen först.</strong> Utan den kopian kan du inte gå tillbaka till originalfirmwaren på egen hand. <a href="https://github.com/meffecta/frame/blob/main/docs/device.md" hreflang="en">Läs det här innan du börjar (på engelska)</a>.</span>
+            </p>
+          </li>
+          <li>
+            <h3>Ge skärmen sin adress</h3>
+            <p>
+              På firmwarens inställningssida fyller du i ditt wifi, adressen till ditt frame, ett namn på skärmen och lösenordet. Den första bilden kommer inom en minut.
+            </p>
+          </li>
+        </ol>
+        <p class="after">
+          <a href="https://github.com/meffecta/frame/blob/main/docs/deploy.md" hreflang="en">Hela guiden, med alla inställningar och vad du gör när något inte fungerar (på engelska)</a>
+        </p>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <p>frame har öppen källkod under MIT-licensen, från <a href="https://meffecta.com">Meffecta</a>.</p>
+      <p>Det är utvecklat för OpenPaper L och OpenPaper 7 från <a href="https://paperlesspaper.de/en">paperlesspaper</a>.</p>
+      <p>Frågor eller idéer? Skriv till <a href="mailto:marcus@meffecta.com">marcus@meffecta.com</a>.</p>
+      <p>Personerna och planerna på exempeltavlorna är påhittade.</p>
+    </footer>
+  </body>
+</html>

@@ -13,6 +13,8 @@ pnpm render --layout layouts/standard/7-portrait.json --name small   # the OpenP
 pnpm render --state none    # nothing from agents: every widget's empty state (default: fixtures/agent.json)
 pnpm render --content frame-<date>.json   # real sources, with a file the user has exported in the editor
 pnpm schema                 # regenerate layout.schema.json + the widget reference in docs/layout.md
+pnpm site                   # write the website's pages (site/) from scripts/site-page.ts and languages/
+pnpm site:images            # draw the pictures on them too: run it when a widget, a bundled layout or an example text has changed
 pnpm check                  # typecheck (worker + node + editor) + biome + vitest — run before calling anything done
 pnpm format                 # biome --write
 pnpm editor                 # build the editor page into dist/site (wrangler does it by itself)
@@ -27,6 +29,10 @@ pnpm exec wrangler deploy --dry-run --outdir /tmp/x   # bundle check without dep
 - **Data belongs to no frame and to no widget.** A widget's options are choices: which list, which occasion, whose. An option that picks from the content is marked with `FROM` (`src/kit/options.ts`), and the editor offers what there is.
 - **A frame is known by the user name it logs in with.** `frame` in a layout file is another thing: the model it is made for.
 - Keep the words neutral: people, content, frames. A frame can hang in an office. Only the widgets under *Family* are about families.
+
+## Languages
+
+The editor and the website are in several languages, and more are to come: [docs/languages.md](docs/languages.md). Nothing anyone reads is written without `t(…)`, in English, and every language gets the words in the same change. The board has its own (`src/render/i18n.ts` and `words` in each widget). Don't name the languages in a text or lay out for how many there are: both change.
 
 ## Working on the design
 

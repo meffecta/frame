@@ -117,12 +117,15 @@ Next to them, `content` is everything that is set: the content, the layouts, and
 | `src/backgrounds.ts` | the stored photos and the backgrounds made from them |
 | `src/editor/` | what the editor page talks to |
 | `editor/` | the editor page: Preact, built into `dist/site/` by `scripts/build-editor.mjs` |
+| `languages/` | the editor's and the website's words in other languages than English: [languages.md](languages.md) |
+| `src/told.ts` | what the backend tells a person: a text and its values, which the editor puts into words |
+| `site/` | the website, one page for each language. The pages and the boards on them are written by scripts |
 | `src/device/` | panel contract: spec, orientation, BMP, PNG preview, quantizer, wake schedule, telemetry, the settings file |
 | `src/render/` | page (`dashboard.tsx`), where widgets meet their data (`draw.tsx`), what is behind them (`ground.ts`), board shaping, icons, i18n, satori/resvg renderer |
 | `src/worker/` | Workers-only: the Durable Object with routes and refresh (`frame-do.ts`), its storage, what is left there by older versions (`leftovers.ts`), auth, wasm and font imports |
 | `src/time.ts` | time-zone math (Workers run in UTC) |
 | `fixtures/` | offline world: met.no snapshot, two `.ics` feeds, almanac, prices, agent state, fixed clock |
 | `examples/` | the component that `extending.md` explains |
-| `scripts/` | `render.ts` (to `out/`), `build-editor.mjs`, `schema.ts` (generated schema and docs) |
+| `scripts/` | `render.ts` (to `out/`), `build-editor.mjs`, `schema.ts` (generated schema and docs), `site.ts` and `site-images.ts` (the website) |
 
 `src/worker/` and `src/index.ts` are the only Workers-specific code, and `editor/` the only code for a browser. Everything else runs in Node too, which is how tests and `pnpm render` work.

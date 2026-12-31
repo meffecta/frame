@@ -337,10 +337,10 @@ describe("/editor/api", () => {
       original: false,
     });
     const removed = await call("DELETE", "layout", { id: morning });
-    expect(await removed.json()).toEqual({ error: "It is shown by kitchen, office. Choose another layout there first" });
+    expect(await removed.json()).toMatchObject({ error: "It is shown by kitchen, office. Choose another layout there first" });
 
     const overlap = { portrait: { always: "portrait", times: [time, { layout: morning, from: "10:00", to: "12:00" }] } };
-    expect(await (await save("kitchen", overlap, { portrait })).json()).toEqual({
+    expect(await (await save("kitchen", overlap, { portrait })).json()).toMatchObject({
       error: expect.stringMatching(/weekdays 05:00–11:00 and every day 10:00–12:00 overlap/),
     });
     expect((await save("hall", { portrait })).status).toBe(422);
@@ -433,7 +433,7 @@ describe("/editor/api", () => {
       ]);
       const added = { ...settings, calendars: [...calendars, { id: "c9", name: "New", color: "red" }] };
       const refused = await call("PUT", "content", { content: { settings: added }, before: { settings: (await open()).content.settings } });
-      expect(await refused.json()).toEqual({ error: 'The calendar "New" has no address' });
+      expect(await refused.json()).toMatchObject({ error: 'The calendar "New" has no address' });
     });
 
     it("says what is wrong without repeating an address", async () => {

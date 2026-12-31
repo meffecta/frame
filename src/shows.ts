@@ -1,6 +1,8 @@
+import { english, type Message } from "../languages/text";
 import { parseHHMM, type Wake } from "./device/schedule";
 import { boardKey, type FrameModel, orientationOf, type Way } from "./device/spec";
 import type { Plan, Shows, Time } from "./shows-schema";
+import { msg } from "./told";
 
 /**
  * What a frame shows, and when. For each way it can stand there is one layout
@@ -58,42 +60,46 @@ export const changesOf = ({ times }: Shows): Wake[] =>
   });
 
 /** From 1, Monday. */
-export const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 const sameDays = (a: number[], b: number[]) => a.join() === b.join();
 export const WEEKDAYS = [1, 2, 3, 4, 5];
 export const WEEKEND = [6, 7];
 
-export function daysText(days: number[] | undefined): string {
-  if (!days || everyDay(days)) return "every day";
-  if (sameDays(days, WEEKDAYS)) return "weekdays";
-  if (sameDays(days, WEEKEND)) return "weekends";
-  return days.map((d) => DAY_NAMES[d - 1]).join(", ");
+function daysSaid(days: number[] | undefined): Message | Message[] {
+  if (!days || everyDay(days)) return msg("every day");
+  if (sameDays(days, WEEKDAYS)) return msg("weekdays");
+  if (sameDays(days, WEEKEND)) return msg("weekends");
+  return days.map((d) => msg(DAY_NAMES[d - 1]));
 }
-/** "weekdays 05:00–12:00" */
-export const timeText = (time: Hours): string => (wholeDay(time) ? daysText(time.days) : `${daysText(time.days)} ${time.from}–${time.to}`);
+/** "weekdays 05:00–12:00", for the editor to say in its own language. */
+export function timeSaid(time: Hours): Message {
+  const days = daysSaid(time.days);
+  return { text: wholeDay(time) ? "{days}" : "{days} {from}–{to}", values: { days, from: time.from, to: time.to } };
+}
+export const timeText = (time: Hours): string => english(timeSaid(time));
 
 /** In the editor an hour can have been cleared. */
 const filledIn = ({ from, to }: Hours) => from !== "" && to !== "";
 
 /** What is wrong with a plan that is being made, if anything. */
-export function problemIn(plan: Plan): string | undefined {
+export function problemIn(plan: Plan): Message | undefined {
   for (const { times } of Object.values(plan)) {
-    const wrong = times.every(filledIn) ? clash(times) : "Choose both hours of every time";
+    const wrong = times.every(filledIn) ? clash(times) : msg("Choose both hours of every time");
     if (wrong) return wrong;
   }
   return undefined;
 }
 
 /** What is wrong with a set of times, if anything: at any moment there is to be one answer. One that is not filled in yet is left out. */
-export function clash(all: Hours[]): string | undefined {
+export function clash(all: Hours[]): Message | undefined {
   const times = all.filter(filledIn);
   for (const [i, a] of times.entries()) {
-    if (wholeDay(a) && !a.days) return "A layout for every day, all day, belongs under all the time";
+    if (wholeDay(a) && !a.days) return msg("A layout for every day, all day, belongs under all the time");
     for (const b of times.slice(i + 1)) {
       const meet =
         daysOf(a).some((d) => covers(b, minuteOf(d, parseHHMM(a.from)))) ||
         daysOf(b).some((d) => covers(a, minuteOf(d, parseHHMM(b.from))));
-      if (meet) return `${timeText(a)} and ${timeText(b)} overlap`;
+      if (meet) return msg("{a} and {b} overlap", { a: timeSaid(a), b: timeSaid(b) });
     }
   }
   return undefined;

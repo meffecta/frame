@@ -1,4 +1,4 @@
-# Publishes site/ to GitHub Pages on every push that touches it. There is nothing to build.
+# Publishes site/ to GitHub Pages on every push that touches it. The pages are in the repo as `pnpm site` and `pnpm site:images` wrote them.
 # Needs Settings > Pages > Source set to "GitHub Actions" once.
 name: Site
 

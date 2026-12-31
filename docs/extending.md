@@ -62,7 +62,7 @@ It is now on the editor's shelf, with a form for its options.
 | `agents` | `true` when agents fill it in through the API. |
 | `surface` | `"paper"` (the default) for black on white. `"filled"` when it paints its whole box itself, like `hours`. |
 | `row` | The row it gets when it is added in the editor: `height` in pixels, and `bleed` to run edge to edge. |
-| `words` | Its own words. English is required, and stands in for whatever another language lacks. |
+| `words` | Its own words. English is required, and stands in for whatever another language lacks. The widget's name, description and options are shown in the editor, so they go in `languages/` too: [languages.md](languages.md). The tests name what is missing. |
 | `render` | Draws it. See [Drawing](#drawing). |
 
 `span`, and for widgets on paper `ink` and `box`, are added to every widget. White text and standing on a photo are taken care of.

@@ -3,6 +3,7 @@ import { Calendar, Settings } from "../content";
 import { Repeat } from "../repeat-schema";
 import { LIMITS } from "../state/limits";
 import { type BoardState, prune, slug } from "../state/state";
+import { msg, Told } from "../told";
 
 /**
  * The content as the editor sees and sends it. It is the same as what is
@@ -82,7 +83,7 @@ export function contentView(state: BoardState, today: string): ContentView {
 /** What to store. Throws a readable error for what a schema cannot see. */
 export function contentToStore(input: ContentInput, state: BoardState): Partial<Omit<BoardState, "rev" | "frames">> {
   const { settings, notes, lists, meals, countdowns } = input;
-  if (lists && Object.keys(lists).length > LIMITS.lists) throw new Error(`There can be at most ${LIMITS.lists} lists`);
+  if (lists && Object.keys(lists).length > LIMITS.lists) throw new Told(msg("There can be at most {max} lists", { max: LIMITS.lists }));
   return {
     ...(settings
       ? {
@@ -90,7 +91,7 @@ export function contentToStore(input: ContentInput, state: BoardState): Partial<
             ...settings,
             calendars: settings.calendars.map((c) => {
               const url = c.url ?? state.settings.calendars.find((old) => old.id === c.id)?.url;
-              if (!url) throw new Error(`The calendar "${c.name}" has no address`);
+              if (!url) throw new Told(msg('The calendar "{name}" has no address', { name: c.name }));
               return { ...c, url };
             }),
           },

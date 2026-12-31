@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { english, type Message } from "../../languages/text";
 import kitchen from "../../layouts/kitchen.json";
 import minimal from "../../layouts/minimal.json";
 import photoLayout from "../../layouts/photo.json";
@@ -7,7 +8,7 @@ import photoSmallLandscape from "../../layouts/photo-7-landscape.json";
 import photoLandscape from "../../layouts/photo-landscape.json";
 import today_ from "../../layouts/today.json";
 import todayLandscape from "../../layouts/today-landscape.json";
-import { checkLayout, type ToolContext, ToolError, wakeAfter } from "../agent/tools";
+import { checkLayout, type ToolContext, wakeAfter } from "../agent/tools";
 import {
   BackgroundError,
   backgroundIds,
@@ -26,16 +27,18 @@ import { BOARDS, boardKey, type Way } from "../device/spec";
 import type { Telemetry } from "../device/telemetry";
 import { type Frame, FrameOptions, frameIn, frameName, framesOf, labelOf, Model, wakesOf } from "../frames";
 import { type AnySource, readSettings, titleOf } from "../kit/source";
+import type { Local } from "../kit/words";
 import { DEFAULT_LAYOUTS, type LibraryLayout, libraryOf } from "../layout/library";
 import { type AnyWidget, type Layout, layoutJsonSchema, parseLayout } from "../layout/schema";
 import { currentBoard, keysOf } from "../pipeline";
 import { whatIsMissing } from "../render/draw";
 import { LayoutId, Plan } from "../shows-schema";
-import { type Op, StateError } from "../state/state";
+import type { Op } from "../state/state";
 import { getJson, type Store } from "../store";
 import { localDateKey } from "../time";
+import { msg, Told } from "../told";
 import { allSources, fresh, widgets } from "../widgets/index";
-import { BackupError, backupOf, fromBackup } from "./backup";
+import { backupOf, fromBackup } from "./backup";
 import { ContentInput, type ContentView, contentToStore, contentView } from "./content";
 import { findPlaces, PlacesError } from "./places";
 
@@ -85,7 +88,7 @@ export interface FrameView {
 /** A setting of a data source, to be made into a form. */
 export interface SourceForm {
   id: string;
-  title: string;
+  title: Local;
   /** JSON Schema of its settings. */
   schema: object;
 }
@@ -115,12 +118,21 @@ const FrameChange = z.object({ name: Name, options: FrameOptions, shows: Plan, b
 const PlaceSearch = z.object({ name: z.string().trim().min(2).max(80) }).strict();
 const OldFrame = z.object({ name: Name }).strict();
 
-const fail = (error: string, status = 422) => Response.json({ error }, { status });
-const said = (e: z.ZodError) =>
+/** What the editor is answered when something is refused. */
+export interface Refusal {
+  /** In English, for whoever reads the answer itself. */
+  error: string;
+  /** The same, for the editor to say in its own language. */
+  said: Message[];
+}
+const fail = (why: string | Message | Message[], status = 422) => {
+  const said = Array.isArray(why) ? why : [typeof why === "string" ? { text: why } : why];
+  return Response.json({ error: said.map(english).join("; "), said } satisfies Refusal, { status });
+};
+const issues = (e: z.ZodError): Message[] =>
   e.issues
     .slice(0, 4)
-    .map((i) => `${i.path.slice(1).join(" ") || "input"}: ${i.message}`)
-    .join("; ");
+    .map((i) => ({ text: "{where}: {what}", values: { where: i.path.slice(1).join(" ") || "input", what: { text: i.message } } }));
 
 export async function handleEditor(request: Request, url: URL, ctx: EditorContext): Promise<Response> {
   const path = url.pathname.replace(/^\/editor\/api\//, "");
@@ -167,7 +179,7 @@ export async function handleEditor(request: Request, url: URL, ctx: EditorContex
     }
     if (called === "POST places") {
       const input = PlaceSearch.safeParse(await body(request));
-      if (!input.success) return fail("Write at least two letters of the name", 400);
+      if (!input.success) return fail(msg("Write at least two letters of the name"), 400);
       return Response.json(await findPlaces(input.data.name, ctx.config.locale, ctx.fetch));
     }
     if (called === "PUT frames") return await saveFrame(await body(request), ctx);
@@ -181,7 +193,7 @@ export async function handleEditor(request: Request, url: URL, ctx: EditorContex
     }
     if (photo && request.method === "GET") {
       const source = await photoSource(ctx.store, photo);
-      if (!source) return fail("No such photo", 404);
+      if (!source) return fail(msg("No such photo"), 404);
       return new Response(source as BodyInit, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" } });
     }
     if (photo && request.method === "DELETE") {
@@ -191,14 +203,12 @@ export async function handleEditor(request: Request, url: URL, ctx: EditorContex
     if (called === "POST backgrounds") return Response.json({ id: await addBackground(await request.formData(), ctx) });
     if (background && request.method === "GET") {
       const origin = await backgroundOrigin(ctx.store, background);
-      return origin ? Response.json(origin) : fail("No such photo", 404);
+      return origin ? Response.json(origin) : fail(msg("No such photo"), 404);
     }
     return fail("Not found", 404);
   } catch (e) {
-    if (e instanceof BackgroundError || e instanceof BackupError || e instanceof StateError || e instanceof ToolError)
-      return fail(e.message);
-    if (e instanceof PlacesError) return fail(e.message, 502);
-    if (e instanceof z.ZodError) return fail(said(e));
+    if (e instanceof Told) return fail(e.said, e instanceof PlacesError ? 502 : 422);
+    if (e instanceof z.ZodError) return fail(issues(e));
     if (e instanceof SyntaxError || e instanceof TypeError) return fail("The request could not be read", 400);
     throw e;
   }
@@ -213,7 +223,7 @@ async function apply(op: Op, ctx: EditorContext): Promise<Response> {
   return Response.json(await state(ctx));
 }
 
-const CHANGED = "Someone else has changed this since you opened it. Reload the page to see it.";
+const CHANGED = msg("Someone else has changed this since you opened it. Reload the page to see it.");
 
 /** Nothing is overwritten that the one who saves has not seen: agents write here too. */
 async function saveContent(sent: unknown, ctx: EditorContext): Promise<Response> {
@@ -225,12 +235,7 @@ async function saveContent(sent: unknown, ctx: EditorContext): Promise<Response>
       return fail(CHANGED, 409);
     }
   }
-  let toStore: ReturnType<typeof contentToStore>;
-  try {
-    toStore = contentToStore(content, stored);
-  } catch (e) {
-    return fail((e as Error).message);
-  }
+  const toStore = contentToStore(content, stored);
   const bad = toStore.settings && badSetting(toStore.settings);
   if (bad) return fail(bad);
   return apply({ op: "set_content", content: toStore }, ctx);
@@ -245,11 +250,11 @@ async function saveFrame(sent: unknown, ctx: EditorContext): Promise<Response> {
 }
 
 /** A setting that its data source would not take. */
-function badSetting({ sources }: Settings): string | undefined {
+function badSetting({ sources }: Settings): Message | undefined {
   for (const source of allSources()) {
     for (const [key, schema] of Object.entries((source.settings ?? {}) as Record<string, z.ZodType>)) {
       const value = sources[source.id]?.[key];
-      if (value && !schema.safeParse(value).success) return `${titleOf(key, schema)} is not valid`;
+      if (value && !schema.safeParse(value).success) return msg("{what} is not valid", { what: { text: titleOf(key, schema) } });
     }
   }
   return undefined;
@@ -278,7 +283,7 @@ async function state(ctx: EditorContext): Promise<EditorState> {
     layouts: libraryOf(stored.layouts),
     content: contentView(stored, today(ctx)),
     sources: allSources().flatMap((s) =>
-      s.settings ? [{ id: s.id, title: s.name.en, schema: z.toJSONSchema(z.object(s.settings), { io: "input" }) }] : [],
+      s.settings ? [{ id: s.id, title: s.name, schema: z.toJSONSchema(z.object(s.settings), { io: "input" }) }] : [],
     ),
     photos: await photos(ctx.store),
     shelf: widgets.map((w) => {

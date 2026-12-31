@@ -1,5 +1,6 @@
 import type { Size } from "../src/device/spec";
 import { crop, dither, type PhotoEdit, paint } from "./photo";
+import { t } from "./words";
 
 /** A photo and how it is cropped and toned, for a board of a certain size. Never changed in place, so undo can go back to an earlier one. */
 export interface Photo {
@@ -20,7 +21,7 @@ function canvas(w: number, h: number) {
   c.width = w;
   c.height = h;
   const ctx = c.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("This browser cannot draw pictures");
+  if (!ctx) throw new Error(t("This browser cannot draw pictures"));
   return { c, ctx };
 }
 
@@ -30,7 +31,7 @@ export async function readPhoto(file: Blob): Promise<{ bitmap: ImageBitmap; sour
   try {
     full = await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch {
-    throw new Error("This browser cannot read that file. Save the photo as JPEG or PNG and try again.");
+    throw new Error(t("This browser cannot read that file. Save the photo as JPEG or PNG and try again."));
   }
   const scale = Math.min(1, LONGEST / Math.max(full.width, full.height));
   const { c, ctx } = canvas(Math.round(full.width * scale), Math.round(full.height * scale));
@@ -42,7 +43,7 @@ export async function readPhoto(file: Blob): Promise<{ bitmap: ImageBitmap; sour
     const source = await new Promise<Blob | null>((done) => c.toBlob(done, "image/jpeg", quality));
     if (source && source.size <= MAX_BYTES) return { bitmap: await createImageBitmap(source), source };
   }
-  throw new Error("The photo is too detailed to store. Try a smaller one.");
+  throw new Error(t("The photo is too detailed to store. Try a smaller one."));
 }
 
 function draw(ctx: CanvasRenderingContext2D, { bitmap, edit, size: { width, height } }: Photo) {

@@ -1,3 +1,4 @@
+import type { Message } from "../../languages/text";
 import { emptySettings, type Settings } from "../content";
 import { BOARDS, type Board, boardKey, type FrameModel, orientationOf, WAYS } from "../device/spec";
 import { type FrameOptions, type Frames, frameIn, framesOf, labelOf, MAX_FRAMES, newFrame } from "../frames";
@@ -6,6 +7,7 @@ import type { Repeat } from "../repeat-schema";
 import { showsOf } from "../shows";
 import type { Plan } from "../shows-schema";
 import { addDays } from "../time";
+import { msg, Told } from "../told";
 import { LIMITS } from "./limits";
 
 /**
@@ -86,7 +88,7 @@ export type Op =
   /** A standard one goes back to how it came. */
   | { op: "remove_layout"; id: string };
 
-export class StateError extends Error {}
+export class StateError extends Told {}
 
 const clean = (s: string, max: number) => s.replace(/\s+/g, " ").trim().slice(0, max);
 const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
@@ -217,8 +219,8 @@ export function applyOp(input: BoardState, op: Op, today: string): { state: Boar
       break;
     case "add_frame": {
       const { [op.replaces ?? ""]: before, ...others } = op.replaces ? framesOf(state.frames) : state.frames;
-      if (frameIn(others, op.frame)) throw new StateError(`There is a frame called "${op.frame}" already`);
-      if (Object.keys(others).length >= MAX_FRAMES) throw new StateError(`There can be at most ${MAX_FRAMES} frames`);
+      if (frameIn(others, op.frame)) throw new StateError(msg('There is a frame called "{name}" already', { name: op.frame }));
+      if (Object.keys(others).length >= MAX_FRAMES) throw new StateError(msg("There can be at most {max} frames", { max: MAX_FRAMES }));
       // Layouts made for the other model do not fit.
       const shows = before?.model === op.model ? before.shows : {};
       state.frames = { ...others, [op.frame]: { ...newFrame(op.model), ...before, model: op.model, shows } };
@@ -242,15 +244,16 @@ export function applyOp(input: BoardState, op: Op, today: string): { state: Boar
       if (op.id !== undefined && !now) throw new StateError(`No layout "${op.id}"`);
       const next = { ...now, ...headOfRaw(op.layout) };
       const name = clean(next.name ?? "", LIMITS.title);
-      if (!name) throw new StateError("The layout needs a name");
-      if (now && boardKey(now) !== boardKey(next)) throw new StateError(`"${now.name}" is made for another kind of frame`);
+      if (!name) throw new StateError(msg("The layout needs a name"));
+      if (now && boardKey(now) !== boardKey(next))
+        throw new StateError(msg('"{name}" is made for another kind of frame', { name: now.name ?? op.id! }));
       const there = layoutIds(state.layouts).some((id) => {
         const other = headOf(state.layouts, id)!;
         return id !== op.id && boardKey(other) === boardKey(next) && same(other.name ?? "", name);
       });
-      if (there) throw new StateError(`There is a layout called "${name}" already`);
+      if (there) throw new StateError(msg('There is a layout called "{name}" already', { name }));
       if (!now && Object.keys(state.layouts).length >= LIMITS.layouts)
-        throw new StateError(`There can be at most ${LIMITS.layouts} layouts`);
+        throw new StateError(msg("There can be at most {max} layouts", { max: LIMITS.layouts }));
       let id = op.id ?? slug(name);
       for (let n = 2; !now && headOf(state.layouts, id); n++) id = `${slug(name)}-${n}`;
       state.layouts[id] = { ...(op.layout as object), name };
@@ -262,7 +265,7 @@ export function applyOp(input: BoardState, op: Op, today: string): { state: Boar
       const frames = Object.entries(state.frames).filter(([, f]) => shownBy(f).has(op.id));
       if (!Object.hasOwn(BUNDLED, op.id) && frames.length > 0) {
         const names = frames.map(([name, f]) => labelOf(name, f)).join(", ");
-        throw new StateError(`It is shown by ${names}. Choose another layout there first`);
+        throw new StateError(msg("It is shown by {frames}. Choose another layout there first", { frames: names }));
       }
       delete state.layouts[op.id];
       result = { removed: op.id };
@@ -305,14 +308,14 @@ const shownBy = (frame: Showing): Set<string> =>
   );
 
 /** What is wrong with the layouts a frame is to show, if anything: they have to be there, and be made for it. */
-export function misplaced(layouts: BoardState["layouts"], frame: Showing): string | undefined {
+export function misplaced(layouts: BoardState["layouts"], frame: Showing): Message | undefined {
   for (const way of WAYS) {
     const { always, times } = showsOf(frame, way);
     for (const id of [always, ...times.map((t) => t.layout)]) {
       const head = headOf(layouts, id);
-      if (!head) return `There is no layout "${id}"`;
+      if (!head) return msg('There is no layout "{id}"', { id });
       if (boardKey(head) !== boardKey({ frame: frame.model, orientation: orientationOf(way) }))
-        return `"${head.name}" is made for another kind of frame, or for another way to stand`;
+        return msg('"{name}" is made for another kind of frame, or for another way to stand', { name: head.name ?? id });
     }
   }
   return undefined;

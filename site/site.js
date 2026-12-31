@@ -1,3 +1,5 @@
+// The words are in the page, which there is one of for each language.
+
 /** Show another picture on a board, with the dark and light flash of an e-paper panel. */
 function show(board, src, alt) {
   const img = board.querySelector("img");
@@ -22,22 +24,13 @@ for (const board of document.querySelectorAll(".board")) {
 }
 
 // The hero: the board and the band across the page at each wake time.
-const TIMES = {
-  "06": "Dark until 09:06. Alva needs her gym bag today.",
-  12: "Light until 15:12. Sam has the dentist at 14:30.",
-  17: "Dark already. Swimming at 18:00, book club at 19:30.",
-};
 const hero = document.querySelector(".hero");
 function wake() {
-  const time = hero.querySelector("input:checked").value;
+  const { value: time, dataset } = hero.querySelector("input:checked");
   if (hero.dataset.time === time) return;
   hero.dataset.time = time;
-  hero.querySelector(".now").textContent = TIMES[time];
-  show(
-    document.querySelector("#hero-board"),
-    `boards/today-${time}.png`,
-    `The board at ${time}:00 on Thursday 10 December, with the next twelve hours of weather and a row each for Alva, Noah, Sam and Maja.`,
-  );
+  hero.querySelector(".now").textContent = dataset.now;
+  show(document.querySelector("#hero-board"), `boards/today-${time}.png`, dataset.alt);
 }
 hero.addEventListener("change", wake);
 // Browsers restore the chosen radio button when you come back to the page.
@@ -61,9 +54,8 @@ function point(button, row) {
 }
 
 function drawLayout() {
-  const id = pick.querySelector("input:checked").value;
+  const { value: id, dataset } = pick.querySelector("input:checked");
   const layout = window.LAYOUTS.find((l) => l.id === id);
-  const label = pick.querySelector("input:checked + span").textContent;
   let next = 0;
   const lines = layout.source.split("\n").map((line) => {
     const text = line.trimStart();
@@ -80,9 +72,20 @@ function drawLayout() {
   code.replaceChildren(...lines);
   point(code.querySelector("button"), layout.rows[0]);
   if (board.querySelector("img").getAttribute("src") !== layout.image) {
-    show(board, layout.image, `The board drawn with the ${label} layout.`);
+    show(board, layout.image, dataset.alt);
   }
 }
 pick.hidden = false;
 pick.addEventListener("change", drawLayout);
 drawLayout();
+
+// The menu of languages closes when you click beside it or press Escape.
+const languages = document.querySelector(".languages");
+document.addEventListener("click", (e) => {
+  if (!languages.contains(e.target)) languages.open = false;
+});
+languages.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !languages.open) return;
+  languages.open = false;
+  languages.querySelector("summary").focus();
+});

@@ -7,6 +7,7 @@ import type { AnyWidget, Layout } from "../layout/schema";
 import type { Answers } from "../sources/collect";
 import { widgetFor } from "../widgets/index";
 import type { RenderContext } from "./context";
+import { sharedText } from "./i18n";
 
 /** Where widgets meet their data. */
 
@@ -30,14 +31,15 @@ export function drawWidget({ widget: options, rect }: Placed, ctx: RenderContext
   const widget = widgetFor(options.type);
   const { locale } = ctx.config;
   const missing = widget.requires(ctx.config);
-  if (missing) return <Blank title={widget.name} text={capital(missing)} />;
+  if (missing) return <Blank title={sharedText(widget.name, ctx.t)} text={capital(sharedText(missing, ctx.t))} />;
 
   const data: Record<string, unknown> = {};
   for (const [name, request] of Object.entries(widget.needs(options))) {
     const answer = answers.get(request.key);
     if (answer?.data === undefined) {
       const { status } = answer ?? {};
-      return <Blank title={say(request.source.name, locale)} text={status?.state === "off" ? capital(status.reason) : ctx.t.nothing} />;
+      const text = status?.state === "off" ? capital(sharedText(status.reason, ctx.t)) : ctx.t.nothing;
+      return <Blank title={say(request.source.name, locale)} text={text} />;
     }
     data[name] = answer.data;
   }
@@ -48,8 +50,7 @@ export function drawWidget({ widget: options, rect }: Placed, ctx: RenderContext
 /** Why a new widget of this type would have nothing to show yet, for the editor. */
 export function whatIsMissing(options: AnyWidget, config: Config, off: (r: SourceRequest) => string | undefined): string | undefined {
   const widget = widgetFor(options.type);
-  const reason = widget.requires(config) ?? Object.values(widget.needs(options)).flatMap((r) => off(r) ?? [])[0];
-  return reason && capital(reason);
+  return widget.requires(config) ?? Object.values(widget.needs(options)).flatMap((r) => off(r) ?? [])[0];
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

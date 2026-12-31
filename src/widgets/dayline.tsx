@@ -5,6 +5,8 @@ import { weather } from "../sources/weather";
 
 const LINE = 14;
 const HOUR = 3_600_000;
+/** Room for a figure, which stands in the middle of it. */
+const WIDE = 160;
 
 /**
  * The next 12 hours as one line through the board: blue while the sun is up,
@@ -25,11 +27,11 @@ export const dayline = defineWidget({
     if (hours.length < 2) return <Empty text={t.nothing} />;
     const { location, timezone } = ctx.config;
     const { w, h } = rect;
-    // Edge to edge, the first hour lines up with the text above and below.
-    const inset = rect.x === 0 ? ctx.layout.margin : 0;
-    const slot = (w - 2 * inset) / hours.length;
+    // Each temperature has as much of the line on both sides, so the first is as far from the left edge as the last from the right.
+    const step = (w / hours.length) * 2 < 110 ? 3 : 2;
+    const slot = w / (step * Math.ceil(hours.length / step));
     const start = Date.parse(hours[0].time);
-    const x = (time: number) => Math.round(inset + ((time - start) / HOUR) * slot);
+    const x = (time: number) => Math.round((step / 2 + (time - start) / HOUR) * slot);
 
     const sun = sunTimes(ctx);
     const turns = [
@@ -39,7 +41,7 @@ export const dayline = defineWidget({
       { at: sun?.tomorrow.sunset, up: false },
     ].flatMap(({ at, up }) => {
       const hour = at ? (at.getTime() - start) / HOUR : -1;
-      return at && hour > 0 && hour < hours.length - 0.5 ? [{ at, up, x: x(at.getTime()) }] : [];
+      return at && hour > 0 && x(at.getTime()) < w - 40 ? [{ at, up, x: x(at.getTime()) }] : [];
     });
     const upAtStart = !location || (turns.length > 0 ? !turns[0].up : sunAltitude(new Date(start), location.lat, location.lon) > 0);
 
@@ -51,28 +53,33 @@ export const dayline = defineWidget({
     );
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${LINE}" viewBox="0 0 ${w} ${LINE}" shape-rendering="crispEdges">${fields.join("")}</svg>`;
 
-    const step = slot * 2 < 110 ? 3 : 2;
     const marks = hours.filter((_, i) => i % step === 0).map((p) => ({ ...p, x: x(Date.parse(p.time)) }));
     const size = Math.min(52, Math.round((top - 14) * 0.9));
-    const label = { position: "absolute" as const, top: h - T.small, fontSize: T.small, lineHeight: 1 };
+    const around = (x: number) => ({
+      position: "absolute" as const,
+      left: x - WIDE / 2,
+      width: WIDE,
+      display: "flex",
+      justifyContent: "center",
+      lineHeight: 1,
+    });
+    const label = { top: h - T.small, fontSize: T.small };
     return (
       <div style={{ display: "flex", position: "relative", width: w, height: h }}>
         {marks.map((p) => (
-          <div style={{ position: "absolute", left: p.x, top: top - 14 - size, fontSize: size, fontWeight: 500, lineHeight: 1 }}>
-            {temp(p.temp)}
-          </div>
+          <div style={{ ...around(p.x), top: top - 14 - size, fontSize: size, fontWeight: 500 }}>{temp(p.temp)}</div>
         ))}
         <img alt="" src={svgUri(svg)} width={w} height={LINE} style={{ position: "absolute", left: 0, top }} />
         {marks.map((p) =>
           // An hour gives way to the time of the change when they would touch.
-          turns.some((s) => p.x > s.x - 48 && p.x < s.x + 92) ? null : (
-            <div style={{ ...label, left: p.x, fontWeight: 400 }}>
+          turns.some((s) => Math.abs(p.x - s.x) < 64) ? null : (
+            <div style={{ ...around(p.x), ...label, fontWeight: 400 }}>
               {String(localParts(new Date(p.time), timezone).hour).padStart(2, "0")}
             </div>
           ),
         )}
         {turns.map((s) => (
-          <div style={{ ...label, left: s.x, fontWeight: 600 }}>{clock(s.at, ctx)}</div>
+          <div style={{ ...around(s.x), ...label, fontWeight: 600 }}>{clock(s.at, ctx)}</div>
         ))}
       </div>
     );

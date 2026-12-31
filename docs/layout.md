@@ -237,7 +237,7 @@ Data: under Content in the editor. Agents can change it too.
 
 ### `meals`
 
-The dinner plan for the coming days, set by agents through the API.
+The dinner plan for the coming days.
 
 Data: under Content in the editor. Agents can change it too.
 

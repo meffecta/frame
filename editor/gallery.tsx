@@ -9,6 +9,7 @@ import { hashOf } from "./place";
 import { boardName, boardsOf, layoutName, usesOf } from "./shows";
 import { type Said, Top } from "./top";
 import type { Shelf } from "./widgets";
+import { t } from "./words";
 
 interface Props {
   state: EditorState;
@@ -20,11 +21,11 @@ interface Props {
 export function Gallery({ state, shelf, nav, unsaved }: Props & { unsaved(id: string): boolean }) {
   const shownWhere = (id: string) => {
     const uses = usesOf(state.frames, id);
-    return uses.length > 0 ? uses.map((u) => u.frame.label).join(", ") : "Not shown";
+    return uses.length > 0 ? uses.map((u) => u.frame.label).join(", ") : t("Not shown");
   };
   return (
     <div class="app page alone">
-      <Top nav={nav} said={{ text: "Any frame of the right kind can show them." }} />
+      <Top nav={nav} said={{ text: t("Any frame of the right kind can show them.") }} />
       <main class="sheet gallery">
         {boardsOf(state).map((board) => (
           <section key={boardKey(board)}>
@@ -39,7 +40,7 @@ export function Gallery({ state, shelf, nav, unsaved }: Props & { unsaved(id: st
                       <b>{layoutName(l)}</b>
                       <small>
                         {shownWhere(l.id)}
-                        {unsaved(l.id) ? ". Not saved" : ""}
+                        {unsaved(l.id) ? `. ${t("Not saved")}` : ""}
                       </small>
                     </a>
                   </li>
@@ -49,7 +50,7 @@ export function Gallery({ state, shelf, nav, unsaved }: Props & { unsaved(id: st
                   <svg viewBox={board.orientation === "portrait" ? "0 0 3 4" : "0 0 4 3"} aria-hidden="true" />
                   <b>
                     <Plus />
-                    New layout
+                    {t("New layout")}
                   </b>
                 </a>
               </li>
@@ -80,7 +81,7 @@ export function NewLayout({ state, shelf, nav, board, onAdded }: Props & { board
       const { state, id } = await api.saveLayout(undefined, { ...starts[start], name: name.trim() });
       onAdded(state, id);
     } catch (e) {
-      setSaid({ text: `Not added. ${(e as Error).message}`, bad: true });
+      setSaid({ text: t("Not added. {why}", { why: (e as Error).message }), bad: true });
       setBusy(false);
     }
   };
@@ -89,13 +90,13 @@ export function NewLayout({ state, shelf, nav, board, onAdded }: Props & { board
       <Top nav={nav} said={said} />
       <main class="sheet">
         <form class="form" onSubmit={add}>
-          <h2>New layout</h2>
-          <p class="hint">For {boardName(board)}.</p>
-          <Field label="Name" help="For example Morning or Weekend.">
+          <h2>{t("New layout")}</h2>
+          <p class="hint">{t("For {board}.", { board: boardName(board) })}</p>
+          <Field label={t("Name")} help={t("For example Morning or Weekend.")}>
             {(id) => <TextInput id={id} autocomplete="off" maxLength={40} value={name} onText={setName} />}
           </Field>
           <fieldset class="starts">
-            <legend>Start from</legend>
+            <legend>{t("Start from")}</legend>
             {starts.map((l, i) => (
               <label key={i}>
                 <input type="radio" name="start" checked={i === start} onChange={() => setStart(i)} />
@@ -106,7 +107,7 @@ export function NewLayout({ state, shelf, nav, board, onAdded }: Props & { board
           </fieldset>
           <button type="submit" class="more" disabled={!name.trim() || busy}>
             <Plus />
-            Add the layout
+            {t("Add the layout")}
           </button>
         </form>
       </main>

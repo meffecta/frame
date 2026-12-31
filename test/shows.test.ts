@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { english, type Message } from "../languages/text";
 import { sleepSecondsUntilNextWake, wakeWindow } from "../src/device/schedule";
 import { newFrame, wakesOf } from "../src/frames";
 import { changesOf, clash, layoutAt, problemIn, sameAs, showsOf, timeText } from "../src/shows";
@@ -8,6 +9,7 @@ const [MON, FRI, SAT, SUN] = [1, 5, 6, 7];
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 const shows = (...times: object[]) => Shows.parse({ always: "day", times });
 const MORNING = { layout: "morning", days: [1, 2, 3, 4, 5], from: "05:00", to: "12:00" };
+const said = (m: Message | undefined) => m && english(m);
 const WEEKEND = { layout: "weekend", days: [6, 7], from: "05:00", to: "23:00" };
 
 describe("what a frame shows", () => {
@@ -43,12 +45,12 @@ describe("what a frame shows", () => {
       { from: "22:00", to: "05:01", days: [7] },
       { from: "00:00", to: "00:00", days: [1] },
     ])
-      expect(clash([MORNING, other]), JSON.stringify(other)).toMatch(/overlap/);
+      expect(said(clash([MORNING, other])), JSON.stringify(other)).toMatch(/overlap/);
     expect(clash([MORNING, { ...MORNING, days: [6] }])).toBeUndefined();
     expect(Shows.safeParse({ always: "day", times: [MORNING, MORNING] }).error?.issues[0].message).toBe(
       "weekdays 05:00–12:00 and weekdays 05:00–12:00 overlap",
     );
-    expect(clash([{ from: "00:00", to: "00:00" }])).toMatch(/all the time/);
+    expect(said(clash([{ from: "00:00", to: "00:00" }]))).toMatch(/all the time/);
     expect(Shows.safeParse({ always: "day", times: Array(9).fill(MORNING) }).success).toBe(false);
   });
 
@@ -120,9 +122,9 @@ describe("a plan that is being made", () => {
     });
     expect(problemIn({})).toBeUndefined();
     expect(problemIn(of(time))).toBeUndefined();
-    expect(problemIn(of({ ...time, to: "" }))).toMatch(/both hours/);
+    expect(said(problemIn(of({ ...time, to: "" })))).toMatch(/both hours/);
     // The form asks this while an hour is being typed.
     expect(clash([{ from: "18:00", to: "" }, time])).toBeUndefined();
-    expect(problemIn(of(time, { ...time, from: "21:00", to: "23:00" }))).toMatch(/overlap/);
+    expect(said(problemIn(of(time, { ...time, from: "21:00", to: "23:00" })))).toMatch(/overlap/);
   });
 });

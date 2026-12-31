@@ -5,6 +5,7 @@ import type { Layout } from "../src/layout/schema";
 import { develop, type Photo, sketch } from "./images";
 import { allows, resizeColumn, resizeRow, type Spot, type Target } from "./model";
 import type { Shelf } from "./widgets";
+import { t } from "./words";
 
 /** One box per row: where it starts, how high it is, and its widgets' boxes. */
 export function grid(layout: Layout, { placed }: Placement): { y: number; h: number; rects: Rect[] }[] {
@@ -126,8 +127,8 @@ export function Picture(p: Props) {
       <div class="mat">
         <div class="picture" ref={p.picture}>
           {photo ? <PhotoLayer photo={photo} /> : null}
-          {p.board ? <img class="board" src={p.board} alt="The board as the frame will show it" draggable={false} /> : null}
-          {p.busy ? <div class="busy">Drawing…</div> : null}
+          {p.board ? <img class="board" src={p.board} alt={t("The board as the frame will show it")} draggable={false} /> : null}
+          {p.busy ? <div class="busy">{t("Drawing…")}</div> : null}
           {p.adjusting && photo ? (
             <Pan photo={photo} scale={(scale * width) / photo.size.width} onPhoto={p.onPhoto} />
           ) : (
@@ -167,7 +168,7 @@ export function Picture(p: Props) {
                     tabIndex={0}
                     aria-orientation="horizontal"
                     aria-valuenow={r.h}
-                    aria-label={`Height of row ${i + 1}. Use the up and down arrows.`}
+                    aria-label={t("Height of row {n}. Use the up and down arrows.", { n: i + 1 })}
                     style={css({ x: 0, y: middle - gap / 2, w: width, h: gap })}
                     onPointerDown={(e) => pull(e, (_dx, dy) => resizeRow(layout, i, dy))}
                     onKeyDown={(e) => nudge(e, ["ArrowUp", "ArrowDown"], (by) => resizeRow(layout, i, by * 8))}
@@ -187,7 +188,7 @@ export function Picture(p: Props) {
                       tabIndex={0}
                       aria-orientation="vertical"
                       aria-valuenow={b.w}
-                      aria-label={`Width of ${shelf[row.widgets[at].type].name}. Use the left and right arrows.`}
+                      aria-label={t("Width of {widget}. Use the left and right arrows.", { widget: shelf[row.widgets[at].type].name })}
                       style={css({ x: b.x + b.w + layout.gap / 2 - gap / 2, y: b.y, w: gap, h: b.h })}
                       onPointerDown={(e) => pull(e, (dx) => resizeColumn(layout, { row: r, at }, dx))}
                       onKeyDown={(e) => nudge(e, ["ArrowLeft", "ArrowRight"], (by) => resizeColumn(layout, { row: r, at }, by * 110))}
@@ -228,7 +229,7 @@ function Pan({ photo, scale, onPhoto }: { photo: Photo; scale: number; onPhoto(p
     <button
       type="button"
       class="pan"
-      aria-label="Move the photo. Pull it, or use the arrow keys."
+      aria-label={t("Move the photo. Pull it, or use the arrow keys.")}
       onPointerDown={(e) => {
         const el = e.currentTarget;
         el.setPointerCapture(e.pointerId);
@@ -245,7 +246,7 @@ function Pan({ photo, scale, onPhoto }: { photo: Photo; scale: number; onPhoto(p
         by(step[0], step[1], photo);
       }}
     >
-      <span>Pull the photo to move it</span>
+      <span>{t("Pull the photo to move it")}</span>
     </button>
   );
 }

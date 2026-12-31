@@ -1,4 +1,4 @@
-/* The page uses the panel's six colours as they look on the display, and nothing in between. */
+/* The page uses the panel's six colours as they look on the display, and nothing in between. Only the wood and the mat of a frame have their own. */
 @font-face {
   font-family: Jost;
   font-weight: 400;
@@ -196,6 +196,57 @@ fieldset {
 .top a {
   text-decoration: none;
 }
+/* A menu, so that there is room for any number of them. */
+.languages {
+  position: relative;
+}
+.languages summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.languages summary::-webkit-details-marker {
+  display: none;
+}
+.languages summary::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  margin-top: -5px;
+  border: solid var(--black);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.languages[open] summary::after {
+  margin-top: 5px;
+  rotate: 225deg;
+}
+.languages ul {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 180px;
+  max-height: min(70vh, 480px);
+  overflow-y: auto;
+  padding: 8px 0;
+  border: 2px solid var(--black);
+  background: var(--white);
+  list-style: none;
+}
+.languages li a {
+  display: block;
+  padding: 7px 20px;
+}
+.languages li a:hover {
+  background: var(--black);
+  color: var(--white);
+}
+.languages [aria-current] {
+  font-weight: 700;
+}
 .top nav a:hover {
   text-decoration: underline;
   text-decoration-thickness: 4px;
@@ -239,6 +290,37 @@ fieldset {
   100% {
     background: transparent;
   }
+}
+
+/* The display as it hangs at home: black wood, a cream mat with a cut edge, the panel. It fills what it is in, which its edges are measured by; a lying one is the same frame turned. */
+.frame {
+  padding: 2.4%;
+  background: #17181a;
+  box-shadow: 0 18px 32px -14px #1f222680;
+}
+.mat {
+  position: relative;
+  padding: 7.6%;
+  background: #f3f1ea;
+}
+.landscape .frame {
+  padding: 1.9%;
+}
+.landscape .mat {
+  padding: 5.9%;
+}
+.mat img {
+  display: block;
+  width: 100%;
+  height: auto;
+  outline: 2px solid #cfccc2;
+}
+/* The board lies on the photo. */
+.mat img + img {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  outline: 0;
 }
 
 /* Hero. The band on the board starts 0.3 and is 0.22 board widths high, and the page continues it on both sides. */
@@ -314,6 +396,7 @@ h1 {
   margin-top: 32px;
 }
 
+.photos,
 .shows,
 .editor,
 .layout,
@@ -321,6 +404,21 @@ h1 {
 .assistants,
 .setup {
   padding-block: clamp(80px, 11vw, 152px) 0;
+}
+
+/* An upright and a lying frame of one height: their widths are to each other as the frames' own. */
+.hung {
+  display: flex;
+  gap: clamp(24px, 4vw, 56px);
+  margin-top: 48px;
+  padding: 0;
+  list-style: none;
+}
+.hung li {
+  flex: 788;
+}
+.hung .landscape {
+  flex: 1269;
 }
 
 /* Laid out like the rows of people on the board. */
@@ -360,8 +458,8 @@ td:last-child {
   padding: 0;
   list-style: none;
 }
-.times .board {
-  margin-top: 16px;
+.times .frame {
+  margin-top: 20px;
 }
 .browser {
   margin-top: 64px;
@@ -478,10 +576,10 @@ pre {
 pre {
   white-space: pre-wrap;
 }
-/* 560 x 200 pixels of the Kitchen board. */
+/* 560 x 200 pixels of the Kitchen board, which the page names: each language has its own. */
 .crop {
   aspect-ratio: 560 / 200;
-  background: url("boards/kitchen.png") var(--x) var(--y) / 214.286% auto no-repeat;
+  background: var(--x) var(--y) / 214.286% auto no-repeat;
 }
 .crop.list {
   --x: 90.6%;
@@ -553,6 +651,10 @@ footer {
 }
 
 @media (max-width: 860px) {
+  .top nav {
+    order: 1;
+    width: 100%;
+  }
   .hero {
     padding-top: 8px;
   }
@@ -566,10 +668,15 @@ footer {
     font-size: clamp(38px, 11vw, 68px);
   }
   .wake {
+    flex-wrap: wrap;
     justify-content: space-between;
+    gap: 4px 20px;
     margin-inline: calc(var(--side) * -1);
     padding: 16px var(--side) 12px;
     background: var(--left);
+  }
+  .wake legend {
+    width: 100%;
   }
   .wake span {
     font-size: 26px;
@@ -586,6 +693,10 @@ footer {
   }
   .times {
     grid-template-columns: minmax(0, 1fr);
+    max-width: 480px;
+  }
+  .hung {
+    flex-direction: column;
     max-width: 480px;
   }
   .widgets ul {

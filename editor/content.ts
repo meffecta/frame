@@ -3,6 +3,7 @@ import type { ContentInput, ContentView } from "../src/editor/content";
 import type { Repeat } from "../src/repeat-schema";
 import type { Note } from "../src/state/state";
 import { weekdayOf } from "../src/time";
+import { t } from "./words";
 
 /**
  * The content as it is being filled in: text in fields, with lines that are
@@ -76,9 +77,9 @@ export function draftOf({ settings, notes, lists, meals, countdowns }: ContentVi
 /** Something is missing, said so that the one who fills it in knows where. */
 export class Incomplete extends Error {}
 
-const number = (text: string, what: string) => {
+const number = (text: string, message: string) => {
   const n = Number(text.trim().replace(",", "."));
-  if (!text.trim() || !Number.isFinite(n)) throw new Incomplete(`The place needs its ${what}, a number such as 59.33`);
+  if (!text.trim() || !Number.isFinite(n)) throw new Incomplete(message);
   return n;
 };
 
@@ -90,9 +91,9 @@ export function repeatOf({ every, unit, days, from }: Recurring): Repeat | undef
 
 function recurringOf(n: Recurring): Omit<Note, "id"> & { id?: string } {
   const text = n.text.trim();
-  if (!n.from) throw new Incomplete(`"${text}" has no first day`);
+  if (!n.from) throw new Incomplete(t('"{text}" has no first day', { text }));
   const repeat = repeatOf(n);
-  if (!repeat) throw new Incomplete(`"${text}" has no weekday`);
+  if (!repeat) throw new Incomplete(t('"{text}" has no weekday', { text }));
   return {
     ...(n.id ? { id: n.id } : {}),
     text,
@@ -115,12 +116,18 @@ function contentOf(d: Draft): Required<ContentInput> {
       ...(d.timezone ? { timezone: d.timezone } : {}),
       locale: d.locale,
       ...(lat.trim() || lon.trim()
-        ? { place: { ...(name.trim() ? { name: name.trim() } : {}), lat: number(lat, "latitude"), lon: number(lon, "longitude") } }
+        ? {
+            place: {
+              ...(name.trim() ? { name: name.trim() } : {}),
+              lat: number(lat, t("The place needs its latitude, a number such as 59.33")),
+              lon: number(lon, t("The place needs its longitude, a number such as 18.07")),
+            },
+          }
         : {}),
       people: d.people
         .filter((p) => p.name.trim() || p.birthday)
         .map((p) => ({
-          name: required(p.name, "One of the people has no name"),
+          name: required(p.name, t("One of the people has no name")),
           ...(p.color ? { color: p.color } : {}),
           ...(p.birthday ? { birthday: p.birthday } : {}),
         })),
@@ -128,9 +135,13 @@ function contentOf(d: Draft): Required<ContentInput> {
         .filter((c) => c.host || c.name.trim() || c.url?.trim())
         .map(({ id, name, color, host, url }) => ({
           id,
-          name: required(name, "One of the calendars has no name"),
+          name: required(name, t("One of the calendars has no name")),
           color,
-          ...(url?.trim() ? { url: url.trim() } : host ? {} : { url: required("", `The calendar "${name.trim()}" has no address`) }),
+          ...(url?.trim()
+            ? { url: url.trim() }
+            : host
+              ? {}
+              : { url: required("", t('The calendar "{name}" has no address', { name: name.trim() })) }),
         })),
       calendarDays: d.calendarDays,
       sources: Object.fromEntries(
@@ -144,8 +155,8 @@ function contentOf(d: Draft): Required<ContentInput> {
       .filter((c) => c.title.trim() || c.date)
       .map(({ id, title, date }) => ({
         ...(id ? { id } : {}),
-        title: required(title, "One of the occasions has no name"),
-        date: required(date, `"${title.trim()}" has no date`),
+        title: required(title, t("One of the occasions has no name")),
+        date: required(date, t('"{title}" has no date', { title: title.trim() })),
       })),
     notes: [
       ...d.notes
@@ -172,7 +183,7 @@ function listsOf(lists: Draft["lists"]): Required<ContentInput>["lists"] {
       .map((s) => s.trim())
       .filter(Boolean);
     if (!key && !title.trim() && lines.length === 0) continue;
-    if (!key && !title.trim()) throw new Incomplete("One of the lists has no name");
+    if (!key && !title.trim()) throw new Incomplete(t("One of the lists has no name"));
     out[key ?? keyFor(title, taken)] = { ...(title.trim() ? { title: title.trim() } : {}), items: lines };
   }
   return out;

@@ -1,3 +1,6 @@
+import { shared as de } from "../../languages/de/shared";
+import { shared as nb } from "../../languages/nb/shared";
+import { shared as sv } from "../../languages/sv/shared";
 import { languageOf } from "../kit/words";
 
 /**
@@ -22,6 +25,8 @@ export interface Strings {
   /** In a box whose widget failed. */
   broken: string;
   layoutProblem: string;
+  /** What the editor says too. What is not here is said in English. */
+  shared: Readonly<Record<string, string>>;
   conditions: Conditions;
 }
 
@@ -59,6 +64,7 @@ const STRINGS: Record<string, Strings> = {
     nothing: "Nothing to show right now",
     broken: "Could not be drawn",
     layoutProblem: "Layout",
+    shared: {},
     conditions: {
       clear: "Clear",
       fair: "Mostly clear",
@@ -83,7 +89,7 @@ const STRINGS: Record<string, Strings> = {
     sleet: "Snöblandat regn",
     now: "nu",
     dryFor: (h: number) => `Uppehåll närmaste ${h} h`,
-    everyone: "Alla",
+    everyone: sv.Everyone,
     noEvents: "Inget inplanerat",
     more: (n: number) => `+${n} till`,
     lowBattery: "Lågt batteri",
@@ -92,6 +98,7 @@ const STRINGS: Record<string, Strings> = {
     nothing: "Inget att visa just nu",
     broken: "Kunde inte ritas",
     layoutProblem: "Layout",
+    shared: sv,
     conditions: {
       clear: "Klart",
       fair: "Mest klart",
@@ -116,7 +123,7 @@ const STRINGS: Record<string, Strings> = {
     sleet: "Sludd",
     now: "nå",
     dryFor: (h: number) => `Opphold neste ${h} t`,
-    everyone: "Alle",
+    everyone: nb.Everyone,
     noEvents: "Ingenting planlagt",
     more: (n: number) => `+${n} til`,
     lowBattery: "Lavt batteri",
@@ -125,6 +132,7 @@ const STRINGS: Record<string, Strings> = {
     nothing: "Ingenting å vise akkurat nå",
     broken: "Kunne ikke tegnes",
     layoutProblem: "Layout",
+    shared: nb,
     conditions: {
       clear: "Klarvær",
       fair: "Lettskyet",
@@ -149,7 +157,7 @@ const STRINGS: Record<string, Strings> = {
     sleet: "Schneeregen",
     now: "jetzt",
     dryFor: (h: number) => `Trocken in den nächsten ${h} Std.`,
-    everyone: "Alle",
+    everyone: de.Everyone,
     noEvents: "Nichts geplant",
     more: (n: number) => `+${n} weitere`,
     lowBattery: "Batterie schwach",
@@ -158,6 +166,7 @@ const STRINGS: Record<string, Strings> = {
     nothing: "Gerade nichts anzuzeigen",
     broken: "Konnte nicht gezeichnet werden",
     layoutProblem: "Layout",
+    shared: de,
     conditions: {
       clear: "Klar",
       fair: "Heiter",
@@ -181,6 +190,9 @@ const STRINGS: Record<string, Strings> = {
 export function strings(locale: string): Strings {
   return STRINGS[languageOf(locale)] ?? STRINGS.en;
 }
+
+/** What a widget is called, or what has to be set first, in the language of the board. */
+export const sharedText = (text: string, t: Strings): string => (Object.hasOwn(t.shared, text) ? t.shared[text] : text);
 
 /** A met.no symbol code in words, e.g. "lightsnowshowers_night" → "Snöbyar". */
 export function condition(symbol: string | undefined, t: Strings): string {

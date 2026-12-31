@@ -98,7 +98,7 @@ describe("the content as it is filled in", () => {
     ['"Bins" has no first day', () => ({ recurring: [{ text: "Bins", who: [], every: 1, unit: "day", days: [], from: "", until: "" }] })],
     ['"Bins" has no weekday', () => ({ recurring: [{ text: "Bins", who: [], every: 1, unit: "week", days: [], from: TODAY, until: "" }] })],
     ["One of the lists has no name", () => ({ lists: [{ title: "", items: "Milk" }] })],
-    ["The place needs its longitude, a number such as 59.33", () => ({ place: { name: "", lat: "59,33", lon: "" } })],
+    ["The place needs its longitude, a number such as 18.07", () => ({ place: { name: "", lat: "59,33", lon: "" } })],
   ])("says what is missing: %s", (message, change) => {
     expect(() => sent(change)).toThrow(message);
   });

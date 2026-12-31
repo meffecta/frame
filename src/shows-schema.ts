@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { english } from "../languages/text";
 import type { Way } from "./device/spec";
 import { clash, everyDay, MAX_TIMES } from "./shows";
 
@@ -32,7 +33,7 @@ export const Shows = z
   .strict()
   .superRefine(({ times }, ctx) => {
     const wrong = clash(times);
-    if (wrong) ctx.addIssue({ code: "custom", message: wrong, path: ["times"] });
+    if (wrong) ctx.addIssue({ code: "custom", message: english(wrong), path: ["times"] });
   });
 export type Shows = z.output<typeof Shows>;
 

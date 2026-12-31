@@ -1,5 +1,8 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { CODES, LANGUAGES, type LanguageCode } from "../languages/index";
+import type { Text as Words } from "../languages/sv/editor";
+import { say } from "../src/kit/words";
 import { nextTimes } from "../src/repeat";
 import { DAY_NAMES } from "../src/shows";
 import { LIMITS } from "../src/state/limits";
@@ -10,6 +13,7 @@ import { Chips, Choice, Cross, capital, Field, Option, Plus, Range, TextInput } 
 import { readPhoto } from "./images";
 import { type Said, Top, useGuard } from "./top";
 import type { Prop } from "./widgets";
+import { dated, locale as editorLocale, language, listed, rich, t, tell } from "./words";
 
 const SECTIONS = {
   people: "People",
@@ -22,7 +26,7 @@ const SECTIONS = {
   photos: "Photos",
   general: "Place and language",
   file: "Export and import",
-};
+} as const;
 export type Section = keyof typeof SECTIONS;
 export const isSection = (s: string | undefined): s is Section => s !== undefined && Object.hasOwn(SECTIONS, s);
 
@@ -38,11 +42,13 @@ interface Props {
   onState(state: EditorState): void;
   /** Everything has been replaced, also what is open. */
   onRestored(state: EditorState, said: Said): void;
+  /** Another language for the editor itself. */
+  onLanguage(code: LanguageCode): void;
   start?: Said;
 }
 
 /** What all frames can show. Each part is one short form, and they are saved together. */
-export function ContentPage({ state, section, active, nav, onSection, onDirty, onState, onRestored, start: first }: Props) {
+export function ContentPage({ state, section, active, nav, onSection, onDirty, onState, onRestored, onLanguage, start: first }: Props) {
   const [opened, setOpened] = useState<ContentView>(state.content);
   const [draft, setDraft] = useState<Draft>(() => draftOf(state.content));
   const [said, setSaid] = useState<Said | undefined>(first);
@@ -71,9 +77,9 @@ export function ContentPage({ state, section, active, nav, onSection, onDirty, o
       const next = Object.keys(changes.content).length > 0 ? await api.saveContent(changes) : state;
       onState(next);
       start(next.content);
-      setSaid({ text: "Saved. Each frame shows it the next time it wakes." });
+      setSaid({ text: t("Saved. Each frame shows it the next time it wakes.") });
     } catch (e) {
-      setSaid({ text: `Not saved. ${(e as Error).message}`, bad: true });
+      setSaid({ text: t("Not saved. {why}", { why: (e as Error).message }), bad: true });
     } finally {
       setSaving(false);
     }
@@ -88,12 +94,12 @@ export function ContentPage({ state, section, active, nav, onSection, onDirty, o
     lists: () => <Lists draft={draft} set={set} />,
     meals: () => <Meals draft={draft} set={set} />,
     photos: () => <Photos ids={state.photos} onState={onState} onSaid={setSaid} />,
-    general: () => <General draft={draft} set={set} sources={state.sources} />,
+    general: () => <General draft={draft} set={set} sources={state.sources} onLanguage={onLanguage} />,
     file: () => <Backup onSaid={setSaid} onRestored={onRestored} />,
   };
   return (
     <div class="app page" hidden={!active}>
-      <Top nav={nav} said={said ?? { text: dirty ? "Not saved yet." : "Shared by all frames." }}>
+      <Top nav={nav} said={said ?? { text: dirty ? t("Not saved yet.") : t("Shared by all frames.") }}>
         <button
           type="button"
           class="quiet"
@@ -103,18 +109,18 @@ export function ContentPage({ state, section, active, nav, onSection, onDirty, o
             setSaid(undefined);
           }}
         >
-          Undo changes
+          {t("Undo changes")}
         </button>
         <button type="button" class="save" disabled={!dirty || saving} onClick={save}>
-          {saving ? "Saving…" : "Save content"}
+          {saving ? t("Saving…") : t("Save content")}
         </button>
       </Top>
-      <nav class="shelf" aria-label="Content">
+      <nav class="shelf" aria-label={t("Content")}>
         <ul class="places">
           {(Object.keys(SECTIONS) as Section[]).map((s) => (
             <li key={s}>
               <button type="button" aria-current={s === section ? "page" : undefined} onClick={() => onSection(s)}>
-                {SECTIONS[s]}
+                {t(SECTIONS[s])}
               </button>
             </li>
           ))}
@@ -122,7 +128,7 @@ export function ContentPage({ state, section, active, nav, onSection, onDirty, o
       </nav>
       <main class="sheet">
         <div class="form">
-          <h2>{SECTIONS[section]}</h2>
+          <h2>{t(SECTIONS[section])}</h2>
           {form[section]()}
         </div>
       </main>
@@ -205,37 +211,40 @@ function Lines<T>({
   return (
     <>
       <ul class={`lines ${kind}`} ref={lines}>
-        {list.map((item, i) => (
-          <li key={i} class={held === i ? "held" : undefined}>
-            {children(
-              item,
-              (c) => onChange(list.map((x, j) => (j === i ? { ...x, ...c } : x))),
-              (what) => `${what}, ${name(item) || `line ${i + 1}`}`,
-            )}
-            {sortable && list.length > 1 ? (
+        {list.map((item, i) => {
+          const called = name(item) || t("line {n}", { n: i + 1 });
+          return (
+            <li key={i} class={held === i ? "held" : undefined}>
+              {children(
+                item,
+                (c) => onChange(list.map((x, j) => (j === i ? { ...x, ...c } : x))),
+                (what) => `${what}, ${called}`,
+              )}
+              {sortable && list.length > 1 ? (
+                <button
+                  type="button"
+                  class="grip"
+                  title={t("Pull to change the order")}
+                  aria-label={t("Move {what}. Pull it, or use the up and down arrows.", { what: called })}
+                  onPointerDown={(e) => pull(e, i)}
+                  onKeyDown={(e) => nudge(e, i)}
+                >
+                  <svg viewBox="0 0 10 16" aria-hidden="true">
+                    {[2, 8, 14].flatMap((y) => [2, 8].map((x) => <circle key={`${x}.${y}`} cx={x} cy={y} r="1.5" />))}
+                  </svg>
+                </button>
+              ) : null}
               <button
                 type="button"
-                class="grip"
-                title="Pull to change the order"
-                aria-label={`Move ${name(item) || `line ${i + 1}`}. Pull it, or use the up and down arrows.`}
-                onPointerDown={(e) => pull(e, i)}
-                onKeyDown={(e) => nudge(e, i)}
+                class="drop"
+                aria-label={t("Remove {what}", { what: called })}
+                onClick={() => onChange(list.filter((_, j) => j !== i))}
               >
-                <svg viewBox="0 0 10 16" aria-hidden="true">
-                  {[2, 8, 14].flatMap((y) => [2, 8].map((x) => <circle key={`${x}.${y}`} cx={x} cy={y} r="1.5" />))}
-                </svg>
+                <Cross />
               </button>
-            ) : null}
-            <button
-              type="button"
-              class="drop"
-              aria-label={`Remove ${name(item) || `line ${i + 1}`}`}
-              onClick={() => onChange(list.filter((_, j) => j !== i))}
-            >
-              <Cross />
-            </button>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
       <button type="button" class="more" disabled={list.length >= max} onClick={() => onChange([...list, fresh()])}>
         <Plus />
@@ -264,7 +273,7 @@ function Colour<T extends string>(p: { label: string; value: T | undefined; none
         {p.none ? <option value="">{p.none}</option> : null}
         {COLOURS.map((c) => (
           <option key={c} value={c}>
-            {capital(c)}
+            {tell(capital(c))}
           </option>
         ))}
       </select>
@@ -283,25 +292,26 @@ function People({ draft, set }: FormProps) {
   return (
     <>
       <p class="hint">
-        Someone with a colour gets a row of their own among the calendars. What is in a calendar with their name, or has their name in its
-        title, goes there. The rows come in this order. Leave the colour out for someone who is only here for their birthday.
+        {t(
+          "Someone with a colour gets a row of their own among the calendars. What is in a calendar with their name, or has their name in its title, goes there. The rows come in this order. Leave the colour out for someone who is only here for their birthday.",
+        )}
       </p>
-      {draft.people.length > 0 ? <Heads kind="person">{["Name", "Colour", "Birthday"]}</Heads> : null}
+      {draft.people.length > 0 ? <Heads kind="person">{[t("Name"), t("Colour"), t("Birthday")]}</Heads> : null}
       <Lines
         kind="person"
         sortable
         list={draft.people}
         max={40}
-        add="Add a person"
+        add={t("Add a person")}
         fresh={(): Draft["people"][number] => ({ name: "", birthday: "" })}
         name={(p) => p.name}
         onChange={(people) => set({ people })}
       >
         {(p, change, label) => (
           <>
-            <Text label={label("Name")} value={p.name} max={30} onChange={(name) => change({ name })} />
-            <Colour label={label("Colour")} value={p.color} none="None" onChange={(color) => change({ color })} />
-            <Day label={label("Birthday")} value={p.birthday} onChange={(birthday) => change({ birthday })} />
+            <Text label={label(t("Name"))} value={p.name} max={30} onChange={(name) => change({ name })} />
+            <Colour label={label(t("Colour"))} value={p.color} none={t("None")} onChange={(color) => change({ color })} />
+            <Day label={label(t("Birthday"))} value={p.birthday} onChange={(birthday) => change({ birthday })} />
           </>
         )}
       </Lines>
@@ -313,29 +323,30 @@ function Calendars({ draft, set }: FormProps) {
   return (
     <>
       <p class="hint">
-        Paste the calendar's secret address, which ends in .ics. Whoever has that address can read the calendar, so it is stored but never
-        shown again.
+        {t(
+          "Paste the calendar's secret address, which ends in .ics. Whoever has that address can read the calendar, so it is stored but never shown again.",
+        )}
       </p>
-      {draft.calendars.length > 0 ? <Heads kind="calendar">{["Name", "Colour", "Address"]}</Heads> : null}
+      {draft.calendars.length > 0 ? <Heads kind="calendar">{[t("Name"), t("Colour"), t("Address")]}</Heads> : null}
       <Lines
         kind="calendar"
         sortable
         list={draft.calendars}
         max={20}
-        add="Add a calendar"
+        add={t("Add a calendar")}
         fresh={(): Draft["calendars"][number] => ({ id: newId(), name: "", color: "black", url: "" })}
         name={(c) => c.name}
         onChange={(calendars) => set({ calendars })}
       >
         {(c, change, label) => (
           <>
-            <Text label={label("Name")} value={c.name} max={40} onChange={(name) => change({ name })} />
-            <Colour label={label("Colour")} value={c.color} onChange={(color) => change({ color: color ?? "black" })} />
+            <Text label={label(t("Name"))} value={c.name} max={40} onChange={(name) => change({ name })} />
+            <Colour label={label(t("Colour"))} value={c.color} onChange={(color) => change({ color: color ?? "black" })} />
             {c.host && c.url === undefined ? (
               <span class="kept">
                 <span title={c.host}>{c.host}</span>
-                <button type="button" aria-label={label("Replace the address")} onClick={() => change({ url: "" })}>
-                  Replace
+                <button type="button" aria-label={label(t("Replace the address"))} onClick={() => change({ url: "" })}>
+                  {t("Replace")}
                 </button>
               </span>
             ) : (
@@ -343,15 +354,15 @@ function Calendars({ draft, set }: FormProps) {
                 <TextInput
                   autocomplete="off"
                   spellcheck={false}
-                  aria-label={label("Address")}
+                  aria-label={label(t("Address"))}
                   value={c.url ?? ""}
                   maxLength={2000}
                   placeholder="https://…"
                   onText={(url) => change({ url })}
                 />
                 {c.host ? (
-                  <button type="button" aria-label={label("Keep the old address")} onClick={() => change({ url: undefined })}>
-                    Keep the old
+                  <button type="button" aria-label={label(t("Keep the old address"))} onClick={() => change({ url: undefined })}>
+                    {t("Keep the old")}
                   </button>
                 ) : null}
               </span>
@@ -360,7 +371,7 @@ function Calendars({ draft, set }: FormProps) {
         )}
       </Lines>
       <Range
-        label="Days ahead to fetch"
+        label={t("Days ahead to fetch")}
         value={draft.calendarDays}
         min={2}
         max={31}
@@ -374,21 +385,21 @@ function Calendars({ draft, set }: FormProps) {
 function Occasions({ draft, set }: FormProps) {
   return (
     <>
-      <p class="hint">Days to count down to. One that has passed goes away by itself. Birthdays are under People.</p>
-      {draft.countdowns.length > 0 ? <Heads kind="occasion">{["What", "When"]}</Heads> : null}
+      <p class="hint">{t("Days to count down to. One that has passed goes away by itself. Birthdays are under People.")}</p>
+      {draft.countdowns.length > 0 ? <Heads kind="occasion">{[t("What"), t("When")]}</Heads> : null}
       <Lines
         kind="occasion"
         list={draft.countdowns}
         max={LIMITS.countdowns}
-        add="Add an occasion"
+        add={t("Add an occasion")}
         fresh={(): Draft["countdowns"][number] => ({ title: "", date: "" })}
         name={(c) => c.title}
         onChange={(countdowns) => set({ countdowns })}
       >
         {(c, change, label) => (
           <>
-            <Text label={label("What")} value={c.title} max={LIMITS.title} onChange={(title) => change({ title })} />
-            <Day label={label("When")} value={c.date} onChange={(date) => change({ date })} />
+            <Text label={label(t("What"))} value={c.title} max={LIMITS.title} onChange={(title) => change({ title })} />
+            <Day label={label(t("When"))} value={c.date} onChange={(date) => change({ date })} />
           </>
         )}
       </Lines>
@@ -400,28 +411,28 @@ function Notes({ draft, set }: FormProps) {
   const people = [...new Set(draft.people.map((p) => p.name.trim()).filter(Boolean))];
   return (
     <>
-      <p class="hint">A note for one person goes in their row. Without a last day it stays until you remove it.</p>
-      {draft.notes.length > 0 ? <Heads kind="memo">{["Note", "For", "Last day"]}</Heads> : null}
+      <p class="hint">{t("A note for one person goes in their row. Without a last day it stays until you remove it.")}</p>
+      {draft.notes.length > 0 ? <Heads kind="memo">{[t("Note"), t("For"), t("Last day")]}</Heads> : null}
       <Lines
         kind="memo"
         sortable
         list={draft.notes}
         max={LIMITS.notes - draft.recurring.length}
-        add="Add a note"
+        add={t("Add a note")}
         fresh={(): Draft["notes"][number] => ({ text: "", person: "", until: "" })}
         name={(n) => n.text}
         onChange={(notes) => set({ notes })}
       >
         {(n, change, label) => (
           <>
-            <Text label={label("Note")} value={n.text} max={LIMITS.noteText} onChange={(text) => change({ text })} />
-            <select aria-label={label("For")} value={n.person} onChange={(e) => change({ person: e.currentTarget.value })}>
-              <option value="">Everyone</option>
+            <Text label={label(t("Note"))} value={n.text} max={LIMITS.noteText} onChange={(text) => change({ text })} />
+            <select aria-label={label(t("For"))} value={n.person} onChange={(e) => change({ person: e.currentTarget.value })}>
+              <option value="">{t("Everyone")}</option>
               {[...people, ...(n.person && !people.includes(n.person) ? [n.person] : [])].map((name) => (
                 <option key={name}>{name}</option>
               ))}
             </select>
-            <Day label={label("Last day")} value={n.until} onChange={(until) => change({ until })} />
+            <Day label={label(t("Last day"))} value={n.until} onChange={(until) => change({ until })} />
           </>
         )}
       </Lines>
@@ -429,28 +440,29 @@ function Notes({ draft, set }: FormProps) {
   );
 }
 
-const UNITS = { day: ["day", "days"], week: ["week", "weeks"], month: ["month", "months"] } as const;
-const shortDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const UNITS = { day: "days#unit", week: "weeks#unit", month: "months#unit" } as const satisfies Record<Recurring["unit"], Words>;
+const shortDay = (date: string) => dated(Date.parse(date), { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 function RecurringNotes({ draft, set }: FormProps) {
   const people = [...new Set(draft.people.filter((p) => p.color).map((p) => p.name.trim()))].filter(Boolean);
   const today = days(draft.timezone, 1)[0];
   const coming = (n: Recurring) => {
     const repeat = repeatOf(n);
-    const times = repeat ? nextTimes(repeat, today, 3).filter((t) => !n.until || t.date <= n.until) : [];
-    return times.map((t) => `${shortDay.format(Date.parse(t.date))}${n.who.length > 1 ? ` ${n.who[t.n % n.who.length]}` : ""}`).join(", ");
+    const times = repeat ? nextTimes(repeat, today, 3).filter((at) => !n.until || at.date <= n.until) : [];
+    return times.map((at) => `${shortDay(at.date)}${n.who.length > 1 ? ` ${n.who[at.n % n.who.length]}` : ""}`).join(" · ");
   };
   return (
     <>
       <p class="hint">
-        For what comes back and needs no calendar: the bins, the gym bag, whose turn it is. It is shown on the day, and the day before under
-        tomorrow.
+        {t(
+          "For what comes back and needs no calendar: the bins, the gym bag, whose turn it is. It is shown on the day, and the day before under tomorrow.",
+        )}
       </p>
       <Lines
         kind="recurring"
         list={draft.recurring}
         max={LIMITS.notes - draft.notes.length}
-        add="Add a recurring note"
+        add={t("Add a recurring note")}
         fresh={(): Recurring => ({ text: "", who: [], every: 1, unit: "week", days: [weekdayOf(today)], from: today, until: "" })}
         name={(n) => n.text}
         onChange={(recurring) => set({ recurring })}
@@ -458,15 +470,15 @@ function RecurringNotes({ draft, set }: FormProps) {
         {(n, change, label) => (
           <>
             <Text
-              label={label("Note")}
+              label={label(t("Note"))}
               value={n.text}
               max={LIMITS.noteText}
-              placeholder="Put the bins out"
+              placeholder={t("Put the bins out")}
               onChange={(text) => change({ text })}
             />
             <div class="rule">
-              <span>Every</span>
-              <select aria-label={label("How many")} value={n.every} onChange={(e) => change({ every: Number(e.currentTarget.value) })}>
+              <span>{t("Every")}</span>
+              <select aria-label={label(t("How many"))} value={n.every} onChange={(e) => change({ every: Number(e.currentTarget.value) })}>
                 {Array.from({ length: 12 }, (_, i) => (
                   <option key={i} value={i + 1}>
                     {i + 1}
@@ -474,32 +486,32 @@ function RecurringNotes({ draft, set }: FormProps) {
                 ))}
               </select>
               <select
-                aria-label={label("Days, weeks or months")}
+                aria-label={label(t("Days, weeks or months"))}
                 value={n.unit}
                 onChange={(e) => change({ unit: e.currentTarget.value as Recurring["unit"] })}
               >
                 {(Object.keys(UNITS) as Recurring["unit"][]).map((u) => (
                   <option key={u} value={u}>
-                    {UNITS[u][n.every === 1 ? 0 : 1]}
+                    {tell({ text: UNITS[u], values: { n: n.every } })}
                   </option>
                 ))}
               </select>
-              <span>from</span>
-              <Day label={label("First day")} value={n.from} onChange={(from) => change({ from })} />
-              <span>until</span>
-              <Day label={label("Last day")} value={n.until} onChange={(until) => change({ until })} />
+              <span>{t("from")}</span>
+              <Day label={label(t("First day"))} value={n.from} onChange={(from) => change({ from })} />
+              <span>{t("until")}</span>
+              <Day label={label(t("Last day"))} value={n.until} onChange={(until) => change({ until })} />
             </div>
             {n.unit === "week" ? (
               <Chips
-                label="On"
-                options={DAY_NAMES.map((name, i) => ({ value: i + 1, name }))}
+                label={t("On#days")}
+                options={DAY_NAMES.map((name, i) => ({ value: i + 1, name: t(name) }))}
                 value={n.days}
                 onChange={(d) => change({ days: d })}
               />
             ) : null}
             {people.length > 0 || n.who.length > 0 ? (
               <Chips
-                label="For"
+                label={t("For")}
                 counted
                 options={[...people, ...n.who.filter((w) => !people.includes(w))].map((name) => ({ value: name, name }))}
                 value={n.who}
@@ -507,8 +519,12 @@ function RecurringNotes({ draft, set }: FormProps) {
               />
             ) : null}
             <p class="help">
-              {n.who.length === 0 ? "For everyone. " : n.who.length > 1 ? "They take turns, in the order you chose them. " : ""}
-              {coming(n) ? `Next: ${coming(n)}.` : "Does not come back after this."}
+              {n.who.length === 0
+                ? `${t("For everyone.")} `
+                : n.who.length > 1
+                  ? `${t("They take turns, in the order you chose them.")} `
+                  : ""}
+              {coming(n) ? t("Next: {days}", { days: coming(n) }) : t("Does not come back after this.")}
             </p>
           </>
         )}
@@ -520,12 +536,12 @@ function RecurringNotes({ draft, set }: FormProps) {
 function Lists({ draft, set }: FormProps) {
   return (
     <>
-      <p class="hint">One thing on each line.</p>
+      <p class="hint">{t("One thing on each line.")}</p>
       <Lines
         kind="list"
         list={draft.lists}
         max={LIMITS.lists}
-        add="Add a list"
+        add={t("Add a list")}
         fresh={(): Draft["lists"][number] => ({ title: "", items: "" })}
         name={(l) => l.title || capital(l.key ?? "")}
         onChange={(lists) => set({ lists })}
@@ -533,14 +549,14 @@ function Lists({ draft, set }: FormProps) {
         {(l, change, label) => (
           <>
             <Text
-              label={label("Name of the list")}
+              label={label(t("Name of the list"))}
               value={l.title}
               max={LIMITS.title}
-              placeholder={l.key ? capital(l.key) : "Name of the list"}
+              placeholder={l.key ? capital(l.key) : t("Name of the list")}
               onChange={(title) => change({ title })}
             />
             <textarea
-              aria-label={label("What is on it")}
+              aria-label={label(t("What is on it"))}
               rows={Math.min(14, Math.max(4, l.items.split("\n").length + 1))}
               value={l.items}
               onInput={(e) => change({ items: e.currentTarget.value })}
@@ -558,15 +574,15 @@ function days(timezone: string, count: number): string[] {
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: timezone || undefined }).format(new Date());
   return Array.from({ length: count }, (_, i) => new Date(Date.parse(today) + i * DAY).toISOString().slice(0, 10));
 }
-const dayName = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const dayName = (date: string) => capital(dated(Date.parse(date), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }));
 
 function Meals({ draft, set }: FormProps) {
   return (
     <>
-      <p class="hint">What there is for dinner, two weeks ahead.</p>
+      <p class="hint">{t("What there is for dinner, two weeks ahead.")}</p>
       {days(draft.timezone, 14).map((date) => (
         <div class="meal" key={date}>
-          <label for={date}>{dayName.format(Date.parse(date))}</label>
+          <label for={date}>{dayName(date)}</label>
           <TextInput
             id={date}
             maxLength={LIMITS.mealText}
@@ -604,11 +620,11 @@ function Photos({ ids, onState, onSaid }: { ids: string[]; onState(s: EditorStat
         for (const file of files) await api.addPhoto((await readPhoto(file)).source);
         return api.state();
       },
-      files.length === 1 ? "The photo has been added." : "The photos have been added.",
+      files.length === 1 ? t("The photo has been added.") : t("The photos have been added."),
     );
   return (
     <>
-      <p class="hint">Can be the background of any frame. How it is cropped and toned is set in each layout.</p>
+      <p class="hint">{t("Can be the background of any frame. How it is cropped and toned is set in each layout.")}</p>
       <label class="file small">
         <input
           type="file"
@@ -623,25 +639,31 @@ function Photos({ ids, onState, onSaid }: { ids: string[]; onState(s: EditorStat
         />
         <span>
           {busy ? null : <Plus />}
-          {busy ? "One moment…" : "Add photos"}
+          {busy ? t("One moment…") : t("Add photos")}
         </span>
       </label>
       <ul class="library">
         {ids.map((id, i) => (
           <li key={id}>
-            <img src={photoUrl(id)} alt={`${i + 1} of ${ids.length}`} loading="lazy" />
+            <img src={photoUrl(id)} alt={t("{n} of {total}", { n: i + 1, total: ids.length })} loading="lazy" />
             {asking === id ? (
               <span class="buttons">
-                <button type="button" class="sure" onClick={() => act(() => api.removePhoto(id), "The photo has been removed.")}>
-                  Remove for good
+                <button type="button" class="sure" onClick={() => act(() => api.removePhoto(id), t("The photo has been removed."))}>
+                  {t("Remove for good")}
                 </button>
                 <button type="button" onClick={() => setAsking(undefined)}>
-                  Keep
+                  {t("Keep")}
                 </button>
               </span>
             ) : (
-              <button type="button" class="link" disabled={busy} aria-label={`Remove photo ${i + 1}`} onClick={() => setAsking(id)}>
-                Remove
+              <button
+                type="button"
+                class="link"
+                disabled={busy}
+                aria-label={t("Remove {what}", { what: t("Photo {n}", { n: i + 1 }) })}
+                onClick={() => setAsking(id)}
+              >
+                {t("Remove")}
               </button>
             )}
           </li>
@@ -653,10 +675,9 @@ function Photos({ ids, onState, onSaid }: { ids: string[]; onState(s: EditorStat
 
 /** The languages the board can be written in, with how each writes dates. */
 const LOCALES = ["en-GB", "en-US", "sv-SE", "nb-NO", "de-DE"];
-const language = new Intl.DisplayNames("en", { type: "language" });
 const nameOfLocale = (locale: string) => {
   try {
-    return language.of(locale) ?? locale;
+    return capital(new Intl.DisplayNames(editorLocale(), { type: "language" }).of(locale) ?? locale);
   } catch {
     return locale;
   }
@@ -679,7 +700,7 @@ function PlaceName({ name, onName, onFound }: { name: string; onName(name: strin
     try {
       const places = await api.findPlaces(name);
       setFound(places);
-      if (places.length === 0) setProblem("Found no such place. Try a larger one nearby, or fill in the numbers yourself.");
+      if (places.length === 0) setProblem(t("Found no such place. Try a larger one nearby, or fill in the numbers yourself."));
     } catch (e) {
       setProblem((e as Error).message);
     } finally {
@@ -688,7 +709,7 @@ function PlaceName({ name, onName, onFound }: { name: string; onName(name: strin
   };
   return (
     <form class="find" onSubmit={find}>
-      <Field label="Name" help="Shown on the board. Can be left out.">
+      <Field label={t("Name")} help={t("Shown on the board. Can be left out.")}>
         {(id) => (
           <div class="beside">
             <TextInput
@@ -701,7 +722,7 @@ function PlaceName({ name, onName, onFound }: { name: string; onName(name: strin
               }}
             />
             <button type="submit" class="more" disabled={busy || name.trim().length < 2}>
-              {busy ? "Finding…" : "Find"}
+              {busy ? t("Finding…") : t("Find")}
             </button>
           </div>
         )}
@@ -727,15 +748,18 @@ function PlaceName({ name, onName, onFound }: { name: string; onName(name: strin
               ))}
             </ul>
             <p class="help">
-              From{" "}
-              <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-                Open-Meteo
-              </a>{" "}
-              and{" "}
-              <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">
-                GeoNames
-              </a>
-              .
+              {rich(t("From <meteo>Open-Meteo</meteo> and <names>GeoNames</names>."), {
+                meteo: (words) => (
+                  <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+                    {words}
+                  </a>
+                ),
+                names: (words) => (
+                  <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">
+                    {words}
+                  </a>
+                ),
+              })}
             </p>
           </>
         ) : null}
@@ -744,7 +768,7 @@ function PlaceName({ name, onName, onFound }: { name: string; onName(name: strin
   );
 }
 
-function General({ draft, set, sources }: FormProps & { sources: EditorState["sources"] }) {
+function General({ draft, set, sources, onLanguage }: FormProps & Pick<Props, "onLanguage"> & { sources: EditorState["sources"] }) {
   const { place, timezone, locale } = draft;
   const at = (change: Partial<Draft["place"]>) => set({ place: { ...place, ...change } });
   const input = (key: keyof Draft["place"], max: number, placeholder?: string) => (id: string) => (
@@ -752,7 +776,7 @@ function General({ draft, set, sources }: FormProps & { sources: EditorState["so
   );
   return (
     <>
-      <Field label="Language" help="Of what is written on the frames, dates too.">
+      <Field label={t("Language of the frames")} help={t("Of what is written on them, dates too.")}>
         {(id) => (
           <select id={id} value={locale} onChange={(e) => set({ locale: e.currentTarget.value })}>
             {[...LOCALES, ...(LOCALES.includes(locale) ? [] : [locale])].map((l) => (
@@ -763,10 +787,21 @@ function General({ draft, set, sources }: FormProps & { sources: EditorState["so
           </select>
         )}
       </Field>
-      <Field label="Time zone">
+      <Field label={t("Language of the editor")} help={t("Only in this browser. It changes at once.")}>
+        {(id) => (
+          <select id={id} value={language()} onChange={(e) => onLanguage(e.currentTarget.value as LanguageCode)}>
+            {CODES.map((code) => (
+              <option key={code} value={code} lang={code}>
+                {LANGUAGES[code].name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label={t("Time zone")}>
         {(id) => (
           <select id={id} value={timezone} onChange={(e) => set({ timezone: e.currentTarget.value })}>
-            {timezone ? null : <option value="">Choose one</option>}
+            {timezone ? null : <option value="">{t("Choose one")}</option>}
             {[...(timezone && !ZONES.includes(timezone) ? [timezone] : []), ...ZONES].map((z) => (
               <option key={z} value={z}>
                 {z.replaceAll("_", " ")}
@@ -776,10 +811,11 @@ function General({ draft, set, sources }: FormProps & { sources: EditorState["so
         )}
       </Field>
 
-      <h3>Place</h3>
+      <h3>{t("Place")}</h3>
       <p class="hint">
-        For the weather and the sun. "Find" looks up the numbers for a town or village, and its time zone. For an exact spot, right-click it
-        on a map to see them.
+        {t(
+          'For the weather and the sun. "Find" looks up the numbers for a town or village, and its time zone. For an exact spot, right-click it on a map to see them.',
+        )}
       </p>
       <PlaceName
         name={place.name}
@@ -789,13 +825,13 @@ function General({ draft, set, sources }: FormProps & { sources: EditorState["so
         }
       />
       <div class="pair">
-        <Field label="Latitude">{input("lat", 12, "59.33")}</Field>
-        <Field label="Longitude">{input("lon", 12, "18.07")}</Field>
+        <Field label={t("Latitude")}>{input("lat", 12, "59.33")}</Field>
+        <Field label={t("Longitude")}>{input("lon", 12, "18.07")}</Field>
       </div>
 
       {sources.map(({ id, title, schema }) => (
         <section key={id}>
-          <h3>{title}</h3>
+          <h3>{say(title, language())}</h3>
           {Object.entries((schema as { properties: Record<string, Prop> }).properties).map(([key, prop]) => {
             const { [key]: value, ...others } = draft.sources[id] ?? {};
             const change = (v: unknown) => set({ sources: { ...draft.sources, [id]: v ? { ...others, [key]: String(v) } : others } });
@@ -827,57 +863,56 @@ function Backup({ onSaid, onRestored }: { onSaid(s: Said | undefined): void; onR
     setKept(undefined);
     try {
       const content = JSON.parse(await file.text());
-      const count = (list: object, one: string, many: string) => {
-        const n = Object.keys(list).length;
-        return `${n} ${n === 1 ? one : many}`;
-      };
+      const count = (list: object) => ({ n: Object.keys(list).length });
       const { settings, frames, lists } = content;
       const holds = [
-        count(settings.people, "person", "people"),
-        count(settings.calendars, "calendar", "calendars"),
-        count(lists, "list", "lists"),
-        count(frames, "frame", "frames"),
+        t("{n} people", count(settings.people)),
+        t("{n} calendars", count(settings.calendars)),
+        t("{n} lists", count(lists)),
+        t("{n} frames", count(frames)),
       ];
-      setKept({ name: file.name, content, holds: `${holds.slice(0, -1).join(", ")} and ${holds.at(-1)}` });
+      setKept({ name: file.name, content, holds: listed(holds) });
     } catch {
-      onSaid({ text: "This is not a file that was exported here.", bad: true });
+      onSaid({ text: `${t("This is not a file that was exported here")}.`, bad: true });
     }
   };
   const restore = async ({ content }: Kept) => {
     setBusy(true);
     try {
       const { state, lost } = await api.restore(content);
-      onRestored(state, { text: lost > 0 ? "Imported. Some photos are not here, so choose those again." : "Imported." });
+      onRestored(state, { text: lost > 0 ? t("Imported. Some photos are not here, so choose those again.") : t("Imported.") });
     } catch (e) {
-      onSaid({ text: `Nothing has been changed. ${(e as Error).message}`, bad: true });
+      onSaid({ text: t("Nothing has been changed. {why}", { why: (e as Error).message }), bad: true });
       setBusy(false);
     }
   };
   return (
     <>
       <p class="hint">
-        Everything that is saved, in one file: the content, the layouts and the frames. Photos and passwords are not in it.
+        {t("Everything that is saved, in one file: the content, the layouts and the frames. Photos and passwords are not in it.")}
       </p>
       <p class="hint">
-        The calendars' secret addresses are in it. Whoever has the file can read the calendars, so keep it like a password.
+        {t("The calendars' secret addresses are in it. Whoever has the file can read the calendars, so keep it like a password.")}
       </p>
       <a class="more" href={EXPORT} download>
-        Export
+        {t("Export")}
       </a>
 
-      <h3>Import</h3>
-      <p class="hint">What is in the file takes the place of what is here. Layouts and frames that are not in the file stay as they are.</p>
+      <h3>{t("Import")}</h3>
+      <p class="hint">
+        {t("What is in the file takes the place of what is here. Layouts and frames that are not in the file stay as they are.")}
+      </p>
       {kept ? (
         <>
           <p class="hint">
-            <b>{kept.name}</b> has {kept.holds}.
+            {rich(t("<b>{file}</b> has {what}.", { file: kept.name, what: kept.holds }), { b: (words) => <b>{words}</b> })}
           </p>
           <div class="buttons">
             <button type="button" class="sure" disabled={busy} onClick={() => restore(kept)}>
-              {busy ? "Importing…" : "Replace what is here"}
+              {busy ? t("Importing…") : t("Replace what is here")}
             </button>
             <button type="button" disabled={busy} onClick={() => setKept(undefined)}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         </>
@@ -892,7 +927,7 @@ function Backup({ onSaid, onRestored }: { onSaid(s: Said | undefined): void; onR
               e.currentTarget.value = "";
             }}
           />
-          Choose a file
+          {t("Choose a file")}
         </label>
       )}
     </>

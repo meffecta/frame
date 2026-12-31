@@ -2,6 +2,7 @@ import type { ComponentChildren, InputHTMLAttributes } from "preact";
 import { useId, useRef } from "preact/hooks";
 import { Color } from "../src/device/spec";
 import type { Choices, Prop, Source } from "./widgets";
+import { t, tell } from "./words";
 
 export function Field({ label, help, children }: { label: string; help?: string; children: (id: string) => ComponentChildren }) {
   const id = useId();
@@ -52,7 +53,7 @@ export function TextInput({ onText, placeholder, ...others }: TextProps) {
         placeholder={placeholder || " "}
         onInput={(e) => onText(e.currentTarget.value, e.currentTarget)}
       />
-      <button type="button" class="clear" title="Clear" tabIndex={-1} aria-hidden="true" onClick={clear}>
+      <button type="button" class="clear" title={t("Clear")} tabIndex={-1} aria-hidden="true" onClick={clear}>
         <Cross />
       </button>
     </span>
@@ -76,7 +77,7 @@ export function Choice<T extends string>({
   options,
   value,
   onChange,
-  name: nameOf = capital,
+  name: nameOf = worded,
   swatches,
 }: {
   label: string;
@@ -174,6 +175,8 @@ export function Range({
 }
 
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** One of the values an option can have: "left" is said as "Left". */
+const worded = (value: string) => tell(capital(value));
 const isColours = (values: string[]) => values.every((v) => v in Color);
 
 /** Some of the people, or none of them ticked for all. */
@@ -221,7 +224,9 @@ interface PickProps {
 /** What is chosen is always there to be seen, also when it is no longer under Content. */
 const withOwn = (options: PickProps["options"], chosen: string[]) => [
   ...options,
-  ...chosen.filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: `${capital(v)} (not under Content)` })),
+  ...chosen
+    .filter((v) => !options.some((o) => o.value === v))
+    .map((v) => ({ value: v, label: t("{name} (not under Content)", { name: capital(v) }) })),
 ];
 
 interface OptionProps {
@@ -237,7 +242,7 @@ interface OptionProps {
 
 /** The right kind of field for an option, from its schema. */
 export function Option({ name, prop, value, onChange, choices, onContent }: OptionProps) {
-  const label = prop.title ?? capital(name);
+  const label = prop.title ?? worded(name);
   const from = prop["x-from"];
   if (from && choices) {
     const common = { label, help: prop.description, options: choices[from] };
@@ -249,13 +254,13 @@ export function Option({ name, prop, value, onChange, choices, onContent }: Opti
           <One
             {...common}
             value={value as string | undefined}
-            none={prop.default === undefined ? "Not chosen" : undefined}
+            none={prop.default === undefined ? t("Not chosen") : undefined}
             onChange={onChange}
           />
         )}
         {onContent ? (
           <button type="button" class="link" onClick={() => onContent(from)}>
-            Change under Content
+            {t("Change under Content")}
           </button>
         ) : null}
       </>

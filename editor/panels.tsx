@@ -4,13 +4,14 @@ import { place } from "../src/layout/engine";
 import type { Layout } from "../src/layout/schema";
 import { FONTS } from "../src/render/fonts";
 import { type EditorState, photoUrl } from "./api";
-import { Choice, Field, Option, Plus, Range, Switch, TextInput } from "./fields";
+import { Choice, capital, Field, Option, Plus, Range, Switch, TextInput } from "./fields";
 import type { Photo } from "./images";
 import { allows, heights, inkOf, type Spot, type Target } from "./model";
 import { PLAIN } from "./photo";
 import { hashOf } from "./place";
 import { layoutName, type Use } from "./shows";
 import type { Choices, Shelf, ShelfItem, Source, WidgetSchema } from "./widgets";
+import { numbered, t } from "./words";
 
 /** The widgets to add: click one, or pull it onto the frame. */
 export function ShelfPanel({
@@ -24,9 +25,9 @@ export function ShelfPanel({
 }) {
   const items = Object.values(shelf);
   return (
-    <section class="shelf" aria-label="Add to the frame">
-      <h2>Add</h2>
-      <p class="hint">Pull onto the frame, or click.</p>
+    <section class="shelf" aria-label={t("Add to the frame")}>
+      <h2>{t("Add")}</h2>
+      <p class="hint">{t("Pull onto the frame, or click.")}</p>
       {[...new Set(items.map((i) => i.group))].map((group) => (
         <div class="group" key={group}>
           <h3>{group}</h3>
@@ -37,7 +38,7 @@ export function ShelfPanel({
                 <li key={i.type}>
                   <button type="button" onPointerDown={(e) => onHold(e, i)} onClick={() => onAdd(i)}>
                     {i.name}
-                    {i.missing ? <small>{i.missing}</small> : null}
+                    {i.missing ? <small>{capital(i.missing)}</small> : null}
                   </button>
                 </li>
               ))}
@@ -82,10 +83,10 @@ export function WidgetPanel({
   const own = Object.entries(schema.properties).filter(([key]) => !["type", "span", "ink", "box"].includes(key));
   const height = heights(layout)[spot.row];
   const moves: [string, Target][] = [
-    ["Up", { newRow: row.widgets.length === 1 ? spot.row - 1 : spot.row }],
-    ["Down", { newRow: row.widgets.length === 1 ? spot.row + 2 : spot.row + 1 }],
-    ["Left", { row: spot.row, at: spot.at - 1 }],
-    ["Right", { row: spot.row, at: spot.at + 2 }],
+    [t("Up"), { newRow: row.widgets.length === 1 ? spot.row - 1 : spot.row }],
+    [t("Down"), { newRow: row.widgets.length === 1 ? spot.row + 2 : spot.row + 1 }],
+    [t("Left"), { row: spot.row, at: spot.at - 1 }],
+    [t("Right"), { row: spot.row, at: spot.at + 2 }],
   ];
   const possible = (t: Target) =>
     ("newRow" in t ? t.newRow >= 0 && t.newRow <= layout.rows.length : t.at >= 0 && t.at <= row.widgets.length) && allows(layout, t, spot);
@@ -94,11 +95,11 @@ export function WidgetPanel({
       <header>
         <h2>{name}</h2>
         <button type="button" class="quiet" onClick={onClose}>
-          Done
+          {t("Done")}
         </button>
       </header>
       <p class="hint">{schema.description}</p>
-      {missing ? <p class="note">{missing}</p> : null}
+      {missing ? <p class="note">{capital(missing)}</p> : null}
       {own.map(([key, prop]) => (
         <Option
           key={`${widget.type}.${key}`}
@@ -112,7 +113,7 @@ export function WidgetPanel({
       ))}
       {widget.ink ? (
         <Choice
-          label="Text colour"
+          label={t("Text colour")}
           options={["black", "white"] as const}
           value={widget.ink}
           onChange={(ink) => onWidget({ ink }, "ink")}
@@ -121,27 +122,34 @@ export function WidgetPanel({
       ) : null}
       {widget.box !== undefined && photo && layout.boxes > 0 ? (
         <Switch
-          label="Box behind"
-          help="Off: the text stands straight on the photo, with a thin outline."
+          label={t("Box behind")}
+          help={t("Off: the text stands straight on the photo, with a thin outline.")}
           value={widget.box}
           onChange={(box) => onWidget({ box }, "box")}
         />
       ) : null}
 
-      <h3>Its row</h3>
+      <h3>{t("Its row")}</h3>
       <Switch
-        label="Takes up the space that is left"
-        help={row.height === "fill" ? `Now ${height} pixels high.` : undefined}
+        label={t("Takes up the space that is left")}
+        help={row.height === "fill" ? t("Now {height} pixels high.", { height }) : undefined}
         value={row.height === "fill"}
         onChange={(fill) => onRow({ height: fill ? "fill" : height })}
       />
       {row.height === "fill" ? null : (
-        <Range label="Height" value={row.height} min={40} max={sizeOf(layout).height} step={4} onChange={(h) => onRow({ height: h })} />
+        <Range
+          label={t("Height")}
+          value={row.height}
+          min={40}
+          max={sizeOf(layout).height}
+          step={4}
+          onChange={(h) => onRow({ height: h })}
+        />
       )}
-      <Switch label="Edge to edge" value={row.bleed} onChange={(bleed) => onRow({ bleed })} />
-      <Switch label="Line above" value={row.rule} onChange={(rule) => onRow({ rule })} />
+      <Switch label={t("Edge to edge")} value={row.bleed} onChange={(bleed) => onRow({ bleed })} />
+      <Switch label={t("Line above")} value={row.rule} onChange={(rule) => onRow({ rule })} />
 
-      <h3>Place</h3>
+      <h3>{t("Place#position")}</h3>
       <div class="buttons">
         {moves.map(([way, t]) => (
           <button type="button" key={way} disabled={!possible(t)} onClick={() => onMove(t)}>
@@ -150,7 +158,7 @@ export function WidgetPanel({
         ))}
       </div>
       <button type="button" class="remove" disabled={layout.rows.length === 1 && row.widgets.length === 1} onClick={onRemove}>
-        Remove from the frame
+        {t("Remove from the frame")}
       </button>
     </section>
   );
@@ -209,15 +217,15 @@ export function PagePanel({
 }) {
   const [asking, setAsking] = useState(false);
   const tone = (change: Partial<Photo["edit"]>) => photo && onPhoto({ ...photo, id: undefined, edit: { ...photo.edit, ...change } });
-  const percent = (n: number) => `${Math.round(n * 100)}%`;
+  const percent = (n: number) => numbered(n, { style: "percent" });
   return (
-    <section class="panel" aria-label="The whole layout">
-      <Field label="Name">
+    <section class="panel" aria-label={t("The whole layout")}>
+      <Field label={t("Name")}>
         {(id) => (
           <TextInput id={id} autocomplete="off" maxLength={40} value={layout.name ?? ""} placeholder={layoutName(view)} onText={onName} />
         )}
       </Field>
-      <h3>Shown by</h3>
+      <h3>{t("Shown by")}</h3>
       {uses.length > 0 ? (
         <ul class="uses">
           {uses.map(({ frame, when }) => (
@@ -228,10 +236,10 @@ export function PagePanel({
           ))}
         </ul>
       ) : (
-        <p class="hint">No frame yet. Choose it for one under Frames.</p>
+        <p class="hint">{t("No frame yet. Choose it for one under Frames.")}</p>
       )}
 
-      <h2>Background photo</h2>
+      <h2>{t("Background photo")}</h2>
       <label class={photo ? "file small" : "file"}>
         <input
           type="file"
@@ -244,14 +252,19 @@ export function PagePanel({
         />
         <span>
           <Plus />
-          {photo ? "Add another photo" : "Add a photo, or drop one on the frame"}
+          {photo ? t("Add another photo") : t("Add a photo, or drop one on the frame")}
         </span>
       </label>
       {photos.length > 0 ? (
         <ul class="photos">
           {photos.map((id, i) => (
             <li key={id}>
-              <button type="button" aria-pressed={photo?.source === id} aria-label={`Photo ${i + 1}`} onClick={() => onPick(id)}>
+              <button
+                type="button"
+                aria-pressed={photo?.source === id}
+                aria-label={t("Photo {n}", { n: i + 1 })}
+                onClick={() => onPick(id)}
+              >
                 <img src={photoUrl(id)} alt="" loading="lazy" />
               </button>
             </li>
@@ -261,10 +274,10 @@ export function PagePanel({
       {photo ? (
         <>
           <button type="button" class={adjusting ? "wide on" : "wide"} aria-pressed={adjusting} onClick={() => onAdjust(!adjusting)}>
-            {adjusting ? "Done moving" : "Move the photo"}
+            {adjusting ? t("Done moving") : t("Move the photo")}
           </button>
           <Range
-            label="Zoom"
+            label={t("Zoom")}
             value={photo.edit.zoom}
             min={1}
             max={4}
@@ -273,8 +286,8 @@ export function PagePanel({
             onChange={(zoom) => tone({ zoom })}
           />
           <Range
-            label="Fade"
-            help="A paler photo makes text on it easier to read."
+            label={t("Fade")}
+            help={t("A paler photo makes text on it easier to read.")}
             value={photo.edit.fade}
             min={0}
             max={0.9}
@@ -283,7 +296,7 @@ export function PagePanel({
             onChange={(fade) => tone({ fade })}
           />
           <Range
-            label="Contrast"
+            label={t("Contrast")}
             value={photo.edit.contrast}
             min={0.5}
             max={2}
@@ -292,7 +305,7 @@ export function PagePanel({
             onChange={(contrast) => tone({ contrast })}
           />
           <Range
-            label="Colour"
+            label={t("Colour")}
             value={photo.edit.colour}
             min={0}
             max={2}
@@ -302,37 +315,37 @@ export function PagePanel({
           />
           <div class="buttons">
             <button type="button" onClick={() => tone(PLAIN)}>
-              Reset
+              {t("Reset")}
             </button>
             <button type="button" onClick={() => onPhoto(undefined)}>
-              Remove photo
+              {t("Remove photo")}
             </button>
           </div>
         </>
       ) : (
-        <p class="hint">The panel has six colours. The photo is turned into fine dots of them, here in your browser.</p>
+        <p class="hint">{t("The panel has six colours. The photo is turned into fine dots of them, here in your browser.")}</p>
       )}
 
       {photo ? <Backing boxes={layout.boxes} ink={inkOf(layout)} onBoxes={(boxes) => onPage({ boxes }, "boxes")} onInk={onInk} /> : null}
 
-      <h2>Style</h2>
+      <h2>{t("Style")}</h2>
       <Choice
-        label="Typeface"
+        label={t("Typeface")}
         options={FONTS}
         value={layout.theme.font}
         onChange={(font) => onPage({ theme: { ...layout.theme, font } }, "font")}
       />
       <Choice
-        label="Accent"
+        label={t("Accent")}
         options={["red", "blue", "green", "yellow", "black"] as const}
         value={layout.theme.accent}
         onChange={(accent) => onPage({ theme: { ...layout.theme, accent } }, "accent")}
         swatches
       />
-      <Range label="Margin" value={layout.margin} min={0} max={160} step={4} onChange={(margin) => onPage({ margin }, "margin")} />
-      <Range label="Space between" value={layout.gap} min={0} max={120} step={4} onChange={(gap) => onPage({ gap }, "gap")} />
+      <Range label={t("Margin")} value={layout.margin} min={0} max={160} step={4} onChange={(margin) => onPage({ margin }, "margin")} />
+      <Range label={t("Space between")} value={layout.gap} min={0} max={120} step={4} onChange={(gap) => onPage({ gap }, "gap")} />
 
-      <h2>Start from</h2>
+      <h2>{t("Start from")}</h2>
       <div class="presets">
         {presets.map((l) => (
           <button type="button" key={l.name} onClick={() => onPreset(l)}>
@@ -343,7 +356,7 @@ export function PagePanel({
       </div>
       {others.length > 0 ? (
         <>
-          <h3>Copy another layout</h3>
+          <h3>{t("Copy another layout")}</h3>
           <div class="presets">
             {others.map((l) => (
               <button type="button" key={l.id} onClick={() => onCopyFrom(l.layout)}>
@@ -354,29 +367,29 @@ export function PagePanel({
           </div>
         </>
       ) : null}
-      <h2>This layout</h2>
+      <h2>{t("This layout")}</h2>
       <button type="button" class="wide" onClick={onDuplicate}>
         <Plus />
-        Make another like it
+        {t("Make another like it")}
       </button>
       <button type="button" class="wide" onClick={onCopy}>
-        Copy as a file
+        {t("Copy as a file")}
       </button>
       {view.original ? null : asking ? (
         <div class="buttons">
           <button type="button" class="sure" onClick={onRemove}>
-            {view.standard ? "Undo all changes for good" : "Remove for good"}
+            {view.standard ? t("Undo all changes for good") : t("Remove for good")}
           </button>
           <button type="button" onClick={() => setAsking(false)}>
-            Keep it
+            {t("Keep it")}
           </button>
         </div>
       ) : (
         <button type="button" class="remove" disabled={!view.standard && uses.length > 0} onClick={() => setAsking(true)}>
-          {view.standard ? "Back to how it came" : "Remove this layout"}
+          {view.standard ? t("Back to how it came") : t("Remove this layout")}
         </button>
       )}
-      {!view.standard && uses.length > 0 ? <p class="help">It can be removed when no frame shows it.</p> : null}
+      {!view.standard && uses.length > 0 ? <p class="help">{t("It can be removed when no frame shows it.")}</p> : null}
     </section>
   );
 }
@@ -399,30 +412,30 @@ function Backing({
   const kind = boxes === 100 ? "solid" : boxes === 0 ? "none" : "see-through";
   return (
     <>
-      <h2>Behind the text</h2>
+      <h2>{t("Behind the text")}</h2>
       <Choice
-        label="Box"
+        label={t("Box")}
         options={["solid", "see-through", "none"] as const}
         value={kind}
         onChange={(k) => k !== kind && onBoxes(kinds[k])}
       />
       {kind === "see-through" ? (
         <Range
-          label="How much it covers"
-          help="More makes the text easier to read."
+          label={t("How much it covers")}
+          help={t("More makes the text easier to read.")}
           value={boxes}
           min={10}
           max={95}
           step={5}
-          show={`${boxes}%`}
+          show={numbered(boxes / 100, { style: "percent" })}
           onChange={onBoxes}
         />
       ) : null}
       {kind === "none" ? (
-        <Choice label="Text colour" options={["black", "white"] as const} value={ink} onChange={onInk} swatches />
+        <Choice label={t("Text colour")} options={["black", "white"] as const} value={ink} onChange={onInk} swatches />
       ) : (
         <Choice
-          label="Box colour"
+          label={t("Box colour")}
           options={["white", "black"] as const}
           value={ink && other[ink]}
           onChange={(paper) => onInk(other[paper])}

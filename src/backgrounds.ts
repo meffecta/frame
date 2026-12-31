@@ -2,6 +2,7 @@ import { z } from "zod";
 import { type Board, boardKey, Code, pixelsOf } from "./device/spec";
 import { sha256 } from "./hash";
 import { getJson, putJson, type Store } from "./store";
+import { msg, Told } from "./told";
 
 /**
  * Photos, and the backgrounds made from them. A photo belongs to no frame. A
@@ -49,7 +50,7 @@ const BACKGROUNDS = "background:made";
 const pixelsKey = (id: string) => `background:${id}`;
 const VALID = new Set<number>(Object.values(Code));
 
-export class BackgroundError extends Error {}
+export class BackgroundError extends Told {}
 
 /** The ids of all photos, the newest first. */
 export const photos = async (store: Store): Promise<string[]> => (await getJson<string[]>(store, PHOTOS)) ?? [];
@@ -62,7 +63,8 @@ export async function savePhoto(store: Store, source: Uint8Array): Promise<strin
   const id = await sha256(source);
   const all = await photos(store);
   if (all.includes(id)) return id;
-  if (all.length >= MAX_PHOTOS) throw new BackgroundError(`There are ${MAX_PHOTOS} photos already. Remove one under Content first`);
+  if (all.length >= MAX_PHOTOS)
+    throw new BackgroundError(msg("There are {max} photos already. Remove one under Content first", { max: MAX_PHOTOS }));
   await store.put(photoKey(id), source);
   await putJson(store, PHOTOS, [id, ...all]);
   return id;
@@ -75,10 +77,10 @@ export async function photoSource(store: Store, id: string): Promise<Uint8Array 
 /** Remove a photo, unless a background in use was made from it. */
 export async function removePhoto(store: Store, id: string, inUse: (string | undefined)[]): Promise<void> {
   const all = await photos(store);
-  if (!all.includes(id)) throw new BackgroundError("No such photo");
+  if (!all.includes(id)) throw new BackgroundError(msg("No such photo"));
   const made = await backgrounds(store);
   if (made.some((b) => b.photo === id && inUse.includes(b.id))) {
-    throw new BackgroundError("The photo is on a frame. Take it away there first");
+    throw new BackgroundError(msg("The photo is on a frame. Take it away there first"));
   }
   await putJson(
     store,
@@ -107,7 +109,7 @@ export async function saveBackground(
   const size = photoBytes(board);
   if (pixels.length !== size) throw new BackgroundError(`Expected ${size} bytes of pixels, got ${pixels.length}`);
   for (const b of pixels) if (!VALID.has(b >> 4) || !VALID.has(b & 0x0f)) throw new BackgroundError("Some pixels are not panel colours");
-  if (!(await photos(store)).includes(photo)) throw new BackgroundError("No such photo");
+  if (!(await photos(store)).includes(photo)) throw new BackgroundError(msg("No such photo"));
 
   const id = await sha256(pixels);
   await store.put(pixelsKey(id), pixels);

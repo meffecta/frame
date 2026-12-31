@@ -540,7 +540,7 @@
                   },
                   "required": ["type"],
                   "additionalProperties": false,
-                  "description": "The dinner plan for the coming days, set by agents through the API."
+                  "description": "The dinner plan for the coming days."
                 },
                 {
                   "type": "object",

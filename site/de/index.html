@@ -1,0 +1,365 @@
+<!doctype html>
+<!-- Written by `pnpm site` from scripts/site-page.ts and languages/. Do not edit by hand. -->
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>frame: eine Familientafel auf E-Paper</title>
+    <meta
+      name="description"
+      content="Eine Familientafel mit offenem Quellcode, entwickelt für die E-Paper-Displays OpenPaper von paperlesspaper: Wetter, alle Kalender, Abendessen und Erinnerungen. Läuft im kostenlosen Tarif von Cloudflare."
+    />
+    <meta name="theme-color" content="#d6d6d6" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="de_DE" />
+    <meta property="og:title" content="frame: eine Familientafel auf E-Paper" />
+    <meta property="og:description" content="Wetter, alle Kalender, Abendessen und Erinnerungen an der Küchenwand. Offener Quellcode." />
+    <meta property="og:url" content="https://frame.meffecta.com/de/" />
+    <meta property="og:image" content="https://frame.meffecta.com/de/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://frame.meffecta.com/de/" />
+    <link rel="alternate" hreflang="en" href="https://frame.meffecta.com/" />
+    <link rel="alternate" hreflang="de" href="https://frame.meffecta.com/de/" />
+    <link rel="alternate" hreflang="sv" href="https://frame.meffecta.com/sv/" />
+    <link rel="alternate" hreflang="x-default" href="https://frame.meffecta.com/" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="../fonts/jost-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <script src="../layouts.js" defer></script>
+    <script src="../site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Zum Inhalt springen</a>
+    <header class="top wrap">
+      <a class="name" href="./">frame</a>
+      <nav aria-label="Hauptmenü">
+        <a href="#editor">Editor</a>
+        <a href="#layout">Layout</a>
+        <a href="#widgets">Widgets</a>
+        <a href="#assistants">Assistenten</a>
+        <a href="#set-up">Einrichten</a>
+        <a href="https://github.com/meffecta/frame">GitHub</a>
+      </nav>
+      <details class="languages">
+        <summary><span class="hidden">Sprache: </span>Deutsch</summary>
+        <ul>
+          <li><a href="../" lang="en" hreflang="en">English</a></li>
+          <li><a href="../de/" lang="de" hreflang="de" aria-current="page">Deutsch</a></li>
+          <li><a href="../sv/" lang="sv" hreflang="sv">Svenska</a></li>
+        </ul>
+      </details>
+    </header>
+
+    <main id="main">
+      <section class="hero" data-time="12">
+        <div class="wrap hero-grid">
+          <h1>Der Tag für alle, <br />an der Küchenwand</h1>
+
+          <fieldset class="wake">
+            <legend>Aufwachen um</legend>
+            <label><input type="radio" name="wake" value="06" data-now="Dunkel bis 09:06. Alva braucht heute ihren Sportbeutel." data-alt="Die Tafel um 06:00 am Donnerstag, dem 10. Dezember, mit dem Wetter der nächsten zwölf Stunden und je einer Zeile für Alva, Noah, Sam und Maja." /><span>06:00</span></label>
+            <label><input type="radio" name="wake" value="12" data-now="Hell bis 15:12. Sam muss um 14:30 zum Zahnarzt." data-alt="Die Tafel um 12:00 am Donnerstag, dem 10. Dezember, mit dem Wetter der nächsten zwölf Stunden und je einer Zeile für Alva, Noah, Sam und Maja." checked /><span>12:00</span></label>
+            <label><input type="radio" name="wake" value="17" data-now="Schon dunkel. Schwimmen um 18:00, Lesekreis um 19:30." data-alt="Die Tafel um 17:00 am Donnerstag, dem 10. Dezember, mit dem Wetter der nächsten zwölf Stunden und je einer Zeile für Alva, Noah, Sam und Maja." /><span>17:00</span></label>
+          </fieldset>
+
+          <div class="intro">
+            <p class="now" aria-live="polite">Hell bis 15:12. Sam muss um 14:30 zum Zahnarzt.</p>
+            <p class="lede">
+              frame ist eine Tafel für die ganze Familie: das Wetter, alle Kalender und das, woran man denken muss. Entwickelt ist sie für das OpenPaper L und das kleinere OpenPaper 7, die farbigen <span class="keep">E-Paper</span>-Displays von <a href="https://paperlesspaper.de/">paperlesspaper</a>.
+            </p>
+            <p>Der Quellcode ist offen, und sie läuft im kostenlosen Tarif von Cloudflare.</p>
+            <p class="actions">
+              <a class="button" href="#set-up">Richte deine eigene ein</a>
+              <a href="https://github.com/meffecta/frame">Den Code auf GitHub ansehen</a>
+            </p>
+          </div>
+
+          <div class="board" id="hero-board">
+            <img src="boards/today-12.png" width="1200" height="1600" alt="Die Tafel um 12:00 am Donnerstag, dem 10. Dezember, mit dem Wetter der nächsten zwölf Stunden und je einer Zeile für Alva, Noah, Sam und Maja." />
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap photos" aria-labelledby="photos-title">
+        <h2 id="photos-title">Mit deinem eigenen Foto dahinter</h2>
+        <p class="sub">Wähle im Editor ein Foto, schneide es zu und ordne den Tag um das Wichtige im Bild an. Häng den Rahmen im Hoch- oder Querformat auf.</p>
+        <ul class="hung">
+          <li>
+            <div class="frame"><div class="mat"><img src="../photos/lake.png" width="1200" height="1600" loading="lazy" alt="" /><img src="boards/photo-lake.png" width="1200" height="1600" loading="lazy" alt="Verschneite Bäume über einem blauen See, mit Datum und Wetter im Nebel und einer Zeile für jede Person in einem hellen Feld auf dem Wasser." /></div></div>
+          </li>
+          <li class="landscape">
+            <div class="frame"><div class="mat"><img src="../photos/beach.png" width="1600" height="1200" loading="lazy" alt="" /><img src="boards/photo-beach.png" width="1600" height="1200" loading="lazy" alt="Eine Familie am Strand bei Sonnenuntergang, auf einem quer hängenden Rahmen, mit Datum und Wetter am Himmel und den kommenden Tagen auf dem Sand daneben." /></div></div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap shows" aria-labelledby="shows-title">
+        <h2 id="shows-title">Quer durch den Raum lesbar</h2>
+        <p class="sub">Datum und Temperatur sind groß. Alles andere ist ruhig und jeden Tag an derselben Stelle.</p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col"><span class="hidden">Teil der Tafel</span></th>
+              <th scope="col">Was du siehst</th>
+              <th scope="col">Woher es kommt</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><i class="dot blue"></i>Wetter</th>
+              <td>Die nächsten 12 Stunden in einem Band, blau, solange die Sonne am Himmel steht, und schwarz, wenn sie untergegangen ist, mit Temperatur und Regen.</td>
+              <td>MET Norway, der Dienst hinter yr.no</td>
+            </tr>
+            <tr>
+              <th scope="row"><i class="dot red"></i>Personen</th>
+              <td>Für alle eine Zeile, mit heute und morgen nebeneinander. Erinnerungen stehen fett.</td>
+              <td>Deine Kalender, zum Beispiel Google Kalender</td>
+            </tr>
+            <tr>
+              <th scope="row"><i class="dot yellow"></i>Erinnerungen</th>
+              <td>Notizen, wer den Müll rausbringt, die Einkaufsliste, das Abendessen der Woche und die Tage bis zu etwas Schönem.</td>
+              <td>Du, im Editor, oder dein KI-Assistent</td>
+            </tr>
+            <tr>
+              <th scope="row"><i class="dot green"></i>Strom</th>
+              <td>Der Preis des Tages Stunde für Stunde, die günstigen Stunden in Grün. Für Schweden.</td>
+              <td>Elpriset just nu</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="after">Die Tafel und der Editor sprechen mehrere Sprachen. Fehlt deine, kannst du sie <a href="https://github.com/meffecta/frame/blob/main/docs/languages.md" hreflang="en">hinzufügen</a>.</p>
+      </section>
+
+      <section class="wrap editor" id="editor" aria-labelledby="editor-title">
+        <h2 id="editor-title">Am Wochenende eine andere Tafel</h2>
+        <p class="sub">
+          Mach mehrere Tafeln und wähle, an welchen Tagen und zu welchen Stunden jede gezeigt wird. Der Rahmen wacht auf, wenn die nächste an der Reihe ist. Stell ihn auf den Kopf, und er kann wieder etwas anderes zeigen.
+        </p>
+        <ul class="times">
+          <li>
+            <h3>Werktags am Morgen</h3>
+            <div class="frame"><div class="mat"><img src="boards/weekday.png" width="1200" height="1600" loading="lazy" alt="Die Tafel an einem Freitagmorgen: das Wetter der nächsten zwölf Stunden und was alle heute und morgen brauchen." /></div></div>
+          </li>
+          <li>
+            <h3>Am Wochenende</h3>
+            <div class="frame"><div class="mat"><img src="boards/weekend.png" width="1200" height="1600" loading="lazy" alt="Die Tafel an einem Samstag: der Countdown bis Heiligabend, der Essensplan und die Einkaufsliste." /></div></div>
+          </li>
+          <li>
+            <h3>Die übrige Zeit</h3>
+            <div class="frame"><div class="mat"><img src="../photos/dog.png" width="1200" height="1600" loading="lazy" alt="" /><img src="boards/photo-dog.png" width="1200" height="1600" loading="lazy" alt="Die Tafel an einem Donnerstagabend: ein Husky im Schnee, darunter Datum und Wetter." /></div></div>
+          </li>
+        </ul>
+        <p class="sub browser">Du machst sie im Browser. Zieh ein Widget auf den Rahmen und sieh es mit dem Wetter und den Kalendern von heute.</p>
+        <img class="screen" src="editor.png" width="1490" height="1058" loading="lazy" alt="Der Editor: links Widgets zum Hinzufügen, in der Mitte der Rahmen, rechts die Einstellungen für das gewählte Widget." />
+      </section>
+
+      <section class="wrap layout" id="layout" aria-labelledby="layout-title">
+        <div class="layout-text">
+          <h2 id="layout-title">Dahinter steckt eine Datei</h2>
+          <p class="sub">
+            Eine Tafel besteht aus Zeilen untereinander, beschrieben in einer kleinen JSON-Datei, die du auch selbst schreiben kannst. Zeig auf eine Zeile, um zu sehen, wo sie landet, oder geh von einem der anderen Beispiele aus.
+          </p>
+          <fieldset class="pick" hidden>
+            <legend class="hidden">Layout</legend>
+            <label><input type="radio" name="layout" value="family" data-alt="Die Tafel, gezeichnet mit dem Layout Familie." checked /><span>Familie</span></label>
+            <label><input type="radio" name="layout" value="today" data-alt="Die Tafel, gezeichnet mit dem Layout Heute." /><span>Heute</span></label>
+            <label><input type="radio" name="layout" value="kitchen" data-alt="Die Tafel, gezeichnet mit dem Layout Küche." /><span>Küche</span></label>
+            <label><input type="radio" name="layout" value="minimal" data-alt="Die Tafel, gezeichnet mit dem Layout Minimal." /><span>Minimal</span></label>
+          </fieldset>
+          <div class="code" id="layout-code"></div>
+          <p class="after"><a href="https://github.com/meffecta/frame/blob/main/docs/layout.md" hreflang="en">So funktioniert die Layout-Datei (auf Englisch)</a></p>
+        </div>
+        <div class="board" id="layout-board">
+          <img src="boards/family.png" width="1200" height="1600" loading="lazy" alt="Die Tafel, gezeichnet mit dem Layout Familie." />
+          <div class="mark" hidden></div>
+        </div>
+      </section>
+
+      <section class="wrap widgets" id="widgets" aria-labelledby="widgets-title">
+        <h2 id="widgets-title">Such dir die Widgets aus</h2>
+        <p class="sub">
+          Diese sind bei frame dabei. Fehlt dir eins, dann <a href="https://github.com/meffecta/frame/blob/main/docs/extending.md" hreflang="en">bau es</a> und teil es mit allen anderen.
+        </p>
+        <ul>
+          <li>
+            <h3>Datum</h3>
+            <p>Wochentag und Datum, Kalenderwoche und Namenstag. Rot an Sonn- und Feiertagen, wie in einem schwedischen Kalender.</p>
+            <img src="widgets/date.png" width="1136" height="256" loading="lazy" alt="Datum, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Wetter jetzt</h3>
+            <p>Das Wetter gerade eben, als Text. In einem Kasten unter 320 Pixel Höhe: die Temperatur groß und der Regen kurz gefasst darunter, passend neben dem Datum. In einem höheren auch ein Symbol, Höchst- und Tiefstwert des Tages und der Wind.</p>
+            <img src="widgets/weather.png" width="1136" height="256" loading="lazy" alt="Wetter jetzt, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Tageslinie</h3>
+            <p>Die nächsten 12 Stunden als dünne Linie, blau, solange die Sonne scheint, und schwarz, wenn sie untergegangen ist, mit der Temperatur alle zwei Stunden, oder alle drei, wo es schmal ist. Am besten in einer eigenen Zeile von Rand zu Rand.</p>
+            <img src="widgets/dayline.png" width="1136" height="130" loading="lazy" alt="Tageslinie, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Nächste 12 Stunden</h3>
+            <p>Die nächsten 12 Stunden als Band, blau, solange die Sonne am Himmel steht, und schwarz, wenn sie untergegangen ist: die Temperatur alle zwei Stunden und ein Balken für jede Stunde mit Regen oder Schnee. Am besten in einer eigenen Zeile von Rand zu Rand.</p>
+            <img src="widgets/hours.png" width="1136" height="264" loading="lazy" alt="Nächste 12 Stunden, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Kommende Tage</h3>
+            <p>Die kommenden Tage: Wochentag, Symbol, Höchst- und Tiefstwert.</p>
+            <img src="widgets/forecast.png" width="1136" height="180" loading="lazy" alt="Kommende Tage, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Sonnenaufgang und Sonnenuntergang</h3>
+            <p>Sonnenaufgang, Sonnenuntergang und Tageslänge, mit dem Unterschied zu gestern.</p>
+            <img src="widgets/sun.png" width="1136" height="108" loading="lazy" alt="Sonnenaufgang und Sonnenuntergang, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Der Tag für alle</h3>
+            <p>Eine Zeile pro Person mit heute und morgen nebeneinander. Erinnerungen (ganztägige Termine, Titel mit „!“ am Anfang, Notizen für eine Person) stehen fett.</p>
+            <img src="widgets/people.png" width="1136" height="640" loading="lazy" alt="Der Tag für alle, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Demnächst</h3>
+            <p>Die Tage nach morgen, je eine Zeile.</p>
+            <img src="widgets/upcoming.png" width="1136" height="230" loading="lazy" alt="Demnächst, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Notizen</h3>
+            <p>Notizen für alle, und wiederkehrende an ihrem Tag und am Tag davor (Notizen für eine Person stehen stattdessen in deren Zeile).</p>
+            <img src="widgets/notes.png" width="1136" height="230" loading="lazy" alt="Notizen, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Liste</h3>
+            <p>Eine der Listen unter Inhalte, zum Beispiel die Einkaufsliste.</p>
+            <img src="widgets/list.png" width="1136" height="230" loading="lazy" alt="Liste, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Essensplan</h3>
+            <p>Das Abendessen für die kommenden Tage.</p>
+            <img src="widgets/meals.png" width="1136" height="230" loading="lazy" alt="Essensplan, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Countdown</h3>
+            <p>Tage bis zu einem Anlass unter Inhalte: einem, den du auswählst, oder dem nächsten.</p>
+            <img src="widgets/countdown.png" width="1136" height="130" loading="lazy" alt="Countdown, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Geburtstage</h3>
+            <p>Tage bis zum nächsten Geburtstag unter den Personen unter Inhalte. Am Tag selbst gratuliert es.</p>
+            <img src="widgets/birthdays.png" width="1136" height="190" loading="lazy" alt="Geburtstage, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Strompreis</h3>
+            <p>Der Börsenstrompreis des Tages pro Stunde, mit den günstigsten Stunden in Grün. Für schwedische Strompreiszonen.</p>
+            <img src="widgets/electricity.png" width="1136" height="150" loading="lazy" alt="Strompreis, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Zitat des Tages</h3>
+            <p>Ein Zitat und von wem es stammt, jeden Tag ein neues, so groß, wie der Kasten es zulässt. Folgt der Sprache der Tafel: Deutsch, Schwedisch (meist Sprichwörter) oder sonst Englisch.</p>
+            <img src="widgets/quote.png" width="1136" height="230" loading="lazy" alt="Zitat des Tages, mit Beispieldaten." />
+          </li>
+          <li>
+            <h3>Text</h3>
+            <p>Eine feste Zeile Text.</p>
+            <img src="widgets/text.png" width="1136" height="80" loading="lazy" alt="Text, mit Beispieldaten." />
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap assistants" id="assistants" aria-labelledby="assistants-title">
+        <h2 id="assistants-title">Dein Assistent kann darauf schreiben</h2>
+        <p class="sub">
+          Gib einem KI-Assistenten die Adresse und einen Schlüssel, und er kann die Tafel auf dem neuesten Stand halten. Das geht über MCP oder einfaches HTTP.
+        </p>
+        <ul class="asks">
+          <li>
+            <p class="say">„Milch und Eier sind alle.“</p>
+            <pre><code>add_list_items
+{ "items": ["Milch", "Eier"] }</code></pre>
+            <div class="crop list" style="background-image: url(boards/kitchen.png)" role="img" aria-label="Die Einkaufsliste auf der Tafel, mit Milch und Eiern ganz oben."></div>
+          </li>
+          <li>
+            <p class="say">„Erinnere Maja daran, Oma anzurufen.“</p>
+            <pre><code>add_note
+{ "text": "Oma anrufen",
+  "person": "Maja" }</code></pre>
+            <div class="crop note" style="background-image: url(boards/kitchen.png)" role="img" aria-label="Majas Zeile auf der Tafel, mit „Oma anrufen“ in Fettschrift."></div>
+          </li>
+          <li>
+            <p class="say">„Wie lange ist es noch bis Heiligabend?“</p>
+            <pre><code>set_countdown
+{ "title": "Heiligabend",
+  "date": "2026-12-24" }</code></pre>
+            <div class="crop count" style="background-image: url(boards/kitchen.png)" role="img" aria-label="Der Countdown auf der Tafel: 14 Tage bis Heiligabend."></div>
+          </li>
+        </ul>
+        <p class="after"><a href="https://github.com/meffecta/frame/blob/main/docs/agents.md" hreflang="en">Alle Werkzeuge, und wie du sie anschließt (auf Englisch)</a></p>
+      </section>
+
+      <section class="night" aria-labelledby="night-title">
+        <div class="wrap">
+          <h2 id="night-title">Schläft fast den ganzen Tag</h2>
+          <dl>
+            <div>
+              <dt>Alle 15 Minuten</dt>
+              <dd>Dein eigenes frame bei Cloudflare sieht nach dem Wetter und den Kalendern. Hat sich etwas geändert, zeichnet es ein neues Bild.</dd>
+            </div>
+            <div>
+              <dt>Zu den Zeiten, die du wählst</dt>
+              <dd>Das Display wacht auf, holt das fertige Bild und schläft weiter. Gibt es nichts Neues, lässt es das Bild, wie es ist.</dd>
+            </div>
+            <div>
+              <dt>Wenn du nicht warten kannst</dt>
+              <dd>Drück den Knopf am Display, und das neueste Bild hängt nach etwa anderthalb Minuten an der Wand.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="wrap setup" id="set-up" aria-labelledby="setup-title">
+        <h2 id="setup-title">Richte deine eigene ein</h2>
+        <ol>
+          <li>
+            <h3>Besorg dir das Display</h3>
+            <p>
+              frame ist für das <a href="https://paperlesspaper.de/openpaper-l">OpenPaper L</a> mit 13,3 Zoll und das <a href="https://paperlesspaper.de/buy-7-inch-epaper-picture-frame">OpenPaper 7</a> mit 7,3 Zoll von <a href="https://paperlesspaper.de/">paperlesspaper</a> gemacht. Das OpenPaper 7 ist neu dabei und noch nicht an einem echten Gerät ausprobiert. Du brauchst außerdem ein Konto bei Cloudflare, der kostenlose Tarif reicht.
+            </p>
+            <p>paperlesspaper veröffentlicht seine Firmware und die Hardware-Dateien <a href="https://github.com/paperlesspaper">auf GitHub</a>.</p>
+          </li>
+          <li>
+            <h3>Starte deine Kopie</h3>
+            <p>
+              Der Knopf kopiert den Code in dein eigenes Konto bei GitHub oder GitLab, fragt nach zwei Passwörtern und startet ihn. Dann öffnest du den Editor und trägst deinen Ort, die Kalender und die Personen ein.
+            </p>
+            <p>
+              <a class="button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/meffecta/frame">Bei Cloudflare starten</a>
+            </p>
+          </li>
+          <li>
+            <h3>Wechsle die Firmware</h3>
+            <p>
+              Im Auslieferungszustand nimmt das Display nur Bilder aus der Cloud von paperlesspaper an. Mit deren <a href="https://paperlesspaper.github.io/paperlesspaper-firmware-offline/">Offline-Firmware</a> holt es sie von einer Adresse, die du wählst. Du installierst sie aus Chrome oder Edge, und <a href="https://github.com/paperlesspaper/paperlesspaper-firmware-offline">ihr Code ist auf GitHub</a>.
+            </p>
+            <p class="warn">
+              <i class="dot red"></i><span><strong>Sichere zuerst die Zertifikatspartition.</strong> Ohne diese Sicherung kannst du nicht selbst zur ursprünglichen Firmware zurück. <a href="https://github.com/meffecta/frame/blob/main/docs/device.md" hreflang="en">Lies das, bevor du anfängst (auf Englisch)</a>.</span>
+            </p>
+          </li>
+          <li>
+            <h3>Gib dem Display seine Adresse</h3>
+            <p>
+              Auf der Einstellungsseite der Firmware trägst du dein WLAN, die Adresse deiner Kopie, einen Namen für das Display und das Passwort ein. Das erste Bild erscheint innerhalb einer Minute.
+            </p>
+          </li>
+        </ol>
+        <p class="after">
+          <a href="https://github.com/meffecta/frame/blob/main/docs/deploy.md" hreflang="en">Die ganze Anleitung, mit allen Einstellungen und was zu tun ist, wenn etwas nicht klappt (auf Englisch)</a>
+        </p>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <p>frame ist quelloffen unter der MIT-Lizenz, von <a href="https://meffecta.com">Meffecta</a>.</p>
+      <p>Es ist für das OpenPaper L und das OpenPaper 7 von <a href="https://paperlesspaper.de/">paperlesspaper</a> entwickelt.</p>
+      <p>Fragen oder Ideen? Schreib an <a href="mailto:marcus@meffecta.com">marcus@meffecta.com</a>.</p>
+      <p>Die Personen und Pläne auf den Beispieltafeln sind erfunden.</p>
+    </footer>
+  </body>
+</html>

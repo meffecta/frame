@@ -5,6 +5,7 @@ import type { Answers } from "../sources/collect";
 import { widgetFor } from "../widgets/index";
 import type { RenderContext } from "./context";
 import { drawWidget } from "./draw";
+import { sharedText } from "./i18n";
 import { type RenderAssets, renderSvg } from "./renderer";
 
 export interface Notice {
@@ -121,7 +122,11 @@ function Cell({ p, ctx, answers, broken }: Board & { p: Placed; broken: Map<Plac
   const { x, y, w, h } = p.rect;
   return (
     <div style={{ position: "absolute", left: x, top: y, width: w, height: h, display: "flex", overflow: "hidden" }}>
-      {broken.has(p) ? <Blank title={widgetFor(p.widget.type).name} text={ctx.t.broken} /> : (drawWidget(p, ctx, answers) as never)}
+      {broken.has(p) ? (
+        <Blank title={sharedText(widgetFor(p.widget.type).name, ctx.t)} text={ctx.t.broken} />
+      ) : (
+        (drawWidget(p, ctx, answers) as never)
+      )}
     </div>
   );
 }

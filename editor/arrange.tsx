@@ -11,6 +11,7 @@ import { Picture, targetAt } from "./picture";
 import { layoutName, usesOf, whenShown } from "./shows";
 import { type Said, Top, useGuard } from "./top";
 import { type Choices, type Shelf, type ShelfItem, type Source, suited, widgetSchemas } from "./widgets";
+import { t } from "./words";
 
 /** What undo goes back to. The photo is kept beside the layout: it gets an id only when it is saved. */
 interface Work {
@@ -97,7 +98,7 @@ export function Arrange(p: Props) {
   if (opened) return <Editor {...p} key={opened.n} onDirty={onDirty} onState={onState} start={opened.work} lost={opened.lost} />;
   return (
     <div class="app" hidden={!p.active}>
-      <Top nav={p.nav} said={{ text: "Opening…" }} />
+      <Top nav={p.nav} said={{ text: t("Opening…") }} />
     </div>
   );
 }
@@ -119,7 +120,7 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<Said | undefined>(
-    lost ? { text: "The background photo could not be loaded. Choose it again, or save without it.", bad: true } : undefined,
+    lost ? { text: t("The background photo could not be loaded. Choose it again, or save without it."), bad: true } : undefined,
   );
   const picture = useRef<HTMLDivElement | null>(null);
   const latest = useRef({ key: "", at: 0 });
@@ -242,7 +243,7 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
   const place = (widget: AnyWidget, target: Target, from?: Spot) => {
     const r = from ? move(work.layout, from, target, shelf) : add(work.layout, widget, target, shelf);
     if (!r.spot || r.layout === work.layout) {
-      setMessage({ text: "There is no room for that. Remove something first, or make the rows lower.", bad: true });
+      setMessage({ text: t("There is no room for that. Remove something first, or make the rows lower."), bad: true });
       return;
     }
     setLayout(r.layout);
@@ -270,7 +271,7 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
     change({ layout: { ...fit(theirs.layout), name: layout.name }, photo: theirs.photo });
     setSelected(undefined);
     setAdjusting(false);
-    if (lost) setMessage({ text: "Copied, but the photo could not be loaded.", bad: true });
+    if (lost) setMessage({ text: t("Copied, but the photo could not be loaded."), bad: true });
   };
 
   /** With an id: over that one. Without: as a new one. */
@@ -296,11 +297,14 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
       setMessage({
         text:
           now.length === 1
-            ? `Saved. ${now[0].frame.label} shows it at ${now[0].frame.nextWake}, or right away if you press its button twice.`
-            : `Saved. ${whenShown(state.frames, id)}`,
+            ? t("Saved. {frame} shows it at {time}, or right away if you press its button twice.", {
+                frame: now[0].frame.label,
+                time: now[0].frame.nextWake,
+              })
+            : `${t("Saved.")} ${whenShown(state.frames, id)}`,
       });
     } catch (e) {
-      setMessage({ text: `Not saved. ${(e as Error).message}`, bad: true });
+      setMessage({ text: t("Not saved. {why}", { why: (e as Error).message }), bad: true });
     } finally {
       setSaving(false);
     }
@@ -321,9 +325,9 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${JSON.stringify({ $schema: "./layout.schema.json", ...work.layout }, null, 2)}\n`);
-      setMessage({ text: work.photo ? "Copied. The photo is not part of the file." : "Copied." });
+      setMessage({ text: work.photo ? t("Copied. The photo is not part of the file.") : t("Copied.") });
     } catch {
-      setMessage({ text: "The browser did not allow copying.", bad: true });
+      setMessage({ text: t("The browser did not allow copying."), bad: true });
     }
   };
 
@@ -341,15 +345,15 @@ function Editor(p: Props & { start: Work; lost: boolean }) {
         if (file) take(file);
       }}
     >
-      <Top nav={p.nav} said={message ?? { text: dirty ? "Not saved yet." : whenShown(state.frames, id) }}>
+      <Top nav={p.nav} said={message ?? { text: dirty ? t("Not saved yet.") : whenShown(state.frames, id) }}>
         <button type="button" class="quiet" disabled={past.length === 0} onClick={undo}>
-          Undo
+          {t("Undo")}
         </button>
         <button type="button" class="quiet" disabled={future.length === 0} onClick={redo}>
-          Redo
+          {t("Redo")}
         </button>
         <button type="button" class="save" disabled={!dirty || saving} onClick={save}>
-          {saving ? "Saving…" : "Save layout"}
+          {saving ? t("Saving…") : t("Save layout")}
         </button>
       </Top>
       <ShelfPanel

@@ -1,6 +1,7 @@
 import "./editor.css";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { LanguageCode } from "../languages/index";
 import { boardKey } from "../src/device/spec";
 import { api, type EditorState } from "./api";
 import { Arrange } from "./arrange";
@@ -11,8 +12,9 @@ import { go, hashOf, type Place, placeOf } from "./place";
 import { boardName, boardsOf, layoutName } from "./shows";
 import type { Said } from "./top";
 import { choicesFrom, shelfOf } from "./widgets";
+import { preferred, remember, speak, t } from "./words";
 
-const PARTS = { frames: "Frames", layouts: "Layouts", content: "Content" };
+const PARTS = { frames: "Frames", layouts: "Layouts", content: "Content" } as const;
 type Part = keyof typeof PARTS;
 
 interface AppProps {
@@ -77,6 +79,13 @@ function App({ first, said, onRestored }: AppProps) {
     return () => document.removeEventListener("visibilitychange", look);
   }, []);
 
+  const setLanguage = async (code: LanguageCode) => {
+    remember(code);
+    await speak(code);
+    // Drawn again with the words there are now, and then with what the backend says too.
+    setState((s) => ({ ...s }));
+    api.state().then(setState, () => undefined);
+  };
   const mark = (key: string) => (d: boolean) => setDirty((all) => ({ ...all, [key]: d }));
   /** What has gone, or is to be opened anew. */
   const close = (key: string) => {
@@ -95,18 +104,18 @@ function App({ first, said, onRestored }: AppProps) {
   };
   const nav = (
     <>
-      <nav class="pick" aria-label="Parts of the editor">
+      <nav class="pick" aria-label={t("Parts of the editor")}>
         {(Object.keys(PARTS) as Part[]).map((p) => (
           <a key={p} href={hashOf(places[p])} aria-current={p === place.part ? "page" : undefined}>
-            {PARTS[p]}
-            {p !== place.part && unsaved[p] ? " (not saved)" : ""}
+            {t(PARTS[p])}
+            {p !== place.part && unsaved[p] ? ` (${t("not saved")})` : ""}
           </a>
         ))}
       </nav>
       {layout ? (
         <select
           class="which"
-          aria-label="Which layout"
+          aria-label={t("Which layout")}
           value={layout.id}
           onChange={(e) => go({ part: "layouts", layout: e.currentTarget.value })}
         >
@@ -117,7 +126,7 @@ function App({ first, said, onRestored }: AppProps) {
                 .map((l) => (
                   <option key={l.id} value={l.id}>
                     {layoutName(l)}
-                    {l !== layout && dirty[`layout ${l.id}`] ? " (not saved)" : ""}
+                    {l !== layout && dirty[`layout ${l.id}`] ? ` (${t("not saved")})` : ""}
                   </option>
                 ))}
             </optgroup>
@@ -143,6 +152,7 @@ function App({ first, said, onRestored }: AppProps) {
           onDirty={mark("content")}
           onState={setState}
           onRestored={onRestored}
+          onLanguage={setLanguage}
           start={said}
         />
       ) : null}
@@ -227,8 +237,14 @@ function Main({ first }: { first: EditorState }) {
 }
 
 const root = document.getElementById("app")!;
-render(<p class="opening">Opening the editor…</p>, root);
-api
-  .state()
-  .then((state) => render(<Main first={state} />, root))
-  .catch((e: Error) => render(<p class="opening">The editor could not open. {e.message}</p>, root));
+const open = async () => {
+  // Without its words the editor is in English, which is better than not at all.
+  await speak(preferred()).catch(() => undefined);
+  render(<p class="opening">{t("Opening the editor…")}</p>, root);
+  try {
+    render(<Main first={await api.state()} />, root);
+  } catch (e) {
+    render(<p class="opening">{t("The editor could not open. {why}", { why: (e as Error).message })}</p>, root);
+  }
+};
+open();

@@ -18,7 +18,7 @@
 
   // The layout editor at /editor, built from editor/ by scripts/build-editor.mjs. The
   // Worker runs first, so the login applies to these files too.
-  "build": { "command": "node scripts/build-editor.mjs", "watch_dir": ["editor", "src"] },
+  "build": { "command": "node scripts/build-editor.mjs", "watch_dir": ["editor", "languages", "src"] },
   "assets": { "directory": "dist/site", "binding": "ASSETS", "run_worker_first": true },
 
   // A new version draws the image again even if nothing on the board has changed.
