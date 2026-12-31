@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { sleepSecondsUntilNextWake, wakeWindow } from "../src/device/schedule";
 import { newFrame, wakesOf } from "../src/frames";
-import { changesOf, clash, layoutAt, Plan, Shows, sameAs, showsOf, Time, timeText } from "../src/shows";
+import { changesOf, clash, layoutAt, problemIn, sameAs, showsOf, timeText } from "../src/shows";
+import { Plan, Shows, Time } from "../src/shows-schema";
 
 const [MON, FRI, SAT, SUN] = [1, 5, 6, 7];
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -107,5 +108,21 @@ describe("waking for another layout", () => {
   it("is what the picture is drawn for", () => {
     const window = wakeWindow(new Date("2026-12-12T10:50:00Z"), wakesOf(frame, "portrait"), tz);
     expect([window.start, window.end].map((d) => d.toISOString())).toEqual(["2026-12-12T05:00:00.000Z", "2026-12-12T22:00:00.000Z"]);
+  });
+});
+
+describe("a plan that is being made", () => {
+  const time = { layout: "evening", from: "18:00", to: "22:00" };
+  it("is right when it can be saved, and says what is wrong when it cannot", () => {
+    const of = (...times: (typeof time)[]) => ({
+      portrait: { always: "portrait", times: [] },
+      "landscape-over": { always: "landscape", times },
+    });
+    expect(problemIn({})).toBeUndefined();
+    expect(problemIn(of(time))).toBeUndefined();
+    expect(problemIn(of({ ...time, to: "" }))).toMatch(/both hours/);
+    // The form asks this while an hour is being typed.
+    expect(clash([{ from: "18:00", to: "" }, time])).toBeUndefined();
+    expect(problemIn(of(time, { ...time, from: "21:00", to: "23:00" }))).toMatch(/overlap/);
   });
 });

@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { FRAMES, PANELS, pixelsOf } from "../src/device/spec";
-import { Plan } from "../src/shows";
+import { problemIn } from "../src/shows";
 import { api, type EditorState, type FrameView } from "./api";
 import { Choice, Cross, Field, Plus, Range, TextInput } from "./fields";
 import { hashOf } from "./place";
@@ -172,13 +172,13 @@ export function FramePage({ frame, layouts, active, nav, list, onDirty, onState 
   const save = () => {
     const label = options.label?.trim();
     const wakeTimes = [...new Set(options.wakeTimes.filter(Boolean))].sort();
-    const plan = Plan.safeParse(shows);
-    if (!plan.success) return setSaid({ text: `Not saved. ${plan.error.issues[0].message}.`, bad: true });
+    const wrong = problemIn(shows);
+    if (wrong) return setSaid({ text: `Not saved. ${wrong}.`, bad: true });
     act(
       () =>
         api.saveFrame(frame.name, {
           options: { ...options, label: label || undefined, wakeTimes },
-          shows: plan.data,
+          shows,
           before: { shows: opened.shows },
         }),
       (next) => {

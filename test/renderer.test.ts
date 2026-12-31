@@ -96,9 +96,9 @@ describe("dropMasks", () => {
 
   const evening = new Date("2026-12-09T19:30:00Z");
   it.each([
-    ["layout.json", json("layout.json"), agent, FIXTURE_NOW],
-    ["layout.json, evening", json("layout.json"), agent, evening],
-    ["layout.json, crowded", json("layout.json"), crowded, FIXTURE_NOW],
+    ["standard", json("layouts/standard/portrait.json"), agent, FIXTURE_NOW],
+    ["standard, evening", json("layouts/standard/portrait.json"), agent, evening],
+    ["standard, crowded", json("layouts/standard/portrait.json"), crowded, FIXTURE_NOW],
     ["today", json("layouts/today.json"), agent, FIXTURE_NOW],
     ["today, evening", json("layouts/today.json"), agent, evening],
     ["kitchen", json("layouts/kitchen.json"), agent, FIXTURE_NOW],

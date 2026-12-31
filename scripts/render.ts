@@ -4,7 +4,7 @@
  *   pnpm render                              # offline: fixtures/ data, fixed clock
  *   pnpm render --now 2026-12-09T20:00:00Z
  *   pnpm render --layout layouts/minimal.json
- *   pnpm render --layout layout-landscape.json   # the frame on its side
+ *   pnpm render --layout layouts/standard/landscape.json   # the frame on its side
  *   pnpm render --state fixtures/agent.json  # notes, lists, meals (default offline); --state none for an empty board
  *   pnpm render --content frame-2026-12-09.json   # real sources, with a file exported in the editor (git-ignored)
  *

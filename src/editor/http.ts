@@ -30,7 +30,7 @@ import { DEFAULT_LAYOUTS, type LibraryLayout, libraryOf } from "../layout/librar
 import { type AnyWidget, type Layout, layoutJsonSchema, parseLayout } from "../layout/schema";
 import { currentBoard, keysOf } from "../pipeline";
 import { whatIsMissing } from "../render/draw";
-import { LayoutId, Plan } from "../shows";
+import { LayoutId, Plan } from "../shows-schema";
 import { type Op, StateError } from "../state/state";
 import { getJson, type Store } from "../store";
 import { localDateKey } from "../time";

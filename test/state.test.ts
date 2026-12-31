@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FrameOptions, MAX_FRAMES } from "../src/frames";
-import { applyOp, emptyState, LIMITS, type Op, prune, StateError } from "../src/state/state";
+import { LIMITS } from "../src/state/limits";
+import { applyOp, emptyState, type Op, prune, StateError } from "../src/state/state";
 
 const TODAY = "2026-12-09";
 const run = (ops: Op[], state = emptyState()) => ops.reduce((s, op) => applyOp(s, op, TODAY).state, state);

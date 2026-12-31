@@ -119,7 +119,7 @@ Two frames of the same model with the same user name show the same picture. That
 
 Open the editor and arrange it there. No deploy is needed.
 
-Or edit [`layout.json`](../layout.json) and [`layout-landscape.json`](../layout-landscape.json), or the `layout-7` files for the OpenPaper 7 (the format is in [layout.md](layout.md)), check with `pnpm render`, and run `pnpm deploy`. These are the standard layouts, and what has been saved in their place in the editor goes before the files. An agent with the `API_TOKEN` can do the same as the editor: change layouts with `set_layout`, go back to the file with `remove_layout`, and choose what a frame shows when with `set_schedule`.
+Or edit the files in [`layouts/standard/`](../layouts/standard) (the format is in [layout.md](layout.md)), check with `pnpm render`, and run `pnpm deploy`. These are the standard layouts, and what has been saved in their place in the editor goes before the files. An agent with the `API_TOKEN` can do the same as the editor: change layouts with `set_layout`, go back to the file with `remove_layout`, and choose what a frame shows when with `set_schedule`.
 
 ## Changing the frame's own settings
 
@@ -155,6 +155,13 @@ If the old password has leaked, set the new one over Bluetooth instead: whoever 
 
 ```sh
 git pull && pnpm install && pnpm check && pnpm deploy
+```
+
+If yours is from before 31 December 2026, go by way of the version that moves over what you have set, and open the editor once to see that it is there. The one after it removes what it does not use.
+
+```sh
+git fetch && git checkout 236bbe1 && pnpm install && pnpm deploy
+git checkout main && git pull && pnpm install && pnpm deploy
 ```
 
 ## Troubleshooting

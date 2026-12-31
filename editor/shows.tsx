@@ -1,20 +1,7 @@
 import { useState } from "preact/hooks";
 import { BOARDS, type Board, boardKey, orientationOf, PANELS, WAYS, type Way } from "../src/device/spec";
-import {
-  clash,
-  DAY_NAMES,
-  type Hours,
-  MAX_TIMES,
-  type Plan,
-  type Shows,
-  sameAs,
-  showsOf,
-  type Time,
-  timeText,
-  WEEKDAYS,
-  WEEKEND,
-  wholeDay,
-} from "../src/shows";
+import { clash, DAY_NAMES, type Hours, MAX_TIMES, sameAs, showsOf, timeText, WEEKDAYS, WEEKEND, wholeDay } from "../src/shows";
+import type { Plan, Shows, Time } from "../src/shows-schema";
 import type { EditorState, FrameView } from "./api";
 import { Chips, Cross, Plus } from "./fields";
 import { hashOf } from "./place";
@@ -120,7 +107,7 @@ function WayForm({ shows, fitting, onShows }: { shows: Shows; fitting: Library; 
   const { always, times } = shows;
   const setTime = (i: number, time: Time | undefined) =>
     onShows({ always, times: times.flatMap((t, j) => (j !== i ? [t] : time ? [time] : [])) });
-  const wrong = clash(times.filter((t) => t.from && t.to));
+  const wrong = clash(times);
   const next = USUAL.find((t) => !clash([...times, t])) ?? USUAL[0];
   // The one for the rest of the time is the one that is there already.
   const other = fitting.find((l) => l.id !== always && !times.some((t) => t.layout === l.id)) ?? fitting[0];

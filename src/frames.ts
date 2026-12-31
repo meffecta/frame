@@ -2,7 +2,8 @@ import { z } from "zod";
 import { parseHHMM, type Wakes } from "./device/schedule";
 import type { FrameSettings } from "./device/settings";
 import { FRAMES, type FrameModel, MAX_SETTING_LENGTH, type Way } from "./device/spec";
-import { changesOf, type Plan, showsOf } from "./shows";
+import { changesOf, showsOf } from "./shows";
+import type { Plan } from "./shows-schema";
 
 /**
  * The frames that use this deployment. A frame is known by the user name it

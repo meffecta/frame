@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { nextTimes } from "../src/repeat";
 import { DAY_NAMES } from "../src/shows";
-import { LIMITS } from "../src/state/state";
+import { LIMITS } from "../src/state/limits";
 import { weekdayOf } from "../src/time";
 import { api, type ContentView, type EditorState, EXPORT, type Place, photoUrl } from "./api";
 import { changesTo, type Draft, draftOf, isChanged, moved, newId, type Recurring, repeatOf } from "./content";

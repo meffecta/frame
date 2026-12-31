@@ -3,14 +3,14 @@
 What a frame shows, and where, is decided by a layout: one JSON file. What is in the calendars, lists and so on is not in it; that is content, which all frames share. There are three ways to change it:
 
 - **In the browser**, at `/editor` on your Worker. No deploy, and nothing below is needed. **Copy as a file** gives you the JSON.
-- **In the repo**: [`layout.json`](../layout.json) for the frame standing upright and [`layout-landscape.json`](../layout-landscape.json) for the frame on its side. For the OpenPaper 7: [`layout-7.json`](../layout-7.json) and [`layout-7-landscape.json`](../layout-7-landscape.json). Look at the result with `pnpm render`, and deploy.
+- **In the repo**, in [`layouts/standard/`](../layouts/standard): `portrait.json` for the frame standing upright and `landscape.json` for the frame on its side. For the OpenPaper 7: `7-portrait.json` and `7-landscape.json`. Look at the result with `pnpm render`, and deploy.
 - **By an agent**, through the API (see [agents.md](agents.md)).
 
 The files in the repo are the standard layouts, one for each model and each of upright and on its side. They are always there. One that has been changed in the editor or by an agent goes before its file, until you choose **Back to how it came** or an agent calls `remove_layout`.
 
 ```json
 {
-  "$schema": "./layout.schema.json",
+  "$schema": "../../layout.schema.json",
   "name": "Family",
   "theme": { "font": "Inter", "accent": "red" },
   "margin": 64,
@@ -33,7 +33,7 @@ That is the standard board, Family. The examples in [`layouts/`](../layouts) are
 | `photo.json`, `photo-landscape.json` | room for a photo of your own |
 | `photo-7.json`, `photo-7-landscape.json` | the same for the OpenPaper 7, with only the date and the weather under it |
 
-| `layout.json` | `layouts/today.json` | `layouts/kitchen.json` | `layouts/minimal.json` |
+| `layouts/standard/portrait.json` | `layouts/today.json` | `layouts/kitchen.json` | `layouts/minimal.json` |
 |---|---|---|---|
 | ![](preview.png) | ![](layout-today.png) | ![](layout-kitchen.png) | ![](layout-minimal.png) |
 
@@ -91,9 +91,9 @@ There are four ways to stand: upright, upside down, on its side and on its other
 
 When the frame has been turned, the new image is there the next time it wakes. With **Wake when it is moved** switched on in the frame's settings, that is when you turn it. Otherwise it is at its next time, or when you press its button. With turning switched off it always gets what is set for upright.
 
-![layout-landscape.json](layout-landscape.png)
+![layouts/standard/landscape.json](layout-landscape.png)
 
-| `layout-7.json` | `layout-7-landscape.json` |
+| `layouts/standard/7-portrait.json` | `layouts/standard/7-landscape.json` |
 |---|---|
 | <img src="layout-7.png" width="300" alt=""> | <img src="layout-7-landscape.png" width="500" alt=""> |
 
@@ -115,10 +115,10 @@ The photo shows in the margins, between the boxes, behind widgets with `"box": f
 ## Trying a layout
 
 ```sh
-pnpm render                                  # layout.json with example data → out/preview.png
+pnpm render                                  # the standard one with example data → out/preview.png
 pnpm render --layout layouts/kitchen.json    # another file
-pnpm render --layout layout-landscape.json    # the frame on its side
-pnpm render --layout layout-7.json           # the OpenPaper 7
+pnpm render --layout layouts/standard/landscape.json   # the frame on its side
+pnpm render --layout layouts/standard/7-portrait.json  # the OpenPaper 7
 pnpm render --now 2026-12-09T19:30:00Z       # another time of day
 pnpm render --state none                     # nothing from agents: every widget's empty state
 pnpm render --content frame-2026-12-09.json  # your own calendars and weather, from a file exported in the editor
@@ -126,7 +126,7 @@ pnpm render --content frame-2026-12-09.json  # your own calendars and weather, f
 
 Editors that understand JSON Schema (VS Code does) complete widget names and options as you type, because of the `$schema` line.
 
-To use one of the example layouts, choose it in the editor. Or copy it over `layout.json` (and change its `$schema` to `./layout.schema.json`), then `pnpm deploy`.
+To use one of the example layouts, choose it in the editor. Or copy it over `layouts/standard/portrait.json` (and change its `$schema` to `../../layout.schema.json`), then `pnpm deploy`.
 
 ## Widgets
 

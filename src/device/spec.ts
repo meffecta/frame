@@ -84,7 +84,6 @@ export const OPEN = 4;
 /** Also only in our own buffers: a see-through box, where the photo shows through white or black paper. */
 export const VEIL = { white: 7, black: 8 } as const;
 export type ColorName = keyof typeof Code;
-export type PanelCode = (typeof Code)[ColorName];
 
 /**
  * Colours to use in layouts. These are the firmware's "device" RGB values;
@@ -127,9 +126,5 @@ export const COLOR_NAMES = Object.keys(Code) as ColorName[];
 export const SLEEP_MIN_S = 60;
 export const SLEEP_MAX_S = 86_400;
 
-/** Firmware limits worth respecting. */
-export const MAX_URL_LENGTH = 128;
 /** Longest address or password the firmware takes from the settings file. */
 export const MAX_SETTING_LENGTH = 128;
-/** ETag/Last-Modified validators longer than this are dropped by the firmware. */
-export const MAX_VALIDATOR_LENGTH = 128;

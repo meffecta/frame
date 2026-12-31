@@ -1,6 +1,6 @@
 # frame: agent guide
 
-A Cloudflare Worker that renders a six-colour board, made for families first, for the OpenPaper L (1200×1600) and OpenPaper 7 (480×800) e-paper frames (offline firmware) and serves it as a 4-bit BMP. What is drawn comes from a layout (`layout.json`, `layout-landscape.json` when the frame is on its side, `layout-7*.json` for the OpenPaper 7); people set everything at `/editor`, and agents change notes, lists and the layouts through `/api` and `/mcp`. TypeScript, pnpm, Biome, Vitest. Read `README.md` for what it is, `docs/architecture.md` before structural changes, `docs/extending.md` before adding or changing a widget or a source, `docs/layout.md` before touching the layout format, `docs/agents.md` before touching `src/agent/` or `src/state/`, and `docs/device.md` before touching `src/device/`.
+A Cloudflare Worker that renders a six-colour board, made for families first, for the OpenPaper L (1200×1600) and OpenPaper 7 (480×800) e-paper frames (offline firmware) and serves it as a 4-bit BMP. What is drawn comes from a layout (the standard ones are in `layouts/standard/`); people set everything at `/editor`, and agents change notes, lists and the layouts through `/api` and `/mcp`. TypeScript, pnpm, Biome, Vitest. Read `README.md` for what it is, `docs/architecture.md` before structural changes, `docs/extending.md` before adding or changing a widget or a source, `docs/layout.md` before touching the layout format, `docs/agents.md` before touching `src/agent/` or `src/state/`, and `docs/device.md` before touching `src/device/`.
 
 ## Commands
 
@@ -8,8 +8,8 @@ A Cloudflare Worker that renders a six-colour board, made for families first, fo
 pnpm render                 # offline: fixtures + fixed clock → out/preview.png (+ frame.bmp, preview-device.png)
 pnpm render --now 2026-12-09T19:30:00Z --battery 4300   # other times (this one is night), low-battery footer
 pnpm render --layout layouts/kitchen.json --name kitchen   # another layout → out/kitchen.png
-pnpm render --layout layout-landscape.json   # the frame on its side
-pnpm render --layout layout-7.json --name small   # the OpenPaper 7 → out/small.png
+pnpm render --layout layouts/standard/landscape.json   # the frame on its side
+pnpm render --layout layouts/standard/7-portrait.json --name small   # the OpenPaper 7 → out/small.png
 pnpm render --state none    # nothing from agents: every widget's empty state (default: fixtures/agent.json)
 pnpm render --content frame-<date>.json   # real sources, with a file the user has exported in the editor
 pnpm schema                 # regenerate layout.schema.json + the widget reference in docs/layout.md
@@ -32,7 +32,7 @@ pnpm exec wrangler deploy --dry-run --outdir /tmp/x   # bundle check without dep
 
 Where things are:
 
-- `layout.json`, `layout-landscape.json`, `layout-7.json`, `layout-7-landscape.json`: the standard board for each frame and each way it stands. `layouts/*.json`: examples, offered under "Start from" in the editor (listed in `src/editor/http.ts`). Which widgets, in which rows, at what heights. Format: `src/layout/schema.ts`.
+- `layouts/standard/`: the standard board for each frame, upright (`portrait.json`, `7-portrait.json`) and on its side (`landscape.json`, `7-landscape.json`). `layouts/*.json`: examples, offered under "Start from" in the editor (listed in `src/editor/http.ts`). Which widgets, in which rows, at what heights. Format: `src/layout/schema.ts`.
 - `src/widgets/`: one file per widget, made with `defineWidget`. `render` gets `{ options, data, rect, ctx, t }`: its options, what its sources loaded, its pixel box, the `RenderContext` (`src/render/context.ts`) and its words.
 - `src/kit/ui.tsx`: the shared pieces and the type scale (`T`). Use those sizes; don't add one for a single widget.
 - `src/render/dashboard.tsx`: puts every widget in its box. `src/render/ground.ts`: the boxes behind them and the photo.
@@ -85,6 +85,7 @@ Colour carries meaning and is never decoration: a dot says whose, red a Sunday o
 - **Layout pixels are not always panel pixels.** The 7 is laid out on 600×1000 and drawn at 0.8. Widgets and layouts count in layout pixels (`sizeOf`); photos, `ground.ts` areas and the BMP in panel pixels (`pixelsOf`). A widget never asks which frame it is on, only how large its box is.
 - When a frame wakes is `wakesOf` (`src/frames.ts`), never `wakeTimes` alone: it also wakes when a layout that is only shown at certain times starts and ends.
 - Everything stored about a frame has a key of its own (`keysOf` in `src/pipeline.ts`), so one deployment can serve several. Whatever draws or refreshes goes through `framesInUse`.
+- What the editor's page uses must not import zod, which is five times as large as the page. So what is worked out and what is checked are in files of their own: `src/shows.ts` and `src/shows-schema.ts`, `src/repeat.ts` and `src/repeat-schema.ts`. `test/editor-bundle.test.ts` fails when it gets in.
 - No widget is known by name outside its own file, `src/widgets/index.ts` and the layout files. The schema, the docs, the editor and the tests are derived from the list.
 - Every widget draws something sensible with no data (source down, nothing configured, nothing from agents).
 - What is stored changes only through `applyOp` (`src/state/state.ts`, pure). Tools validate with zod and never throw for bad input; they return an error the agent can act on.

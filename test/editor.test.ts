@@ -271,7 +271,9 @@ describe("/editor/api", () => {
     expect(s.sources.map((x) => x.id).sort()).toEqual(["electricity", "weather"]);
     // The standard board first, then every example in layouts/.
     for (const [key, layout] of Object.entries(BUNDLED)) expect(s.presets.find((p) => boardKey(p) === key)).toEqual(layout);
-    const examples = readdirSync("layouts").map((f) => parseLayout(JSON.parse(readFileSync(`layouts/${f}`, "utf8"))).layout);
+    const examples = readdirSync("layouts")
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => parseLayout(JSON.parse(readFileSync(`layouts/${f}`, "utf8"))).layout);
     expect(s.presets.length).toBe(BOARDS.length + examples.length);
     for (const example of examples) expect(s.presets).toContainEqual(example);
     expect(s.shelf.map((w) => w.type)).toEqual(widgets.map((w) => w.type));
@@ -534,17 +536,6 @@ describe("/editor/api", () => {
       expect([Object.keys(now.frames), Object.keys(now.layouts)]).toEqual([["kitchen", "hall"], ["evening"]]);
     });
 
-    it("takes a file from when layouts belonged to frames", async () => {
-      const { call, state } = setup();
-      const { layouts: _, ...file } = await exported(call);
-      const { shows: __, ...kitchen } = file.frames.kitchen;
-      const old = { ...file, version: 1, frames: { kitchen: { ...kitchen, label: "Köket", layouts: { portrait: TODAY } } } };
-      expect((await call("POST", "import", old)).status).toBe(200);
-      const now = await state.get();
-      expect(now.layouts).toEqual({ "kitchen-portrait": { ...TODAY, name: "Köket" } });
-      expect(now.frames.kitchen.shows).toEqual({ portrait: { always: "kitchen-portrait", times: [] } });
-    });
-
     it("changes nothing when something in the file is wrong, and does not repeat an address", async () => {
       const { call, state } = setup();
       const good = await exported(call);
@@ -554,6 +545,7 @@ describe("/editor/api", () => {
       for (const bad of [
         "nonsense",
         [],
+        { ...good, version: 1 },
         { ...good, version: 3 },
         { ...good, extra: 1 },
         { ...good, settings: { ...good.settings, calendars: [calendar] } },

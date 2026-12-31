@@ -15,8 +15,10 @@ const assets = loadNodeAssets();
 const config = fixtureConfig();
 const agent: BoardState = { ...emptyState(), ...JSON.parse(readFileSync("fixtures/agent.json", "utf8")) };
 const files = [
-  ...readdirSync(".").filter((f) => /^layout(-7)?(-landscape)?\.json$/.test(f)),
-  ...readdirSync("layouts").map((f) => `layouts/${f}`),
+  ...readdirSync("layouts/standard").map((f) => `layouts/standard/${f}`),
+  ...readdirSync("layouts")
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => `layouts/${f}`),
 ];
 const codes = Object.values(Code) as number[];
 

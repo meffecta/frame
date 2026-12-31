@@ -6,7 +6,7 @@ import { BOARDS, boardKey, type FrameModel, PANELS, pixelsOf } from "../src/devi
 import { parseTelemetry } from "../src/device/telemetry";
 import { FrameOptions, frameName } from "../src/frames";
 import { currentBoard, framesInUse, identify, keysOf, type PipelineContext, refresh, renderDashboard } from "../src/pipeline";
-import { Plan } from "../src/shows";
+import { Plan } from "../src/shows-schema";
 import { MemoryStateStore } from "../src/state/state";
 import { MemoryStore, putJson } from "../src/store";
 

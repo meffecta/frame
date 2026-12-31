@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { Calendar, Settings } from "../content";
-import { Repeat } from "../repeat";
-import { type BoardState, LIMITS, prune, slug } from "../state/state";
+import { Repeat } from "../repeat-schema";
+import { LIMITS } from "../state/limits";
+import { type BoardState, prune, slug } from "../state/state";
 
 /**
  * The content as the editor sees and sends it. It is the same as what is

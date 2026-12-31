@@ -44,7 +44,7 @@ Open `https://frame.<you>.workers.dev/editor` and log in with your `EDITOR_PASSW
 
 **Layouts** is all of them by name. A layout belongs to no frame, so several frames can show the same one, and a change to it is on all of them:
 
-![The editor: widgets to add on the left, the frame in the middle, settings for the chosen widget on the right](docs/editor.png)
+![The editor: widgets to add on the left, the frame in the middle, settings for the chosen widget on the right](site/editor.png)
 
 - **Pull** a widget onto the picture, move it, or pull the lines between widgets. The picture is drawn by the same code as the real one, with today's data.
 - **Choose a photo** for the background. It is turned into the panel's six colours in your browser, where you can also move, fade and zoom it. The boxes the text stands on can be solid, see-through or gone, in white or black.
@@ -79,7 +79,7 @@ pnpm dev                         # http://localhost:8787/editor
 
 ## What it can show
 
-Each of these is a widget you place in the editor or in [`layout.json`](layout.json). The full reference is [docs/layout.md](docs/layout.md).
+Each of these is a widget you place in the editor or in a [layout file](layouts/standard/portrait.json). The full reference is [docs/layout.md](docs/layout.md).
 
 | widget | shows | data from |
 |---|---|---|
@@ -142,8 +142,8 @@ For agents, with `Authorization: Bearer <API_TOKEN>`:
 
 ```sh
 pnpm render      # offline fixtures, fixed clock → out/preview.png
-pnpm render --layout layout-landscape.json   # the frame on its side
-pnpm render --layout layout-7.json           # the OpenPaper 7
+pnpm render --layout layouts/standard/landscape.json   # the frame on its side
+pnpm render --layout layouts/standard/7-portrait.json   # the OpenPaper 7
 pnpm render --layout layouts/kitchen.json --now 2026-12-09T19:30:00Z
 pnpm schema      # regenerate layout.schema.json and the widget reference
 pnpm check       # typecheck + biome + tests

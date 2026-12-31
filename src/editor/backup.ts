@@ -3,9 +3,9 @@ import { Settings } from "../content";
 import { FrameOptions, type Frames, frameIn, frameName, MAX_FRAMES, Model } from "../frames";
 import { place } from "../layout/engine";
 import { parseLayout } from "../layout/schema";
-import { LayoutId, Plan } from "../shows";
-import { liftLayouts } from "../state/lift";
-import { type BoardState, LIMITS, misplaced } from "../state/state";
+import { LayoutId, Plan } from "../shows-schema";
+import { LIMITS } from "../state/limits";
+import { type BoardState, misplaced } from "../state/state";
 import { ContentInput, contentToStore } from "./content";
 
 /**
@@ -50,15 +50,16 @@ export class BackupError extends Error {}
 
 /**
  * What to store from a file. The content in it takes the place of what there
- * is, and so do the layouts and the frames, but for those the file does not have. A background
- * that is not here is left out, and `lost` says how many there were.
+ * is, and so do the layouts and the frames, but for those the file does not
+ * have. A background that is not here is left out, and `lost` says how many
+ * there were.
  */
 export function fromBackup(file: unknown, state: BoardState, backgrounds: string[]): { content: Omit<BoardState, "rev">; lost: number } {
   if (typeof file !== "object" || file === null || !("version" in file) || !("frames" in file)) {
     throw new BackupError("This is not a file that was exported here");
   }
-  // Before version 2, every frame had layouts of its own.
-  const parsed = Backup.safeParse(file.version === 1 ? { ...file, version: 2, ...liftLayouts(file.frames as never) } : file);
+  if (file.version !== 2) throw new BackupError("This file is from another version of Frame");
+  const parsed = Backup.safeParse(file);
   if (!parsed.success) {
     // By place, never by value: there are addresses in it.
     const { path, message } = parsed.error.issues[0];

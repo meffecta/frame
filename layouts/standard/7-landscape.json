@@ -1,5 +1,5 @@
 {
-  "$schema": "./layout.schema.json",
+  "$schema": "../../layout.schema.json",
   "name": "Family",
   "frame": "7",
   "orientation": "landscape",

@@ -54,7 +54,7 @@ browser ──► /editor (Basic auth, EDITOR_PASSWORD)
 - **One deployment serves all frames, and each is known by its user name.** The firmware can send a name and a password and nothing else of ours, and this way all frames have the same addresses and the same password. One that calls for the first time is added by itself, since a frame on a wall cannot be asked. What is stored about a frame has a key of its own, and every refresh draws for the frames that have called in the last 30 days. The others take the data the first has just loaded.
 - **Content belongs to no frame.** People, calendars, occasions, lists and photos are kept once, and widgets only say which of them to show. So a birthday is entered in one place and can be on every frame.
 - **Photos are dithered in the browser.** Turning a photo into six colours takes more CPU than drawing the board. The editor does it once, and the Worker stores the result as panel codes and copies them in. The preview leaves the photo's pixels transparent, so moving the photo needs no round trip.
-- **The layout is data.** `layout.json` is validated by the widgets' own zod definitions. The same definitions produce `layout.schema.json` and the widget reference (`pnpm schema`), so the three cannot disagree. Widget heights come from the layout, never from measuring text, which satori cannot do before it lays out.
+- **The layout is data.** It is validated by the widgets' own zod definitions. The same definitions produce `layout.schema.json` and the widget reference (`pnpm schema`), so the three cannot disagree. Widget heights come from the layout, never from measuring text, which satori cannot do before it lays out.
 - **Colour meets colour only on whole pixels.** The quantizer has no in-between colours to give an anti-aliased edge between, say, yellow and blue; it would become a rim of black or white specks. Charts and bands are SVG drawn with `shape-rendering="crispEdges"` on integer coordinates. Text is anti-aliased against a single background colour, which quantizes cleanly.
 - **Everything runs in one Durable Object.** On the Free plan a Worker request or cron run gets 10 ms of CPU, and a render takes more. A Durable Object request gets [30 s on either plan](https://developers.cloudflare.com/durable-objects/platform/limits/). So `src/index.ts` is only the door, and rendering, previews and the agent API are in `src/worker/frame-do.ts`. Don't set `limits.cpu_ms`: the Free plan refuses it.
 - **Storage is the Durable Object's own.** Reads see the latest write, so two quick changes from an agent cannot lose one, and the frame never gets an image older than the last refresh. There is nothing else to provision. All logic for agent state is in the pure `applyOp` (`src/state/state.ts`); the object only loads, applies and saves.
@@ -90,13 +90,13 @@ In the Durable Object, behind the `Store` interface (`src/store.ts`):
 | `cache:almanac:once:<YYYY-MM>` | a month of name days and holidays |
 | `cache:electricity:once:<area>:<date>` | a day of hourly prices |
 
-Next to them, `content` is everything that is set: the content, the layouts, and the frames with what each shows when (`BoardState` in `src/state/state.ts`). `src/worker/migrate.ts` fills it in once from the key it replaced, `board`, which is left as it was.
+Next to them, `content` is everything that is set: the content, the layouts, and the frames with what each shows when (`BoardState` in `src/state/state.ts`).
 
 ## Code map
 
 | path | |
 |---|---|
-| `layout.json`, `layout-landscape.json`, `layout-7*.json`, `layouts/` | the standard board for each frame and each way it stands, and examples to start from |
+| `layouts/standard/`, `layouts/` | the standard board for each frame, upright and on its side, and examples to start from |
 | `src/kit/` | what widgets and sources are made with: `defineWidget`, `defineSource`, shared pieces and the type scale |
 | `src/widgets/` | the widgets, one file each, and the list of them |
 | `src/sources/` | the sources, one file each, and `collect.ts`, which loads what is asked for |
@@ -109,6 +109,7 @@ Next to them, `content` is everything that is set: the content, the layouts, and
 | `src/frames.ts` | the frames: their names, models and settings |
 | `src/shows.ts` | which layout a frame shows: by how it stands, the day of the week and the hour |
 | `src/repeat.ts` | on which days a recurring note falls |
+| `src/*-schema.ts` | how those two are written and checked. Apart, so that the editor's page does not have to carry zod |
 | `src/access.ts` | the passwords and the token |
 | `src/astro.ts` | sunrise, sunset, sun altitude and moon phase, computed locally |
 | `src/config.ts` | content → the `Config` that widgets and sources see, with readable `problems` |
@@ -118,7 +119,7 @@ Next to them, `content` is everything that is set: the content, the layouts, and
 | `editor/` | the editor page: Preact, built into `dist/site/` by `scripts/build-editor.mjs` |
 | `src/device/` | panel contract: spec, orientation, BMP, PNG preview, quantizer, wake schedule, telemetry, the settings file |
 | `src/render/` | page (`dashboard.tsx`), where widgets meet their data (`draw.tsx`), what is behind them (`ground.ts`), board shaping, icons, i18n, satori/resvg renderer |
-| `src/worker/` | Workers-only: the Durable Object with routes and refresh (`frame-do.ts`), its storage, auth, wasm and font imports |
+| `src/worker/` | Workers-only: the Durable Object with routes and refresh (`frame-do.ts`), its storage, what is left there by older versions (`leftovers.ts`), auth, wasm and font imports |
 | `src/time.ts` | time-zone math (Workers run in UTC) |
 | `fixtures/` | offline world: met.no snapshot, two `.ics` feeds, almanac, prices, agent state, fixed clock |
 | `examples/` | the component that `extending.md` explains |

@@ -1,6 +1,5 @@
-import { applyOp, type BoardState, emptyState, type Op, type StateStore } from "../state/state";
+import { applyOp, type BoardState, emptyState, type Op, STATE, type StateStore } from "../state/state";
 import type { Store } from "../store";
-import { STATE } from "./migrate";
 
 interface Entry {
   value: string | Uint8Array;

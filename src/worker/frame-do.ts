@@ -32,7 +32,7 @@ import { withTimeout } from "../time";
 import { workerAssets } from "./assets";
 import { passwordUsed, userOf } from "./auth";
 import { DurableStateStore, DurableStore } from "./do-store";
-import { migration } from "./migrate";
+import { removeLeftovers } from "./leftovers";
 
 export interface Env extends RawAccess {
   /** The editor's page, script and styles (built from editor/). */
@@ -61,12 +61,7 @@ export class FrameObject extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => {
-      const writes = await migration(ctx.storage.kv, env as unknown as Record<string, unknown>);
-      ctx.storage.transactionSync(() => {
-        for (const [key, value] of writes) ctx.storage.kv.put(key, value);
-      });
-    });
+    removeLeftovers(ctx.storage.kv);
   }
 
   /** How things are now. Made anew for every piece of work, since the content can be changed at any time. */

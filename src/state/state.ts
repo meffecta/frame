@@ -2,9 +2,11 @@ import { emptySettings, type Settings } from "../content";
 import { BOARDS, type Board, boardKey, type FrameModel, orientationOf, WAYS } from "../device/spec";
 import { type FrameOptions, type Frames, frameIn, framesOf, labelOf, MAX_FRAMES, newFrame } from "../frames";
 import { BUNDLED } from "../layout/bundled";
-import type { Repeat } from "../repeat";
-import { type Plan, showsOf } from "../shows";
+import type { Repeat } from "../repeat-schema";
+import { showsOf } from "../shows";
+import type { Plan } from "../shows-schema";
 import { addDays } from "../time";
+import { LIMITS } from "./limits";
 
 /**
  * Everything that is set while the system runs: the content all frames share
@@ -53,18 +55,8 @@ export interface BoardState {
   frames: Frames;
 }
 
-export const LIMITS = {
-  notes: 40,
-  noteText: 80,
-  lists: 8,
-  listItems: 30,
-  itemText: 40,
-  mealText: 60,
-  mealDays: 21,
-  countdowns: 20,
-  layouts: 40,
-  title: 40,
-} as const;
+/** Where it is kept. */
+export const STATE = "content";
 
 export function emptyState(): BoardState {
   return { rev: 0, settings: emptySettings(), notes: [], lists: {}, meals: {}, countdowns: [], layouts: {}, frames: {} };

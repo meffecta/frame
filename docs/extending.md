@@ -3,11 +3,11 @@
 A **widget** draws something in a box. A **source** fetches something for widgets to draw. Each is one file, and a widget is added to one list. Everything else follows from those files: the layout format, the [reference](layout.md#widgets), the editor's shelf and forms, what is fetched, and most of the tests.
 
 ```
-layout.json ──► which widgets are on the board?
-                  │
-                  ├─ each says what it needs        needs: (o) => ({ next: departures({ stop: o.stop }) })
-                  ├─ each request is loaded once    sources: settings, timeout, last good answer
-                  └─ each is drawn in its box       render({ options, data, rect, ctx, t })
+a layout ──► which widgets are on the board?
+               │
+               ├─ each says what it needs        needs: (o) => ({ next: departures({ stop: o.stop }) })
+               ├─ each request is loaded once    sources: settings, timeout, last good answer
+               └─ each is drawn in its box       render({ options, data, rect, ctx, t })
 ```
 
 A source never knows which widgets use it, and a widget never fetches. A source that no widget on the board asks for is not loaded.

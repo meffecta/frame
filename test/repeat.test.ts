@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { nextTimes, Repeat } from "../src/repeat";
+import { nextTimes } from "../src/repeat";
+import { Repeat } from "../src/repeat-schema";
 import { weekdayOf } from "../src/time";
 
 const next = (repeat: object, today: string, count = 4) =>

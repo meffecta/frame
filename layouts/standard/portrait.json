@@ -1,5 +1,5 @@
 {
-  "$schema": "./layout.schema.json",
+  "$schema": "../../layout.schema.json",
   "name": "Family",
   "theme": { "font": "Inter", "accent": "red" },
   "margin": 64,

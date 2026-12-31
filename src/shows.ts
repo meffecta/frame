@@ -1,6 +1,6 @@
-import { z } from "zod";
 import { parseHHMM, type Wake } from "./device/schedule";
 import { boardKey, type FrameModel, orientationOf, type Way } from "./device/spec";
+import type { Plan, Shows, Time } from "./shows-schema";
 
 /**
  * What a frame shows, and when. For each way it can stand there is one layout
@@ -10,55 +10,19 @@ import { boardKey, type FrameModel, orientationOf, type Way } from "./device/spe
  *
  * What has not been set shows something anyway. Turned over, a frame shows the
  * same as the right way up, and the right way up the standard layout.
+ *
+ * How it is written and checked is in shows-schema.ts. The editor uses this file, and has no need for that one.
  */
-
-/** What a layout is kept under. Never changes, whatever it is called. */
-export const LayoutId = z.string().regex(/^[a-z0-9-]{1,40}$/, "is not a layout");
 
 /** Each time makes the frame wake twice more on its days. */
 export const MAX_TIMES = 8;
 
-const HHMM = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "must be a time like 17:00");
-const everyDay = (days: number[]) => days.length === 7;
-
-/** Some hours on some days. */
-export const Time = z
-  .object({
-    layout: LayoutId,
-    /** The days it starts on, 1 is Monday. Omitted: every day. */
-    days: z.array(z.number().int().min(1).max(7)).min(1, "choose at least one day").max(7).optional(),
-    from: HHMM.default("00:00"),
-    /** The first minute it is over. Not later than `from`: on the next day, so the same time is a whole day. */
-    to: HHMM.default("00:00"),
-  })
-  .strict()
-  .transform(({ days, ...time }) => {
-    const on = [...new Set(days)].sort();
-    return { ...time, ...(on.length === 0 || everyDay(on) ? {} : { days: on }) };
-  });
-export type Time = z.output<typeof Time>;
 export type Hours = Omit<Time, "layout">;
-
-/** For one way to stand. */
-export const Shows = z
-  .object({ always: LayoutId, times: z.array(Time).max(MAX_TIMES).default([]) })
-  .strict()
-  .superRefine(({ times }, ctx) => {
-    const wrong = clash(times);
-    if (wrong) ctx.addIssue({ code: "custom", message: wrong, path: ["times"] });
-  });
-export type Shows = z.output<typeof Shows>;
-
-/** For each way to stand that has something of its own. */
-export const Plan = z
-  .object({ portrait: Shows, "portrait-over": Shows, landscape: Shows, "landscape-over": Shows } satisfies Record<Way, unknown>)
-  .partial()
-  .strict();
-export type Plan = z.output<typeof Plan>;
 
 const DAY = 24 * 60;
 const WEEK = 7 * DAY;
 const ALL = [1, 2, 3, 4, 5, 6, 7];
+export const everyDay = (days: number[]): boolean => days.length === 7;
 
 export const wholeDay = ({ from, to }: Pick<Hours, "from" | "to">): boolean => from === to && from === "00:00";
 const daysOf = ({ days }: Pick<Hours, "days">): number[] => days ?? ALL;
@@ -108,8 +72,21 @@ export function daysText(days: number[] | undefined): string {
 /** "weekdays 05:00–12:00" */
 export const timeText = (time: Hours): string => (wholeDay(time) ? daysText(time.days) : `${daysText(time.days)} ${time.from}–${time.to}`);
 
-/** What is wrong with a set of times, if anything: at any moment there is to be one answer. */
-export function clash(times: Hours[]): string | undefined {
+/** In the editor an hour can have been cleared. */
+const filledIn = ({ from, to }: Hours) => from !== "" && to !== "";
+
+/** What is wrong with a plan that is being made, if anything. */
+export function problemIn(plan: Plan): string | undefined {
+  for (const { times } of Object.values(plan)) {
+    const wrong = times.every(filledIn) ? clash(times) : "Choose both hours of every time";
+    if (wrong) return wrong;
+  }
+  return undefined;
+}
+
+/** What is wrong with a set of times, if anything: at any moment there is to be one answer. One that is not filled in yet is left out. */
+export function clash(all: Hours[]): string | undefined {
+  const times = all.filter(filledIn);
   for (const [i, a] of times.entries()) {
     if (wholeDay(a) && !a.days) return "A layout for every day, all day, belongs under all the time";
     for (const b of times.slice(i + 1)) {

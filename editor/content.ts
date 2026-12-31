@@ -1,6 +1,6 @@
 import type { Person } from "../src/content";
 import type { ContentInput, ContentView } from "../src/editor/content";
-import type { Repeat } from "../src/repeat";
+import type { Repeat } from "../src/repeat-schema";
 import type { Note } from "../src/state/state";
 import { weekdayOf } from "../src/time";
 
